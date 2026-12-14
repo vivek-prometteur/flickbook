@@ -1,0 +1,54 @@
+// Validates process.env once at boot. An invalid config stops the process before it serves traffic.
+import { z } from 'zod';
+
+const csv = z
+  .string()
+  .transform((value) =>
+    value
+      .split(',')
+      .map((item) => item.trim())
+      .filter(Boolean),
+  )
+  .pipe(z.array(z.url()).min(1));
+
+export const envSchema = z.object({
+  NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
+  PORT: z.coerce.number().int().min(1).max(65535).default(4000),
+  LOG_LEVEL: z.enum(['fatal', 'error', 'warn', 'info', 'debug', 'trace', 'silent']).default('info'),
+
+  DATABASE_URL: z.url(),
+  DB_POOL_MAX: z.coerce.number().int().positive().default(10),
+  DB_STATEMENT_TIMEOUT_MS: z.coerce.number().int().positive().default(15000),
+
+  // Separate instances (R19): the cache may evict keys, the queue must not.
+  REDIS_CACHE_URL: z.url(),
+  REDIS_QUEUE_URL: z.url(),
+
+  CORS_ORIGINS: csv,
+
+  SHUTDOWN_TIMEOUT_MS: z.coerce.number().int().positive().default(10000),
+});
+
+/**
+ * Parses an env-like object. Returns the typed config or throws an Error listing every problem.
+ * @param {Record<string, string | undefined>} source
+ */
+export function parseEnv(source) {
+  const result = envSchema.safeParse(source);
+  if (!result.success) {
+    throw new Error(`Invalid environment configuration:\n${z.prettifyError(result.error)}`);
+  }
+  return Object.freeze(result.data);
+}
+
+function loadEnv() {
+  try {
+    return parseEnv(process.env);
+  } catch (error) {
+    // The logger depends on this config, so report directly and fail fast.
+    console.error(error.message);
+    process.exit(1);
+  }
+}
+
+export const env = loadEnv();

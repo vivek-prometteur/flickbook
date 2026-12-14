@@ -1,0 +1,34 @@
+/**
+ * Stable, machine-readable error codes. Clients branch on `code`, never on `message`.
+ * Add new codes here (and to docs/design/openapi.yaml) as modules need them.
+ */
+export const ErrorCodes = Object.freeze({
+  VALIDATION_ERROR: 'VALIDATION_ERROR',
+  INVALID_JSON: 'INVALID_JSON',
+  PAYLOAD_TOO_LARGE: 'PAYLOAD_TOO_LARGE',
+  NOT_FOUND: 'NOT_FOUND',
+  INTERNAL_ERROR: 'INTERNAL_ERROR',
+});
+
+/** An expected error whose code, status and message are safe to send to the client. */
+export class AppError extends Error {
+  /**
+   * @param {object} params
+   * @param {string} params.code    One of ErrorCodes.
+   * @param {number} params.status  HTTP status.
+   * @param {string} params.message Client-safe message.
+   * @param {unknown} [params.details] Client-safe structured details (e.g. field errors).
+   * @param {unknown} [params.cause] Underlying error, logged but never sent.
+   */
+  constructor({ code, status, message, details, cause }) {
+    super(message, { cause });
+    this.name = 'AppError';
+    this.code = code;
+    this.status = status;
+    this.details = details;
+  }
+
+  static notFound(message = 'Resource not found') {
+    return new AppError({ code: ErrorCodes.NOT_FOUND, status: 404, message });
+  }
+}

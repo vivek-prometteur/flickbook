@@ -1,0 +1,160 @@
+openapi: 3.1.0
+info:
+  title: FlickBook API
+  version: 0.1.0
+  description: |
+    Movie ticket booking API. Grows one endpoint per vertical slice and must match the code
+    (CLAUDE.md §6 Definition of Done).
+
+    Conventions:
+    - Business endpoints live under /api/v1. Health probes live at the root (/health/*).
+    - Success responses wrap the payload: `{ "data": ... }`.
+    - Errors use one envelope: `{ "error": { "code", "message", "details?", "requestId" } }`.
+      Clients branch on `code`, never on `message`.
+    - Every response carries `X-Request-Id`. A client may send its own (8–64 chars of
+      `A-Z a-z 0-9 . _ -`); otherwise the server generates a UUID.
+    - Money is integer paise; timestamps are ISO-8601 UTC.
+servers:
+  - url: http://localhost:4000
+    description: Local API (the Vite dev server proxies /api and /health to it)
+
+tags:
+  - name: Health
+
+paths:
+  /health/live:
+    get:
+      tags: [Health]
+      summary: Liveness probe
+      description: The process is up. Never checks dependencies.
+      operationId: getLiveness
+      responses:
+        '200':
+          description: Process is alive
+          headers:
+            X-Request-Id: { $ref: '#/components/headers/XRequestId' }
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    type: object
+                    required: [status]
+                    properties:
+                      status: { type: string, const: ok }
+
+  /health/ready:
+    get:
+      tags: [Health]
+      summary: Readiness probe
+      description: |
+        Checks PostgreSQL and both Redis instances (cache and queue), each with a 2 s timeout.
+        Returns 503 if any check fails. Failure details are logged, never returned.
+      operationId: getReadiness
+      responses:
+        '200':
+          description: All dependencies answered
+          headers:
+            X-Request-Id: { $ref: '#/components/headers/XRequestId' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ReadinessResponse' }
+              example:
+                data:
+                  status: ok
+                  checks: { database: ok, redisCache: ok, redisQueue: ok }
+        '503':
+          description: At least one dependency failed
+          headers:
+            X-Request-Id: { $ref: '#/components/headers/XRequestId' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ReadinessResponse' }
+              example:
+                data:
+                  status: unavailable
+                  checks: { database: ok, redisCache: ok, redisQueue: fail }
+
+components:
+  headers:
+    XRequestId:
+      description: Correlation ID for this request; also present in the server logs.
+      schema: { type: string }
+
+  schemas:
+    ReadinessResponse:
+      type: object
+      required: [data]
+      properties:
+        data:
+          type: object
+          required: [status, checks]
+          properties:
+            status: { type: string, enum: [ok, unavailable] }
+            checks:
+              type: object
+              required: [database, redisCache, redisQueue]
+              properties:
+                database: { $ref: '#/components/schemas/CheckResult' }
+                redisCache: { $ref: '#/components/schemas/CheckResult' }
+                redisQueue: { $ref: '#/components/schemas/CheckResult' }
+
+    CheckResult:
+      type: string
+      enum: [ok, fail]
+
+    ErrorResponse:
+      type: object
+      required: [error]
+      properties:
+        error:
+          type: object
+          required: [code, message, requestId]
+          properties:
+            code: { $ref: '#/components/schemas/ErrorCode' }
+            message:
+              type: string
+              description: Human-readable and safe to show; never contains internals.
+            details:
+              description: Optional structured details, e.g. field errors for VALIDATION_ERROR.
+              type: array
+              items: { $ref: '#/components/schemas/FieldError' }
+            requestId: { type: string }
+
+    FieldError:
+      type: object
+      required: [location, path, code, message]
+      properties:
+        location: { type: string, enum: [params, query, body] }
+        path: { type: string, description: 'Dot path of the field, e.g. "seats.0"' }
+        code: { type: string, description: Zod issue code }
+        message: { type: string }
+
+    ErrorCode:
+      type: string
+      description: Stable machine-readable error codes (backend/src/shared/errors/AppError.js).
+      enum:
+        - VALIDATION_ERROR # 400
+        - INVALID_JSON # 400
+        - NOT_FOUND # 404
+        - PAYLOAD_TOO_LARGE # 413
+        - INTERNAL_ERROR # 500
+
+  responses:
+    NotFound:
+      description: Route or resource not found
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/ErrorResponse' }
+    ValidationError:
+      description: Request failed validation
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/ErrorResponse' }
+    InternalError:
+      description: Unexpected server error
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/ErrorResponse' }

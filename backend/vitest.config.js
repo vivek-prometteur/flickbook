@@ -1,0 +1,38 @@
+import { defineConfig } from 'vitest/config';
+
+// Test env points at the docker-compose test services (and the CI service containers, which
+// use the same ports). Redis DB 1 keeps test keys apart from local development keys.
+// Overrides use a TEST_ prefix on purpose: a DATABASE_URL in the shell must never send the
+// tests (which revert every migration) to the development database.
+const testEnv = {
+  NODE_ENV: 'test',
+  LOG_LEVEL: 'silent',
+  DATABASE_URL:
+    process.env.TEST_DATABASE_URL ?? 'postgres://flickbook:flickbook@localhost:5434/flickbook_test',
+  REDIS_CACHE_URL: process.env.TEST_REDIS_CACHE_URL ?? 'redis://localhost:6380/1',
+  REDIS_QUEUE_URL: process.env.TEST_REDIS_QUEUE_URL ?? 'redis://localhost:6381/1',
+  CORS_ORIGINS: 'http://localhost:5173',
+};
+
+export default defineConfig({
+  test: {
+    env: testEnv,
+    projects: [
+      {
+        extends: true,
+        test: { name: 'unit', include: ['tests/unit/**/*.test.js'] },
+      },
+      {
+        // Real PostgreSQL and Redis. Files run one at a time because they share one database.
+        extends: true,
+        test: {
+          name: 'integration',
+          include: ['tests/integration/**/*.test.js'],
+          fileParallelism: false,
+          testTimeout: 20000,
+          hookTimeout: 30000,
+        },
+      },
+    ],
+  },
+});

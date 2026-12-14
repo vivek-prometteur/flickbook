@@ -1,0 +1,58 @@
+import express from 'express';
+import helmet from 'helmet';
+import cors from 'cors';
+import { pinoHttp } from 'pino-http';
+import { requestContext } from './middleware/requestContext.js';
+import { errorHandler, notFoundHandler } from './middleware/errorHandler.js';
+import { healthRoutes } from './modules/health/health.routes.js';
+
+/**
+ * Builds the Express app. Dependencies are passed in so tests can supply their own.
+ * @param {object} deps
+ * @param {import('pino').Logger} deps.logger
+ * @param {string[]} deps.corsOrigins Allowed browser origins (e.g. https://app.<domain>).
+ * @param {Record<string, () => Promise<void>>} deps.readinessChecks
+ */
+export function createApp({ logger, corsOrigins, readinessChecks }) {
+  const app = express();
+
+  app.disable('x-powered-by');
+  // One proxy hop (the host's load balancer) so req.ip is the client, for rate limiting.
+  app.set('trust proxy', 1);
+
+  app.use(requestContext);
+  app.use(
+    pinoHttp({
+      logger,
+      genReqId: (req) => req.id,
+      serializers: {
+        res: (res) => ({ statusCode: res.statusCode }),
+      },
+      // Health probes run every few seconds; keep them out of the logs unless they fail.
+      autoLogging: { ignore: (req) => req.url.startsWith('/health/') },
+      customLogLevel: (req, res, error) => {
+        if (error || res.statusCode >= 500) return 'error';
+        if (res.statusCode >= 400) return 'warn';
+        return 'info';
+      },
+    }),
+  );
+  app.use(helmet());
+  app.use(
+    cors({
+      origin: corsOrigins,
+      credentials: true,
+      exposedHeaders: ['X-Request-Id'],
+    }),
+  );
+  // Raw-body parsing for the Razorpay webhook will be mounted before this line (S7-06).
+  app.use(express.json({ limit: '100kb' }));
+
+  app.use('/health', healthRoutes({ readinessChecks }));
+  // Feature routers mount under /api/v1 from Sprint 2 onward.
+
+  app.use(notFoundHandler);
+  app.use(errorHandler);
+
+  return app;
+}

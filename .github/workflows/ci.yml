@@ -1,0 +1,72 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  checks:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    # Same host ports as docker-compose.yml, so the backend's test config works unchanged.
+    services:
+      postgres-test:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_USER: flickbook
+          POSTGRES_PASSWORD: flickbook
+          POSTGRES_DB: flickbook_test
+        ports: ['5434:5432']
+        options: >-
+          --health-cmd "pg_isready -U flickbook -d flickbook_test"
+          --health-interval 5s --health-timeout 3s --health-retries 10
+      redis:
+        image: redis:7.4-alpine
+        ports: ['6380:6379']
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 5s --health-timeout 3s --health-retries 10
+      redis-queue:
+        image: redis:7.4-alpine
+        ports: ['6381:6379']
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 5s --health-timeout 3s --health-retries 10
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+
+      - name: Install
+        run: npm ci
+
+      - name: Format check
+        run: npm run format:check
+
+      - name: Lint
+        run: npm run lint
+
+      # Test steps paused by owner decision (2026-12-14); re-add before Sprint 5.
+      - name: Apply migrations (proves up works on a clean database)
+        run: npm run migrate -w backend
+        env:
+          DATABASE_URL: postgres://flickbook:flickbook@localhost:5434/flickbook_test
+          REDIS_CACHE_URL: redis://localhost:6380
+          REDIS_QUEUE_URL: redis://localhost:6381
+          CORS_ORIGINS: http://localhost:5173
+
+      - name: Frontend build
+        run: npm run build -w frontend

@@ -1,0 +1,28 @@
+{
+  "name": "flickbook",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=24 <25"
+  },
+  "overrides": {
+    "uuid": "^11.1.1"
+  },
+  "workspaces": [
+    "backend",
+    "frontend"
+  ],
+  "scripts": {
+    "dev": "node scripts/dev.js",
+    "lint": "npm run lint --workspaces",
+    "format": "prettier --write .",
+    "format:check": "prettier --check .",
+    "test": "npm run test --workspaces",
+    "migrate": "npm run migrate -w backend",
+    "migrate:undo": "npm run migrate:undo -w backend",
+    "build": "npm run build -w frontend"
+  },
+  "devDependencies": {
+    "prettier": "^3.10.3"
+  }
+}
