@@ -5,6 +5,7 @@ import { pinoHttp } from 'pino-http';
 import { requestContext } from './middleware/requestContext.js';
 import { errorHandler, notFoundHandler } from './middleware/errorHandler.js';
 import { healthRoutes } from './modules/health/health.routes.js';
+import { authRoutes } from './modules/auth/auth.routes.js';
 
 /**
  * Builds the Express app. Dependencies are passed in so tests can supply their own.
@@ -49,7 +50,7 @@ export function createApp({ logger, corsOrigins, readinessChecks }) {
   app.use(express.json({ limit: '100kb' }));
 
   app.use('/health', healthRoutes({ readinessChecks }));
-  // Feature routers mount under /api/v1 from Sprint 2 onward.
+  app.use('/api/v1/auth', authRoutes());
 
   app.use(notFoundHandler);
   app.use(errorHandler);

@@ -39,3 +39,15 @@ Scenarios covered: 12.7.13 (log redaction test), 12.7.14 (error handler hides in
 - `uuid` pinned to `^11.1.1` via npm `overrides` (Sequelize 6 ships 8.x with a moderate advisory; Sequelize only calls v1/v4, which are unaffected, but the override removes the warning).
 - SIGTERM shutdown tests skip on Windows (no SIGTERM delivery to child processes); verified in a `node:24-alpine` container (not in CI while test steps are paused).
 - The shadcn CLI wrote `import { cn } from "cn"` and installed a third-party `cn` package; replaced with the local `@/lib/utils` helper and added `class-variance-authority`. Check the import after each future `shadcn add`.
+
+## Sprint 2 — Auth and RBAC (branch `feat/s2-auth`, based on `feat/s1-foundation`)
+
+- [x] S2-01 `users`, `refresh_tokens` migration: lowercase-enforced unique email; roles `CUSTOMER`, `ADMIN`, `THEATRE_STAFF` (D12; theatre scope added in S11); refresh tokens stored as SHA-256 hash with `family_id` for rotation/reuse revoke (D13)
+- [x] S2-02 `POST /auth/register`, `POST /auth/login`: Argon2id (OWASP baseline 19 MiB / t=2 / p=1); one `INVALID_CREDENTIALS` error for unknown email and wrong password, with a dummy-hash verify so timing matches; 15-min HS256 access token (`JWT_ACCESS_SECRET`, `ACCESS_TOKEN_TTL_SECONDS`); register does not log in. Refresh token/cookie come in S2-03/S2-05
+- [ ] S2-03 Refresh rotation
+- [ ] S2-04 Logout, `/auth/me`
+- [ ] S2-05 Cookie + CSRF
+- [ ] S2-06 `authenticate`, `authorize(role)`
+- [ ] S2-07 Auth rate limits
+- [ ] S2-08 `audit_logs`
+- [ ] S2-09 Frontend auth

@@ -20,6 +20,7 @@ servers:
 
 tags:
   - name: Health
+  - name: Auth
 
 paths:
   /health/live:
@@ -77,6 +78,78 @@ paths:
                   status: unavailable
                   checks: { database: ok, redisCache: ok, redisQueue: fail }
 
+  /api/v1/auth/register:
+    post:
+      tags: [Auth]
+      summary: Register a customer account
+      description: |
+        Creates a CUSTOMER account. Does not log in; call /auth/login next.
+        The email is trimmed and lowercased before it is stored.
+      operationId: register
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/RegisterRequest' }
+            example:
+              { email: asha@example.com, password: correct-horse-battery, fullName: Asha Rao }
+      responses:
+        '201':
+          description: Account created
+          headers:
+            X-Request-Id: { $ref: '#/components/headers/XRequestId' }
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    type: object
+                    required: [user]
+                    properties:
+                      user: { $ref: '#/components/schemas/User' }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '409':
+          description: EMAIL_ALREADY_REGISTERED
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+
+  /api/v1/auth/login:
+    post:
+      tags: [Auth]
+      summary: Log in with email and password
+      description: |
+        Returns a short-lived access token (D13: 15 minutes) to keep in memory and send as
+        `Authorization: Bearer <token>`. A wrong password and an unknown email return the same
+        401 INVALID_CREDENTIALS. The refresh-token cookie is added in S2-03 / S2-05.
+      operationId: login
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/LoginRequest' }
+      responses:
+        '200':
+          description: Logged in
+          headers:
+            X-Request-Id: { $ref: '#/components/headers/XRequestId' }
+            Cache-Control: { schema: { type: string, const: no-store } }
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data: { $ref: '#/components/schemas/LoginResult' }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401':
+          description: INVALID_CREDENTIALS
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+
 components:
   headers:
     XRequestId:
@@ -100,6 +173,40 @@ components:
                 database: { $ref: '#/components/schemas/CheckResult' }
                 redisCache: { $ref: '#/components/schemas/CheckResult' }
                 redisQueue: { $ref: '#/components/schemas/CheckResult' }
+
+    RegisterRequest:
+      type: object
+      required: [email, password, fullName]
+      properties:
+        email: { type: string, format: email, maxLength: 254 }
+        password: { type: string, minLength: 8, maxLength: 128 }
+        fullName: { type: string, minLength: 1, maxLength: 100 }
+
+    LoginRequest:
+      type: object
+      required: [email, password]
+      properties:
+        email: { type: string, format: email, maxLength: 254 }
+        password: { type: string, minLength: 1, maxLength: 128 }
+
+    LoginResult:
+      type: object
+      required: [accessToken, tokenType, expiresIn, user]
+      properties:
+        accessToken: { type: string, description: JWT (HS256). Keep in memory only. }
+        tokenType: { type: string, const: Bearer }
+        expiresIn: { type: integer, description: Seconds until the access token expires. }
+        user: { $ref: '#/components/schemas/User' }
+
+    User:
+      type: object
+      required: [id, email, fullName, role, createdAt]
+      properties:
+        id: { type: string, format: uuid }
+        email: { type: string, format: email }
+        fullName: { type: string }
+        role: { type: string, enum: [CUSTOMER, ADMIN, THEATRE_STAFF] }
+        createdAt: { type: string, format: date-time }
 
     CheckResult:
       type: string
@@ -141,6 +248,8 @@ components:
         - NOT_FOUND # 404
         - PAYLOAD_TOO_LARGE # 413
         - INTERNAL_ERROR # 500
+        - INVALID_CREDENTIALS # 401
+        - EMAIL_ALREADY_REGISTERED # 409
 
   responses:
     NotFound:
