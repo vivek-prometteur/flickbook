@@ -41,6 +41,15 @@ export const envSchema = z.object({
     .optional()
     .transform((value) => value || undefined),
 
+  // Auth rate limits (S2-07), all over one window. Account limits are keyed by email.
+  AUTH_RATE_LIMIT_WINDOW_SECONDS: z.coerce.number().int().positive().default(900),
+  AUTH_LOGIN_IP_LIMIT: z.coerce.number().int().positive().default(20),
+  // Counts failed logins only, so a user who signs in normally is never blocked.
+  AUTH_LOGIN_ACCOUNT_LIMIT: z.coerce.number().int().positive().default(10),
+  AUTH_REGISTER_IP_LIMIT: z.coerce.number().int().positive().default(10),
+  AUTH_REGISTER_ACCOUNT_LIMIT: z.coerce.number().int().positive().default(5),
+  AUTH_REFRESH_IP_LIMIT: z.coerce.number().int().positive().default(60),
+
   SHUTDOWN_TIMEOUT_MS: z.coerce.number().int().positive().default(10000),
 });
 

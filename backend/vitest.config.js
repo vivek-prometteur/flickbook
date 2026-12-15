@@ -14,6 +14,13 @@ const testEnv = {
   CORS_ORIGINS: 'http://localhost:5173',
   JWT_ACCESS_SECRET: 'test-only-secret-test-only-secret-0000',
   CSRF_SECRET: 'test-only-csrf-secret-test-only-csrf-0000',
+  // High enough that suites logging in many times from one IP are never limited; rate-limit
+  // tests set their own low limits.
+  AUTH_LOGIN_IP_LIMIT: '10000',
+  AUTH_LOGIN_ACCOUNT_LIMIT: '10000',
+  AUTH_REGISTER_IP_LIMIT: '10000',
+  AUTH_REGISTER_ACCOUNT_LIMIT: '10000',
+  AUTH_REFRESH_IP_LIMIT: '10000',
 };
 
 export default defineConfig({

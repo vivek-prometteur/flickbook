@@ -117,6 +117,7 @@ paths:
           content:
             application/json:
               schema: { $ref: '#/components/schemas/ErrorResponse' }
+        '429': { $ref: '#/components/responses/RateLimited' }
 
   /api/v1/auth/login:
     post:
@@ -155,6 +156,7 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/ErrorResponse' }
         '403': { $ref: '#/components/responses/CsrfFailed' }
+        '429': { $ref: '#/components/responses/RateLimited' }
 
   /api/v1/auth/refresh:
     post:
@@ -194,6 +196,7 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/ErrorResponse' }
         '403': { $ref: '#/components/responses/CsrfFailed' }
+        '429': { $ref: '#/components/responses/RateLimited' }
 
   /api/v1/auth/logout:
     post:
@@ -388,8 +391,27 @@ components:
         - INVALID_REFRESH_TOKEN # 401
         - UNAUTHENTICATED # 401
         - CSRF_FAILED # 403
+        - FORBIDDEN # 403
+        - RATE_LIMITED # 429
 
   responses:
+    RateLimited:
+      description: |
+        RATE_LIMITED. Limits per 15-minute window (configurable): login 20/IP and 10 failed
+        attempts per email; register 10/IP and 5 per email; refresh 60/IP.
+      headers:
+        Retry-After:
+          description: Seconds until the window resets.
+          schema: { type: integer }
+        RateLimit:
+          description: 'IETF draft-7 header, e.g. `limit=20, remaining=0, reset=540`'
+          schema: { type: string }
+        RateLimit-Policy:
+          description: 'IETF draft-7 header, e.g. `20;w=900`'
+          schema: { type: string }
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/ErrorResponse' }
     CsrfFailed:
       description: CSRF_FAILED (Origin header missing or not an allowed web-app origin, or X-CSRF-Token missing/wrong)
       content:

@@ -14,6 +14,8 @@ export const ErrorCodes = Object.freeze({
   INVALID_REFRESH_TOKEN: 'INVALID_REFRESH_TOKEN',
   UNAUTHENTICATED: 'UNAUTHENTICATED',
   CSRF_FAILED: 'CSRF_FAILED',
+  FORBIDDEN: 'FORBIDDEN',
+  RATE_LIMITED: 'RATE_LIMITED',
 });
 
 /** An expected error whose code, status and message are safe to send to the client. */

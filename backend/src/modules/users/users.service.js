@@ -4,6 +4,9 @@ import { UniqueConstraintError } from 'sequelize';
 import { AppError, ErrorCodes } from '../../shared/errors/AppError.js';
 import * as usersRepository from './users.repository.js';
 
+/** Role names, re-exported so other modules (and authorize()) never import the model. */
+export { Roles } from './user.model.js';
+
 /** Fields that are safe to send to clients. Never includes password_hash. */
 export function toPublicUser(user) {
   return {
