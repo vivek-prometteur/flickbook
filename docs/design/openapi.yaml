@@ -21,6 +21,7 @@ servers:
 tags:
   - name: Health
   - name: Auth
+  - name: Admin
 
 paths:
   /health/live:
@@ -258,6 +259,65 @@ paths:
                       user: { $ref: '#/components/schemas/User' }
         '401': { $ref: '#/components/responses/Unauthenticated' }
 
+  /api/v1/admin/users/{userId}/role:
+    patch:
+      tags: [Admin]
+      summary: Change a user's role (ADMIN only, audited)
+      description: |
+        Sets the user's role and writes a `user.role_changed` row to audit_logs in the same
+        transaction (before/after role, reason, request ID). Setting the current role again
+        changes nothing and writes no audit row. An admin cannot change their own role.
+        Existing sessions stay valid; the new role reaches the user's access token at their next
+        refresh (within 15 minutes, D13), and /auth/me shows it at once.
+      operationId: changeUserRole
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: userId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [role, reason]
+              properties:
+                role: { type: string, enum: [CUSTOMER, ADMIN, THEATRE_STAFF] }
+                reason:
+                  type: string
+                  minLength: 3
+                  maxLength: 500
+                  description: Stored in the audit log. Do not include personal data.
+            example: { role: ADMIN, reason: Promoted to operations team }
+      responses:
+        '200':
+          description: Role set (or already had that role)
+          headers:
+            X-Request-Id: { $ref: '#/components/headers/XRequestId' }
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    type: object
+                    required: [user]
+                    properties:
+                      user: { $ref: '#/components/schemas/User' }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409':
+          description: CANNOT_CHANGE_OWN_ROLE
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+
 components:
   securitySchemes:
     bearerAuth:
@@ -393,6 +453,7 @@ components:
         - CSRF_FAILED # 403
         - FORBIDDEN # 403
         - RATE_LIMITED # 429
+        - CANNOT_CHANGE_OWN_ROLE # 409
 
   responses:
     RateLimited:
@@ -414,6 +475,11 @@ components:
           schema: { $ref: '#/components/schemas/ErrorResponse' }
     CsrfFailed:
       description: CSRF_FAILED (Origin header missing or not an allowed web-app origin, or X-CSRF-Token missing/wrong)
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/ErrorResponse' }
+    Forbidden:
+      description: FORBIDDEN (signed in, but the role is not allowed here)
       content:
         application/json:
           schema: { $ref: '#/components/schemas/ErrorResponse' }

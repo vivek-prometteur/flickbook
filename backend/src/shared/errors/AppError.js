@@ -16,6 +16,8 @@ export const ErrorCodes = Object.freeze({
   CSRF_FAILED: 'CSRF_FAILED',
   FORBIDDEN: 'FORBIDDEN',
   RATE_LIMITED: 'RATE_LIMITED',
+  // Users (admin)
+  CANNOT_CHANGE_OWN_ROLE: 'CANNOT_CHANGE_OWN_ROLE',
 });
 
 /** An expected error whose code, status and message are safe to send to the client. */

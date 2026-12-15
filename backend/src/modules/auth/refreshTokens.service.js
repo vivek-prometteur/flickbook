@@ -5,6 +5,7 @@ import { sequelize } from '../../config/database.js';
 import { env } from '../../config/env.js';
 import { logger } from '../../config/logger.js';
 import { AppError, ErrorCodes } from '../../shared/errors/AppError.js';
+import * as audit from '../audit/audit.service.js';
 import * as usersService from '../users/users.service.js';
 import * as refreshTokensRepository from './refreshTokens.repository.js';
 import { RevokedReasons } from './refreshToken.model.js';
@@ -44,9 +45,10 @@ export async function issue({ userId, familyId = randomUUID() }, { transaction }
  * - Token already revoked (reuse, which suggests theft): revoke the whole family, then 401.
  * Each new token gets a fresh 7-day expiry (sliding session).
  * @param {string | undefined} token Raw token from the cookie.
+ * @param {{ requestId?: string }} [context] For the audit row.
  * @returns {Promise<{ token: string, expiresAt: Date, user: object }>}
  */
-export async function rotate(token) {
+export async function rotate(token, { requestId } = {}) {
   if (!token) throw invalidRefreshToken();
   const tokenHash = hashToken(token);
 
@@ -60,6 +62,21 @@ export async function rotate(token) {
         current.familyId,
         RevokedReasons.REUSE_DETECTED,
         transaction,
+      );
+      // Nothing was still live (e.g. an old cookie sent after logout): no session was at risk,
+      // so this is a plain 401, not a security event.
+      if (revoked === 0) return { status: 'revoked' };
+
+      await audit.record(
+        {
+          actor: audit.SYSTEM_ACTOR,
+          action: audit.AuditActions.REFRESH_TOKEN_REUSE_DETECTED,
+          entity: { type: audit.AuditEntities.USER, id: current.userId },
+          after: { familyId: current.familyId, revokedTokens: revoked },
+          metadata: { presentedTokenRevokedReason: current.revokedReason },
+          requestId,
+        },
+        { transaction },
       );
       return { status: 'reused', current, revoked };
     }
@@ -79,8 +96,8 @@ export async function rotate(token) {
   });
 
   if (outcome.status === 'reused') {
-    // Committed above, so the family stays revoked even though this request fails.
-    // Becomes an audit_logs entry in S2-08.
+    // Committed above with its audit row, so the family stays revoked even though this
+    // request fails. The log line is for alerting; audit_logs is the record.
     logger.warn(
       {
         userId: outcome.current.userId,

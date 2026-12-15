@@ -51,10 +51,11 @@ export async function login({ email, password }) {
 /**
  * Rotates the refresh token and issues a new access token with the user's current role.
  * @param {string | undefined} refreshToken Raw token from the cookie.
+ * @param {{ requestId?: string }} [context]
  * @returns {Promise<{ body: object, refresh: { token: string, expiresAt: Date } }>}
  */
-export async function refresh(refreshToken) {
-  const { token, expiresAt, user } = await refreshTokensService.rotate(refreshToken);
+export async function refresh(refreshToken, context) {
+  const { token, expiresAt, user } = await refreshTokensService.rotate(refreshToken, context);
   return { body: sessionBody(user), refresh: { token, expiresAt } };
 }
 

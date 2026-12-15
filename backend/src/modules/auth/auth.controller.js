@@ -18,7 +18,9 @@ export async function login(req, res) {
 export async function refresh(req, res) {
   res.set('Cache-Control', 'no-store');
   try {
-    const { body, refresh: next } = await authService.refresh(readRefreshCookie(req));
+    const { body, refresh: next } = await authService.refresh(readRefreshCookie(req), {
+      requestId: req.id,
+    });
     setSessionCookies(res, next.token, next.expiresAt);
     res.json({ data: body });
   } catch (error) {
