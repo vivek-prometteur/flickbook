@@ -1,0 +1,96 @@
+// Refresh-token sessions (D13): 7-day opaque tokens, rotated on every use; presenting a token
+// that was already used or revoked revokes its whole family (spec 12.7.3).
+import { createHash, randomBytes, randomUUID } from 'node:crypto';
+import { sequelize } from '../../config/database.js';
+import { env } from '../../config/env.js';
+import { logger } from '../../config/logger.js';
+import { AppError, ErrorCodes } from '../../shared/errors/AppError.js';
+import * as usersService from '../users/users.service.js';
+import * as refreshTokensRepository from './refreshTokens.repository.js';
+import { RevokedReasons } from './refreshToken.model.js';
+
+/** Only this hash is stored; the raw token exists only in the user's cookie. */
+function hashToken(token) {
+  return createHash('sha256').update(token).digest('hex');
+}
+
+function invalidRefreshToken() {
+  return new AppError({
+    code: ErrorCodes.INVALID_REFRESH_TOKEN,
+    status: 401,
+    message: 'Session expired. Please log in again.',
+  });
+}
+
+/**
+ * Creates and stores a new refresh token.
+ * @param {{ userId: string, familyId?: string }} params Omit familyId to start a new session.
+ * @param {{ transaction?: import('sequelize').Transaction }} [options]
+ * @returns {Promise<{ token: string, expiresAt: Date, record: object }>}
+ */
+export async function issue({ userId, familyId = randomUUID() }, { transaction } = {}) {
+  const token = randomBytes(32).toString('base64url');
+  const expiresAt = new Date(Date.now() + env.REFRESH_TOKEN_TTL_SECONDS * 1000);
+  const record = await refreshTokensRepository.create(
+    { userId, familyId, tokenHash: hashToken(token), expiresAt },
+    { transaction },
+  );
+  return { token, expiresAt, record };
+}
+
+/**
+ * Exchanges a valid refresh token for a new one in the same family.
+ * - Unknown or expired token: 401.
+ * - Token already revoked (reuse, which suggests theft): revoke the whole family, then 401.
+ * Each new token gets a fresh 7-day expiry (sliding session).
+ * @param {string | undefined} token Raw token from the cookie.
+ * @returns {Promise<{ token: string, expiresAt: Date, user: object }>}
+ */
+export async function rotate(token) {
+  if (!token) throw invalidRefreshToken();
+  const tokenHash = hashToken(token);
+
+  // Short transaction, no external I/O. The row lock serialises concurrent uses of one token.
+  const outcome = await sequelize.transaction(async (transaction) => {
+    const current = await refreshTokensRepository.findByHashForUpdate(tokenHash, transaction);
+    if (!current) return { status: 'unknown' };
+
+    if (current.revokedAt) {
+      const revoked = await refreshTokensRepository.revokeFamily(
+        current.familyId,
+        RevokedReasons.REUSE_DETECTED,
+        transaction,
+      );
+      return { status: 'reused', current, revoked };
+    }
+
+    if (current.expiresAt <= new Date()) return { status: 'expired' };
+
+    const user = await usersService.findById(current.userId, { transaction });
+    if (!user) return { status: 'unknown' };
+
+    const next = await issue({ userId: user.id, familyId: current.familyId }, { transaction });
+    await refreshTokensRepository.revoke(
+      current.id,
+      { reason: RevokedReasons.ROTATED, replacedById: next.record.id },
+      transaction,
+    );
+    return { status: 'rotated', user, next };
+  });
+
+  if (outcome.status === 'reused') {
+    // Committed above, so the family stays revoked even though this request fails.
+    // Becomes an audit_logs entry in S2-08.
+    logger.warn(
+      {
+        userId: outcome.current.userId,
+        familyId: outcome.current.familyId,
+        revokedTokens: outcome.revoked,
+      },
+      'Refresh token reuse detected; session family revoked',
+    );
+  }
+  if (outcome.status !== 'rotated') throw invalidRefreshToken();
+
+  return { token: outcome.next.token, expiresAt: outcome.next.expiresAt, user: outcome.user };
+}

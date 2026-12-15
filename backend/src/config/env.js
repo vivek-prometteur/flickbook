@@ -29,6 +29,8 @@ export const envSchema = z.object({
   // Access tokens (D13): short-lived JWTs held in browser memory only.
   JWT_ACCESS_SECRET: z.string().min(32, 'JWT_ACCESS_SECRET must be at least 32 characters'),
   ACCESS_TOKEN_TTL_SECONDS: z.coerce.number().int().positive().default(900),
+  // Refresh tokens (D13): 7 days, rotated on every use.
+  REFRESH_TOKEN_TTL_SECONDS: z.coerce.number().int().positive().default(604800),
 
   SHUTDOWN_TIMEOUT_MS: z.coerce.number().int().positive().default(10000),
 });

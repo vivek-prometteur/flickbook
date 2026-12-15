@@ -36,6 +36,14 @@ export async function createCustomer({ email, passwordHash, fullName }) {
   }
 }
 
+/**
+ * @param {string} id
+ * @param {{ transaction?: import('sequelize').Transaction }} [options]
+ */
+export function findById(id, options) {
+  return usersRepository.findById(id, options);
+}
+
 /** Returns the user including passwordHash, for credential checks only. */
 export function findByEmailForLogin(email) {
   return usersRepository.findByEmail(email);

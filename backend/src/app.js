@@ -1,6 +1,7 @@
 import express from 'express';
 import helmet from 'helmet';
 import cors from 'cors';
+import cookieParser from 'cookie-parser';
 import { pinoHttp } from 'pino-http';
 import { requestContext } from './middleware/requestContext.js';
 import { errorHandler, notFoundHandler } from './middleware/errorHandler.js';
@@ -48,6 +49,7 @@ export function createApp({ logger, corsOrigins, readinessChecks }) {
   );
   // Raw-body parsing for the Razorpay webhook will be mounted before this line (S7-06).
   app.use(express.json({ limit: '100kb' }));
+  app.use(cookieParser());
 
   app.use('/health', healthRoutes({ readinessChecks }));
   app.use('/api/v1/auth', authRoutes());

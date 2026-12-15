@@ -44,7 +44,7 @@ Scenarios covered: 12.7.13 (log redaction test), 12.7.14 (error handler hides in
 
 - [x] S2-01 `users`, `refresh_tokens` migration: lowercase-enforced unique email; roles `CUSTOMER`, `ADMIN`, `THEATRE_STAFF` (D12; theatre scope added in S11); refresh tokens stored as SHA-256 hash with `family_id` for rotation/reuse revoke (D13)
 - [x] S2-02 `POST /auth/register`, `POST /auth/login`: Argon2id (OWASP baseline 19 MiB / t=2 / p=1); one `INVALID_CREDENTIALS` error for unknown email and wrong password, with a dummy-hash verify so timing matches; 15-min HS256 access token (`JWT_ACCESS_SECRET`, `ACCESS_TOKEN_TTL_SECONDS`); register does not log in. Refresh token/cookie come in S2-03/S2-05
-- [ ] S2-03 Refresh rotation
+- [x] S2-03 Login starts a refresh family; `POST /auth/refresh` rotates under a row lock (`FOR UPDATE`), 7-day sliding expiry (`REFRESH_TOKEN_TTL_SECONDS`); reuse of a revoked token revokes the family (committed) and logs a warning; `fb_refresh` cookie `HttpOnly; Secure; SameSite=Lax; Path=/api/v1/auth`, cleared on 401. Two concurrent refreshes with one token log the user out (strict D13); S2-09 single-flight interceptor prevents this within a tab
 - [ ] S2-04 Logout, `/auth/me`
 - [ ] S2-05 Cookie + CSRF
 - [ ] S2-06 `authenticate`, `authorize(role)`

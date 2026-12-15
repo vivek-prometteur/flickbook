@@ -123,7 +123,8 @@ paths:
       description: |
         Returns a short-lived access token (D13: 15 minutes) to keep in memory and send as
         `Authorization: Bearer <token>`. A wrong password and an unknown email return the same
-        401 INVALID_CREDENTIALS. The refresh-token cookie is added in S2-03 / S2-05.
+        401 INVALID_CREDENTIALS. Also starts a session: sets the `fb_refresh` cookie used by
+        /auth/refresh.
       operationId: login
       requestBody:
         required: true
@@ -136,6 +137,7 @@ paths:
           headers:
             X-Request-Id: { $ref: '#/components/headers/XRequestId' }
             Cache-Control: { schema: { type: string, const: no-store } }
+            Set-Cookie: { $ref: '#/components/headers/SetRefreshCookie' }
           content:
             application/json:
               schema:
@@ -150,8 +152,52 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/ErrorResponse' }
 
+  /api/v1/auth/refresh:
+    post:
+      tags: [Auth]
+      summary: Get a new access token using the refresh cookie
+      description: |
+        Rotates the session (D13): the presented refresh token is revoked and a new one is set
+        in the `fb_refresh` cookie, with a fresh 7-day expiry. Presenting a token that was
+        already used or revoked revokes every token from the same login (reuse detection) and
+        returns 401. On any 401 the cookie is cleared; the client should send the user to login.
+        No request body. Origin check and CSRF token are added in S2-05.
+      operationId: refresh
+      security:
+        - refreshCookie: []
+      responses:
+        '200':
+          description: Session rotated
+          headers:
+            X-Request-Id: { $ref: '#/components/headers/XRequestId' }
+            Cache-Control: { schema: { type: string, const: no-store } }
+            Set-Cookie: { $ref: '#/components/headers/SetRefreshCookie' }
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data: { $ref: '#/components/schemas/LoginResult' }
+        '401':
+          description: INVALID_REFRESH_TOKEN (missing, unknown, expired, revoked or reused)
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+
 components:
+  securitySchemes:
+    refreshCookie:
+      type: apiKey
+      in: cookie
+      name: fb_refresh
+      description: Opaque refresh token. HttpOnly; Secure; SameSite=Lax; Path=/api/v1/auth.
+
   headers:
+    SetRefreshCookie:
+      description: '`fb_refresh=<token>; Path=/api/v1/auth; Expires=<7 days>; HttpOnly; Secure; SameSite=Lax`'
+      schema: { type: string }
+
     XRequestId:
       description: Correlation ID for this request; also present in the server logs.
       schema: { type: string }
@@ -250,6 +296,7 @@ components:
         - INTERNAL_ERROR # 500
         - INVALID_CREDENTIALS # 401
         - EMAIL_ALREADY_REGISTERED # 409
+        - INVALID_REFRESH_TOKEN # 401
 
   responses:
     NotFound:
