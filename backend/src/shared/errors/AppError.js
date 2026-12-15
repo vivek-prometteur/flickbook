@@ -12,6 +12,7 @@ export const ErrorCodes = Object.freeze({
   INVALID_CREDENTIALS: 'INVALID_CREDENTIALS',
   EMAIL_ALREADY_REGISTERED: 'EMAIL_ALREADY_REGISTERED',
   INVALID_REFRESH_TOKEN: 'INVALID_REFRESH_TOKEN',
+  UNAUTHENTICATED: 'UNAUTHENTICATED',
 });
 
 /** An expected error whose code, status and message are safe to send to the client. */

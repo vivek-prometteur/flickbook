@@ -57,3 +57,29 @@ export async function refresh(refreshToken) {
   const { token, expiresAt, user } = await refreshTokensService.rotate(refreshToken);
   return { body: sessionBody(user), refresh: { token, expiresAt } };
 }
+
+/**
+ * Revokes the session behind the refresh cookie. Idempotent: logging out twice, or with no
+ * cookie, succeeds. Already-issued access tokens stay valid until they expire (max 15 min, D13).
+ * @param {string | undefined} refreshToken Raw token from the cookie.
+ */
+export async function logout(refreshToken) {
+  await refreshTokensService.revokeSession(refreshToken);
+}
+
+/**
+ * Loads the signed-in user fresh from the database, so a role change shows immediately.
+ * @param {string} userId From the verified access token.
+ */
+export async function getCurrentUser(userId) {
+  const user = await usersService.findById(userId);
+  if (!user) {
+    // Token is valid but the account is gone; treat like a missing token.
+    throw new AppError({
+      code: ErrorCodes.UNAUTHENTICATED,
+      status: 401,
+      message: 'Authentication required',
+    });
+  }
+  return { user: usersService.toPublicUser(user) };
+}

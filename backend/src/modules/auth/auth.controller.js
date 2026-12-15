@@ -27,3 +27,16 @@ export async function refresh(req, res) {
     throw error;
   }
 }
+
+export async function logout(req, res) {
+  await authService.logout(readRefreshCookie(req));
+  clearRefreshCookie(res);
+  res.set('Cache-Control', 'no-store');
+  res.status(204).end();
+}
+
+export async function me(req, res) {
+  const result = await authService.getCurrentUser(req.auth.userId);
+  res.set('Cache-Control', 'no-store');
+  res.json({ data: result });
+}

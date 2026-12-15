@@ -185,8 +185,66 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/ErrorResponse' }
 
+  /api/v1/auth/logout:
+    post:
+      tags: [Auth]
+      summary: Log out (end the current session)
+      description: |
+        Revokes every token of the session (login) that the `fb_refresh` cookie belongs to and
+        clears the cookie. Idempotent: a missing, unknown or already-revoked cookie still returns
+        204. Access tokens already issued stay valid until they expire (at most 15 minutes, D13);
+        the client must drop its in-memory access token. No request body. Origin check and CSRF
+        token are added in S2-05.
+      operationId: logout
+      security:
+        - refreshCookie: []
+        - {}
+      responses:
+        '204':
+          description: Logged out; cookie cleared
+          headers:
+            X-Request-Id: { $ref: '#/components/headers/XRequestId' }
+            Cache-Control: { schema: { type: string, const: no-store } }
+            Set-Cookie:
+              description: '`fb_refresh=; Path=/api/v1/auth; Expires=Thu, 01 Jan 1970 00:00:00 GMT; HttpOnly; Secure; SameSite=Lax`'
+              schema: { type: string }
+
+  /api/v1/auth/me:
+    get:
+      tags: [Auth]
+      summary: Get the signed-in user
+      description: |
+        Returns the user named by the access token, read fresh from the database (so a role
+        change shows here before the access token expires).
+      operationId: getMe
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: The signed-in user
+          headers:
+            X-Request-Id: { $ref: '#/components/headers/XRequestId' }
+            Cache-Control: { schema: { type: string, const: no-store } }
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    type: object
+                    required: [user]
+                    properties:
+                      user: { $ref: '#/components/schemas/User' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+
 components:
   securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+      description: Access token from /auth/login or /auth/refresh. Keep in memory only.
     refreshCookie:
       type: apiKey
       in: cookie
@@ -297,8 +355,14 @@ components:
         - INVALID_CREDENTIALS # 401
         - EMAIL_ALREADY_REGISTERED # 409
         - INVALID_REFRESH_TOKEN # 401
+        - UNAUTHENTICATED # 401
 
   responses:
+    Unauthenticated:
+      description: UNAUTHENTICATED (access token missing, malformed, invalid, expired, or its user no longer exists)
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/ErrorResponse' }
     NotFound:
       description: Route or resource not found
       content:

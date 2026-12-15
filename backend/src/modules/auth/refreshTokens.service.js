@@ -94,3 +94,27 @@ export async function rotate(token) {
 
   return { token: outcome.next.token, expiresAt: outcome.next.expiresAt, user: outcome.user };
 }
+
+/**
+ * Ends the session (family) that a refresh token belongs to. Any token of the family works,
+ * including an old rotated or expired one. An unknown or missing token is a no-op, so logout
+ * never fails for the client.
+ * The row lock makes a concurrent refresh with the same token finish first; otherwise the
+ * token it issues would not be visible to this update and would survive the logout.
+ * @param {string | undefined} token Raw token from the cookie.
+ * @returns {Promise<number>} Number of tokens revoked.
+ */
+export async function revokeSession(token) {
+  if (!token) return 0;
+  const tokenHash = hashToken(token);
+
+  return sequelize.transaction(async (transaction) => {
+    const current = await refreshTokensRepository.findByHashForUpdate(tokenHash, transaction);
+    if (!current) return 0;
+    return refreshTokensRepository.revokeFamily(
+      current.familyId,
+      RevokedReasons.LOGOUT,
+      transaction,
+    );
+  });
+}

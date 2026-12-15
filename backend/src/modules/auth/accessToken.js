@@ -6,7 +6,7 @@ const AUDIENCE = 'flickbook-api';
 
 /**
  * Signs a short-lived access token (D13). The client keeps it in memory only and sends it as
- * `Authorization: Bearer <token>`. Verification is added with authenticate() in S2-06.
+ * `Authorization: Bearer <token>`. Checked by the authenticate() middleware.
  * @param {{ id: string, role: string }} user
  */
 export function signAccessToken(user) {
@@ -18,4 +18,19 @@ export function signAccessToken(user) {
     expiresIn: env.ACCESS_TOKEN_TTL_SECONDS,
   });
   return { accessToken: token, expiresIn: env.ACCESS_TOKEN_TTL_SECONDS };
+}
+
+/**
+ * Verifies signature, algorithm, issuer, audience and expiry. Throws (jsonwebtoken errors) when
+ * any check fails. The algorithm is pinned so a token signed with "none" or RS256 is rejected.
+ * @param {string} token
+ * @returns {{ userId: string, role: string }}
+ */
+export function verifyAccessToken(token) {
+  const payload = jwt.verify(token, env.JWT_ACCESS_SECRET, {
+    algorithms: ['HS256'],
+    issuer: ISSUER,
+    audience: AUDIENCE,
+  });
+  return { userId: payload.sub, role: payload.role };
 }
