@@ -13,6 +13,7 @@ export const ErrorCodes = Object.freeze({
   EMAIL_ALREADY_REGISTERED: 'EMAIL_ALREADY_REGISTERED',
   INVALID_REFRESH_TOKEN: 'INVALID_REFRESH_TOKEN',
   UNAUTHENTICATED: 'UNAUTHENTICATED',
+  CSRF_FAILED: 'CSRF_FAILED',
 });
 
 /** An expected error whose code, status and message are safe to send to the client. */

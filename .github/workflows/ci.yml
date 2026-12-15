@@ -68,6 +68,7 @@ jobs:
           REDIS_QUEUE_URL: redis://localhost:6381
           CORS_ORIGINS: http://localhost:5173
           JWT_ACCESS_SECRET: ci-only-secret-ci-only-secret-ci-only-0000
+          CSRF_SECRET: ci-only-csrf-secret-ci-only-csrf-ci-0000
 
       - name: Frontend build
         run: npm run build -w frontend

@@ -13,6 +13,7 @@ const testEnv = {
   REDIS_QUEUE_URL: process.env.TEST_REDIS_QUEUE_URL ?? 'redis://localhost:6381/1',
   CORS_ORIGINS: 'http://localhost:5173',
   JWT_ACCESS_SECRET: 'test-only-secret-test-only-secret-0000',
+  CSRF_SECRET: 'test-only-csrf-secret-test-only-csrf-0000',
 };
 
 export default defineConfig({

@@ -7,6 +7,7 @@ const valid = {
   REDIS_QUEUE_URL: 'redis://localhost:6380',
   CORS_ORIGINS: 'http://localhost:5173, https://app.example.com',
   JWT_ACCESS_SECRET: 'test-only-secret-test-only-secret-0000',
+  CSRF_SECRET: 'test-only-csrf-secret-test-only-csrf-0000',
 };
 
 describe('parseEnv', () => {

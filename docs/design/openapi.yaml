@@ -85,6 +85,7 @@ paths:
       description: |
         Creates a CUSTOMER account. Does not log in; call /auth/login next.
         The email is trimmed and lowercased before it is stored.
+        The `Origin` header must be one of the allowed web-app origins (R18), else 403.
       operationId: register
       requestBody:
         required: true
@@ -110,6 +111,7 @@ paths:
                     properties:
                       user: { $ref: '#/components/schemas/User' }
         '400': { $ref: '#/components/responses/ValidationError' }
+        '403': { $ref: '#/components/responses/CsrfFailed' }
         '409':
           description: EMAIL_ALREADY_REGISTERED
           content:
@@ -124,7 +126,8 @@ paths:
         Returns a short-lived access token (D13: 15 minutes) to keep in memory and send as
         `Authorization: Bearer <token>`. A wrong password and an unknown email return the same
         401 INVALID_CREDENTIALS. Also starts a session: sets the `fb_refresh` cookie used by
-        /auth/refresh.
+        /auth/refresh and the readable `fb_csrf` cookie. The `Origin` header must be one of the
+        allowed web-app origins (R18; stops login CSRF), else 403.
       operationId: login
       requestBody:
         required: true
@@ -151,6 +154,7 @@ paths:
           content:
             application/json:
               schema: { $ref: '#/components/schemas/ErrorResponse' }
+        '403': { $ref: '#/components/responses/CsrfFailed' }
 
   /api/v1/auth/refresh:
     post:
@@ -160,11 +164,16 @@ paths:
         Rotates the session (D13): the presented refresh token is revoked and a new one is set
         in the `fb_refresh` cookie, with a fresh 7-day expiry. Presenting a token that was
         already used or revoked revokes every token from the same login (reuse detection) and
-        returns 401. On any 401 the cookie is cleared; the client should send the user to login.
-        No request body. Origin check and CSRF token are added in S2-05.
+        returns 401. On any 401 both session cookies are cleared; the client should send the
+        user to login. No request body.
+        CSRF (R18): `Origin` must be an allowed web-app origin, and when the refresh cookie is
+        present `X-CSRF-Token` must equal the `fb_csrf` cookie value; otherwise 403 and the
+        cookies are left untouched.
       operationId: refresh
       security:
         - refreshCookie: []
+      parameters:
+        - $ref: '#/components/parameters/CsrfTokenHeader'
       responses:
         '200':
           description: Session rotated
@@ -184,6 +193,7 @@ paths:
           content:
             application/json:
               schema: { $ref: '#/components/schemas/ErrorResponse' }
+        '403': { $ref: '#/components/responses/CsrfFailed' }
 
   /api/v1/auth/logout:
     post:
@@ -191,23 +201,30 @@ paths:
       summary: Log out (end the current session)
       description: |
         Revokes every token of the session (login) that the `fb_refresh` cookie belongs to and
-        clears the cookie. Idempotent: a missing, unknown or already-revoked cookie still returns
-        204. Access tokens already issued stay valid until they expire (at most 15 minutes, D13);
-        the client must drop its in-memory access token. No request body. Origin check and CSRF
-        token are added in S2-05.
+        clears both session cookies. Idempotent: a missing, unknown or already-revoked cookie
+        still returns 204. Access tokens already issued stay valid until they expire (at most
+        15 minutes, D13); the client must drop its in-memory access token. No request body.
+        CSRF (R18): same Origin and `X-CSRF-Token` rules as /auth/refresh; a forged request gets
+        403 and the user stays logged in.
       operationId: logout
       security:
         - refreshCookie: []
         - {}
+      parameters:
+        - $ref: '#/components/parameters/CsrfTokenHeader'
       responses:
         '204':
-          description: Logged out; cookie cleared
+          description: Logged out; both cookies cleared
           headers:
             X-Request-Id: { $ref: '#/components/headers/XRequestId' }
             Cache-Control: { schema: { type: string, const: no-store } }
             Set-Cookie:
-              description: '`fb_refresh=; Path=/api/v1/auth; Expires=Thu, 01 Jan 1970 00:00:00 GMT; HttpOnly; Secure; SameSite=Lax`'
+              description: |
+                Two headers, both expired:
+                `fb_refresh=; Path=/api/v1/auth; Expires=Thu, 01 Jan 1970 00:00:00 GMT; HttpOnly; Secure; SameSite=Lax`
+                `fb_csrf=; Path=/; [Domain=<COOKIE_DOMAIN>;] Expires=Thu, 01 Jan 1970 00:00:00 GMT; Secure; SameSite=Lax`
               schema: { type: string }
+        '403': { $ref: '#/components/responses/CsrfFailed' }
 
   /api/v1/auth/me:
     get:
@@ -253,11 +270,25 @@ components:
 
   headers:
     SetRefreshCookie:
-      description: '`fb_refresh=<token>; Path=/api/v1/auth; Expires=<7 days>; HttpOnly; Secure; SameSite=Lax`'
+      description: |
+        Two headers, same expiry:
+        `fb_refresh=<token>; Path=/api/v1/auth; Expires=<7 days>; HttpOnly; Secure; SameSite=Lax`
+        `fb_csrf=<HMAC of the refresh token>; Path=/; [Domain=<COOKIE_DOMAIN>;] Expires=<7 days>; Secure; SameSite=Lax`
+        (`fb_csrf` is readable by the web app, which echoes it in `X-CSRF-Token`.)
       schema: { type: string }
 
     XRequestId:
       description: Correlation ID for this request; also present in the server logs.
+      schema: { type: string }
+
+  parameters:
+    CsrfTokenHeader:
+      name: X-CSRF-Token
+      in: header
+      required: false
+      description: |
+        Value of the `fb_csrf` cookie. Required whenever the `fb_refresh` cookie is sent;
+        missing or wrong gives 403 CSRF_FAILED.
       schema: { type: string }
 
   schemas:
@@ -356,8 +387,14 @@ components:
         - EMAIL_ALREADY_REGISTERED # 409
         - INVALID_REFRESH_TOKEN # 401
         - UNAUTHENTICATED # 401
+        - CSRF_FAILED # 403
 
   responses:
+    CsrfFailed:
+      description: CSRF_FAILED (Origin header missing or not an allowed web-app origin, or X-CSRF-Token missing/wrong)
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/ErrorResponse' }
     Unauthenticated:
       description: UNAUTHENTICATED (access token missing, malformed, invalid, expired, or its user no longer exists)
       content:

@@ -31,6 +31,15 @@ export const envSchema = z.object({
   ACCESS_TOKEN_TTL_SECONDS: z.coerce.number().int().positive().default(900),
   // Refresh tokens (D13): 7 days, rotated on every use.
   REFRESH_TOKEN_TTL_SECONDS: z.coerce.number().int().positive().default(604800),
+  // CSRF (R18): key for the signed double-submit token, HMAC(CSRF_SECRET, refresh token).
+  CSRF_SECRET: z.string().min(32, 'CSRF_SECRET must be at least 32 characters'),
+  // Domain for the readable fb_csrf cookie, e.g. "flickbook.in" so app.<domain> can read a
+  // cookie set by api.<domain>. Empty = host-only (fine for localhost, where ports share cookies).
+  COOKIE_DOMAIN: z
+    .string()
+    .trim()
+    .optional()
+    .transform((value) => value || undefined),
 
   SHUTDOWN_TIMEOUT_MS: z.coerce.number().int().positive().default(10000),
 });

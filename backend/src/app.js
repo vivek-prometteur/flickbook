@@ -52,7 +52,7 @@ export function createApp({ logger, corsOrigins, readinessChecks }) {
   app.use(cookieParser());
 
   app.use('/health', healthRoutes({ readinessChecks }));
-  app.use('/api/v1/auth', authRoutes());
+  app.use('/api/v1/auth', authRoutes({ allowedOrigins: corsOrigins }));
 
   app.use(notFoundHandler);
   app.use(errorHandler);
