@@ -22,6 +22,7 @@ tags:
   - name: Health
   - name: Auth
   - name: Admin
+  - name: Movies
 
 paths:
   /health/live:
@@ -318,6 +319,196 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/ErrorResponse' }
 
+  /api/v1/movies/{movieId}:
+    get:
+      tags: [Movies]
+      summary: Get one movie (public)
+      description: Archived movies return 404, the same as unknown ones (spec 12.1.4).
+      operationId: getMovie
+      parameters:
+        - $ref: '#/components/parameters/MovieId'
+      responses:
+        '200':
+          description: The movie
+          headers:
+            X-Request-Id: { $ref: '#/components/headers/XRequestId' }
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    type: object
+                    required: [movie]
+                    properties:
+                      movie: { $ref: '#/components/schemas/Movie' }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  /api/v1/admin/movies:
+    post:
+      tags: [Admin, Movies]
+      summary: Create a movie (ADMIN only)
+      description: |
+        D17: title (case-insensitive), language and release date together must be unique,
+        including archived movies; a duplicate returns 409 MOVIE_ALREADY_EXISTS (unarchive the
+        existing movie instead). Title and description are trimmed; an empty description is
+        stored as null.
+      operationId: createMovie
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/CreateMovieRequest' }
+            example:
+              title: Interstellar
+              language: en
+              durationMinutes: 169
+              releaseDate: '2014-11-07'
+              certification: UA
+              posterUrl: https://images.example.com/interstellar.jpg
+      responses:
+        '201':
+          description: Movie created
+          headers:
+            X-Request-Id: { $ref: '#/components/headers/XRequestId' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AdminMovieResponse' }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '409':
+          description: MOVIE_ALREADY_EXISTS
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+
+  /api/v1/admin/movies/{movieId}:
+    get:
+      tags: [Admin, Movies]
+      summary: Get one movie, archived included (ADMIN only)
+      operationId: getMovieForAdmin
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/MovieId'
+      responses:
+        '200':
+          description: The movie
+          headers:
+            X-Request-Id: { $ref: '#/components/headers/XRequestId' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AdminMovieResponse' }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    patch:
+      tags: [Admin, Movies]
+      summary: Update a movie (ADMIN only)
+      description: |
+        Partial update; send only the fields to change (at least one). `description` and
+        `posterUrl` accept null to clear them. An archived movie returns 409 MOVIE_ARCHIVED;
+        unarchive it first. A change that collides with another movie (D17) returns 409
+        MOVIE_ALREADY_EXISTS. Movies are never deleted; archive them instead.
+      operationId: updateMovie
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/MovieId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/UpdateMovieRequest' }
+            example: { durationMinutes: 170, posterUrl: null }
+      responses:
+        '200':
+          description: Movie updated
+          headers:
+            X-Request-Id: { $ref: '#/components/headers/XRequestId' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AdminMovieResponse' }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409':
+          description: MOVIE_ALREADY_EXISTS or MOVIE_ARCHIVED
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+
+  /api/v1/admin/movies/{movieId}/archive:
+    post:
+      tags: [Admin, Movies]
+      summary: Archive a movie (ADMIN only, audited)
+      description: |
+        Hides the movie from customers (public reads return 404) and keeps its history. Writes
+        a `movie.archived` audit row in the same transaction. Archiving an archived movie
+        changes nothing and writes no audit row.
+      operationId: archiveMovie
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/MovieId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ArchiveMovieRequest' }
+            example: { reason: Theatrical run ended }
+      responses:
+        '200':
+          description: Movie archived (or already archived)
+          headers:
+            X-Request-Id: { $ref: '#/components/headers/XRequestId' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AdminMovieResponse' }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  /api/v1/admin/movies/{movieId}/unarchive:
+    post:
+      tags: [Admin, Movies]
+      summary: Unarchive a movie (ADMIN only, audited)
+      description: |
+        Makes an archived movie visible again. Writes a `movie.unarchived` audit row in the same
+        transaction. Unarchiving a movie that is not archived changes nothing and writes no
+        audit row.
+      operationId: unarchiveMovie
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/MovieId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ArchiveMovieRequest' }
+            example: { reason: Re-release }
+      responses:
+        '200':
+          description: Movie unarchived (or was not archived)
+          headers:
+            X-Request-Id: { $ref: '#/components/headers/XRequestId' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AdminMovieResponse' }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
 components:
   securitySchemes:
     bearerAuth:
@@ -345,6 +536,12 @@ components:
       schema: { type: string }
 
   parameters:
+    MovieId:
+      name: movieId
+      in: path
+      required: true
+      schema: { type: string, format: uuid }
+
     CsrfTokenHeader:
       name: X-CSRF-Token
       in: header
@@ -406,6 +603,102 @@ components:
         role: { type: string, enum: [CUSTOMER, ADMIN, THEATRE_STAFF] }
         createdAt: { type: string, format: date-time }
 
+    Movie:
+      type: object
+      description: |
+        `status` is computed on every read: ARCHIVED if archived, else UPCOMING until
+        `releaseDate` begins in the catalogue timezone (CATALOGUE_TIMEZONE, default
+        Asia/Kolkata), else ACTIVE.
+      required:
+        [
+          id,
+          title,
+          description,
+          language,
+          durationMinutes,
+          releaseDate,
+          certification,
+          posterUrl,
+          status,
+        ]
+      properties:
+        id: { type: string, format: uuid }
+        title: { type: string, maxLength: 200 }
+        description: { type: [string, 'null'], maxLength: 5000 }
+        language: { $ref: '#/components/schemas/MovieLanguage' }
+        durationMinutes: { type: integer, minimum: 1, maximum: 600 }
+        releaseDate: { type: string, format: date }
+        certification: { $ref: '#/components/schemas/MovieCertification' }
+        posterUrl:
+          type: [string, 'null']
+          format: uri
+          description: https URL (R13). The web app shows a fallback image if it fails to load.
+        status: { type: string, enum: [UPCOMING, ACTIVE, ARCHIVED] }
+
+    AdminMovie:
+      allOf:
+        - $ref: '#/components/schemas/Movie'
+        - type: object
+          required: [archivedAt, createdAt, updatedAt]
+          properties:
+            archivedAt: { type: [string, 'null'], format: date-time }
+            createdAt: { type: string, format: date-time }
+            updatedAt: { type: string, format: date-time }
+
+    AdminMovieResponse:
+      type: object
+      required: [data]
+      properties:
+        data:
+          type: object
+          required: [movie]
+          properties:
+            movie: { $ref: '#/components/schemas/AdminMovie' }
+
+    MovieLanguage:
+      type: string
+      description: ISO 639-1 code. The web app shows the language name.
+      enum: [en, hi, ta, te, ml, kn, bn, mr, gu, pa, or]
+
+    MovieCertification:
+      type: string
+      description: CBFC certificate.
+      enum: [U, UA, UA 7+, UA 13+, UA 16+, A, S]
+
+    CreateMovieRequest:
+      type: object
+      required: [title, language, durationMinutes, releaseDate, certification]
+      properties:
+        title: { type: string, minLength: 1, maxLength: 200 }
+        description: { type: [string, 'null'], maxLength: 5000 }
+        language: { $ref: '#/components/schemas/MovieLanguage' }
+        durationMinutes: { type: integer, minimum: 1, maximum: 600 }
+        releaseDate: { type: string, format: date, example: '2027-01-15' }
+        certification: { $ref: '#/components/schemas/MovieCertification' }
+        posterUrl: { type: [string, 'null'], format: uri, maxLength: 2048, pattern: '^https://' }
+
+    UpdateMovieRequest:
+      type: object
+      minProperties: 1
+      properties:
+        title: { type: string, minLength: 1, maxLength: 200 }
+        description: { type: [string, 'null'], maxLength: 5000 }
+        language: { $ref: '#/components/schemas/MovieLanguage' }
+        durationMinutes: { type: integer, minimum: 1, maximum: 600 }
+        releaseDate: { type: string, format: date }
+        certification: { $ref: '#/components/schemas/MovieCertification' }
+        posterUrl: { type: [string, 'null'], format: uri, maxLength: 2048, pattern: '^https://' }
+
+    ArchiveMovieRequest:
+      type: object
+      required: [reason]
+      properties:
+        reason:
+          type: string
+          minLength: 3
+          maxLength: 500
+          description: Stored in the audit log. Do not include personal data.
+
     CheckResult:
       type: string
       enum: [ok, fail]
@@ -454,6 +747,8 @@ components:
         - FORBIDDEN # 403
         - RATE_LIMITED # 429
         - CANNOT_CHANGE_OWN_ROLE # 409
+        - MOVIE_ALREADY_EXISTS # 409
+        - MOVIE_ARCHIVED # 409
 
   responses:
     RateLimited:

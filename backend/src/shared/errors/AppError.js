@@ -18,6 +18,9 @@ export const ErrorCodes = Object.freeze({
   RATE_LIMITED: 'RATE_LIMITED',
   // Users (admin)
   CANNOT_CHANGE_OWN_ROLE: 'CANNOT_CHANGE_OWN_ROLE',
+  // Movies (admin)
+  MOVIE_ALREADY_EXISTS: 'MOVIE_ALREADY_EXISTS',
+  MOVIE_ARCHIVED: 'MOVIE_ARCHIVED',
 });
 
 /** An expected error whose code, status and message are safe to send to the client. */

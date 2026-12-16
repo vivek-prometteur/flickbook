@@ -8,6 +8,7 @@ import { errorHandler, notFoundHandler } from './middleware/errorHandler.js';
 import { healthRoutes } from './modules/health/health.routes.js';
 import { authRoutes } from './modules/auth/auth.routes.js';
 import { adminUsersRoutes } from './modules/users/users.routes.js';
+import { adminMoviesRoutes, publicMoviesRoutes } from './modules/movies/movies.routes.js';
 
 /**
  * Builds the Express app. Dependencies are passed in so tests can supply their own.
@@ -55,6 +56,8 @@ export function createApp({ logger, corsOrigins, readinessChecks }) {
   app.use('/health', healthRoutes({ readinessChecks }));
   app.use('/api/v1/auth', authRoutes({ allowedOrigins: corsOrigins }));
   app.use('/api/v1/admin/users', adminUsersRoutes());
+  app.use('/api/v1/admin/movies', adminMoviesRoutes());
+  app.use('/api/v1/movies', publicMoviesRoutes());
 
   app.use(notFoundHandler);
   app.use(errorHandler);

@@ -12,11 +12,14 @@ import * as auditRepository from './audit.repository.js';
 export const AuditActions = Object.freeze({
   USER_ROLE_CHANGED: 'user.role_changed',
   REFRESH_TOKEN_REUSE_DETECTED: 'auth.refresh_token_reuse_detected',
+  MOVIE_ARCHIVED: 'movie.archived',
+  MOVIE_UNARCHIVED: 'movie.unarchived',
 });
 
 /** Entity types used in audit rows. */
 export const AuditEntities = Object.freeze({
   USER: 'user',
+  MOVIE: 'movie',
 });
 
 /** Actor for automatic actions (workers, security responses). */

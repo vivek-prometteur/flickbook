@@ -1,4 +1,5 @@
 // Validates process.env once at boot. An invalid config stops the process before it serves traffic.
+import { IANAZone } from 'luxon';
 import { z } from 'zod';
 
 const csv = z
@@ -49,6 +50,12 @@ export const envSchema = z.object({
   AUTH_REGISTER_IP_LIMIT: z.coerce.number().int().positive().default(10),
   AUTH_REGISTER_ACCOUNT_LIMIT: z.coerce.number().int().positive().default(5),
   AUTH_REFRESH_IP_LIMIT: z.coerce.number().int().positive().default(60),
+
+  // Catalogue (S3-01): a movie is UPCOMING until its release_date starts in this zone (D16 en-IN).
+  CATALOGUE_TIMEZONE: z
+    .string()
+    .default('Asia/Kolkata')
+    .refine((zone) => IANAZone.isValidZone(zone), 'CATALOGUE_TIMEZONE must be an IANA zone'),
 
   SHUTDOWN_TIMEOUT_MS: z.coerce.number().int().positive().default(10000),
 });
