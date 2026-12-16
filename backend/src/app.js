@@ -11,6 +11,7 @@ import { adminUsersRoutes } from './modules/users/users.routes.js';
 import { adminMoviesRoutes, publicMoviesRoutes } from './modules/movies/movies.routes.js';
 import { adminCitiesRoutes, publicCitiesRoutes } from './modules/cities/cities.routes.js';
 import { adminTheatresRoutes } from './modules/theatres/theatres.routes.js';
+import { adminScreensRoutes, adminTheatreScreensRoutes } from './modules/screens/screens.routes.js';
 
 /**
  * Builds the Express app. Dependencies are passed in so tests can supply their own.
@@ -62,7 +63,10 @@ export function createApp({ logger, corsOrigins, readinessChecks }) {
   app.use('/api/v1/movies', publicMoviesRoutes());
   app.use('/api/v1/admin/cities', adminCitiesRoutes());
   app.use('/api/v1/cities', publicCitiesRoutes());
+  // Nested screen routes first, so /admin/theatres/:id/screens is not taken by the theatre router.
+  app.use('/api/v1/admin/theatres/:theatreId/screens', adminTheatreScreensRoutes());
   app.use('/api/v1/admin/theatres', adminTheatresRoutes());
+  app.use('/api/v1/admin/screens', adminScreensRoutes());
 
   app.use(notFoundHandler);
   app.use(errorHandler);

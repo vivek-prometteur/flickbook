@@ -137,7 +137,7 @@ Scenarios: 12.7.1–12.7.4, 12.7.7, 12.8.7.
 |---|---|---|
 | S3-01 | Movies | CRUD + archive; status from release date; duplicates rejected (D17); no hard delete if shows reference it. |
 | S3-02 | Cities, theatres | Theatre has city + IANA timezone (validated with Luxon); delete blocked with dependents. |
-| S3-03 | Screens, seats | Bulk layout (rows × cols, categories, aisles, disabled); `(screen_id, row_label, seat_number)` unique. |
+| S3-03 | Screens, seats | Bulk layout (rows × cols, categories `STANDARD`/`PREMIUM`/`RECLINER`, aisles, disabled); `(screen_id, layout_version, row_label, seat_number)` unique, so S3-04 can add a layout version. |
 | S3-04 | Layout-change guard | Blocked when future shows have held/booked seats; otherwise new layout version. |
 | S3-05 | Public catalogue API | Paginated list with search, city/language/status filters; detail. |
 | S3-06 | Catalogue cache | Read-through Redis with TTL, invalidated on writes; DB fallback when Redis is down. |

@@ -27,6 +27,10 @@ export const ErrorCodes = Object.freeze({
   CITY_HAS_THEATRES: 'CITY_HAS_THEATRES',
   THEATRE_ALREADY_EXISTS: 'THEATRE_ALREADY_EXISTS',
   THEATRE_HAS_DEPENDENTS: 'THEATRE_HAS_DEPENDENTS',
+  // Screens (admin)
+  THEATRE_NOT_FOUND: 'THEATRE_NOT_FOUND',
+  SCREEN_ALREADY_EXISTS: 'SCREEN_ALREADY_EXISTS',
+  SCREEN_HAS_DEPENDENTS: 'SCREEN_HAS_DEPENDENTS',
 });
 
 /** An expected error whose code, status and message are safe to send to the client. */

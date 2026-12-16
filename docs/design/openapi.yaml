@@ -25,6 +25,7 @@ tags:
   - name: Movies
   - name: Cities
   - name: Theatres
+  - name: Screens
 
 paths:
   /health/live:
@@ -760,6 +761,181 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/ErrorResponse' }
 
+  /api/v1/admin/theatres/{theatreId}/screens:
+    parameters:
+      - name: theatreId
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+    get:
+      tags: [Admin, Screens]
+      summary: List a theatre's screens with capacity (ADMIN only)
+      description: Alphabetical by name. Capacity counts sellable (not disabled) seats.
+      operationId: listScreens
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: The theatre's screens
+          headers:
+            X-Request-Id: { $ref: '#/components/headers/XRequestId' }
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    type: object
+                    required: [screens]
+                    properties:
+                      screens:
+                        type: array
+                        items: { $ref: '#/components/schemas/Screen' }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404':
+          description: THEATRE_NOT_FOUND
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+    post:
+      tags: [Admin, Screens]
+      summary: Create a screen with its seat layout (ADMIN only)
+      description: |
+        Creates the screen and every seat of layout version 1 in one transaction. Rows are listed
+        front to back; seats in a row are numbered 1..n from the left. `aisleAfter: [4]` leaves a
+        gap after seat 4 (numbering continues across it); `disabled` seats are drawn but never
+        sold. Limits: 26 rows, 60 seats per row, 1000 seats per screen, at least one sellable
+        seat. Row labels are uppercased and must be unique. Screen names are unique per theatre
+        (any case), else 409 SCREEN_ALREADY_EXISTS.
+      operationId: createScreen
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/CreateScreenRequest' }
+            example:
+              name: Audi 1
+              rows:
+                - { label: A, category: RECLINER, seats: 6, aisleAfter: [3], disabled: [1] }
+                - { label: B, category: PREMIUM, seats: 10, aisleAfter: [2, 8] }
+                - { label: C, category: STANDARD, seats: 12, aisleAfter: [6] }
+      responses:
+        '201':
+          description: Screen created; includes its seats
+          headers:
+            X-Request-Id: { $ref: '#/components/headers/XRequestId' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ScreenWithSeatsResponse' }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404':
+          description: THEATRE_NOT_FOUND
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+        '409':
+          description: SCREEN_ALREADY_EXISTS
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+
+  /api/v1/admin/screens/{screenId}:
+    parameters:
+      - name: screenId
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+    get:
+      tags: [Admin, Screens]
+      summary: Get a screen with the seats of its current layout (ADMIN only)
+      description: Seats are in drawing order (gridRow, then gridCol).
+      operationId: getScreen
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: The screen and its seats
+          headers:
+            X-Request-Id: { $ref: '#/components/headers/XRequestId' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ScreenWithSeatsResponse' }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    patch:
+      tags: [Admin, Screens]
+      summary: Rename a screen (ADMIN only)
+      description: Only the name can change here; layout changes are a separate operation (S3-04).
+      operationId: renameScreen
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name]
+              properties:
+                name: { type: string, minLength: 1, maxLength: 100 }
+      responses:
+        '200':
+          description: Screen renamed
+          headers:
+            X-Request-Id: { $ref: '#/components/headers/XRequestId' }
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    type: object
+                    required: [screen]
+                    properties:
+                      screen: { $ref: '#/components/schemas/Screen' }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409':
+          description: SCREEN_ALREADY_EXISTS
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+    delete:
+      tags: [Admin, Screens]
+      summary: Delete a screen and its seats (ADMIN only, audited)
+      description: |
+        Removes the screen and all its seats. Refused with 409 SCREEN_HAS_DEPENDENTS once shows
+        reference it (enforced by the database). Writes a `screen.deleted` audit row.
+      operationId: deleteScreen
+      security:
+        - bearerAuth: []
+      responses:
+        '204':
+          description: Screen deleted
+          headers:
+            X-Request-Id: { $ref: '#/components/headers/XRequestId' }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409':
+          description: SCREEN_HAS_DEPENDENTS
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+
 components:
   securitySchemes:
     bearerAuth:
@@ -1018,6 +1194,85 @@ components:
           properties:
             theatre: { $ref: '#/components/schemas/Theatre' }
 
+    SeatCategory:
+      type: string
+      description: Pricing key for show pricing (R10).
+      enum: [STANDARD, PREMIUM, RECLINER]
+
+    LayoutRow:
+      type: object
+      required: [label, category, seats]
+      properties:
+        label:
+          type: string
+          pattern: '^[A-Za-z]{1,2}$'
+          description: Row label, stored uppercase; unique within the screen.
+        category: { $ref: '#/components/schemas/SeatCategory' }
+        seats: { type: integer, minimum: 1, maximum: 60 }
+        aisleAfter:
+          type: array
+          maxItems: 10
+          description: Seat numbers followed by an aisle gap (each below `seats`, unique).
+          items: { type: integer, minimum: 1 }
+        disabled:
+          type: array
+          description: Seat numbers drawn but never sold (each at most `seats`, unique).
+          items: { type: integer, minimum: 1 }
+
+    CreateScreenRequest:
+      type: object
+      required: [name, rows]
+      properties:
+        name: { type: string, minLength: 1, maxLength: 100 }
+        rows:
+          type: array
+          minItems: 1
+          maxItems: 26
+          description: Front to back. At most 1000 seats in total, at least one sellable.
+          items: { $ref: '#/components/schemas/LayoutRow' }
+
+    Screen:
+      type: object
+      required: [id, theatreId, name, layoutVersion, capacity, createdAt, updatedAt]
+      properties:
+        id: { type: string, format: uuid }
+        theatreId: { type: string, format: uuid }
+        name: { type: string }
+        layoutVersion: { type: integer, minimum: 1 }
+        capacity: { type: integer, description: Sellable seats in the current layout. }
+        createdAt: { type: string, format: date-time }
+        updatedAt: { type: string, format: date-time }
+
+    Seat:
+      type: object
+      required: [id, rowLabel, seatNumber, gridRow, gridCol, category, isDisabled]
+      properties:
+        id: { type: string, format: uuid }
+        rowLabel: { type: string, example: A }
+        seatNumber: { type: integer, description: 'Shown to customers, e.g. A-7.' }
+        gridRow: { type: integer, description: Drawing row, 1 nearest the screen. }
+        gridCol: { type: integer, description: Drawing column; aisles are skipped columns. }
+        category: { $ref: '#/components/schemas/SeatCategory' }
+        isDisabled: { type: boolean }
+
+    ScreenWithSeatsResponse:
+      type: object
+      required: [data]
+      properties:
+        data:
+          type: object
+          required: [screen]
+          properties:
+            screen:
+              allOf:
+                - $ref: '#/components/schemas/Screen'
+                - type: object
+                  required: [seats]
+                  properties:
+                    seats:
+                      type: array
+                      items: { $ref: '#/components/schemas/Seat' }
+
     CheckResult:
       type: string
       enum: [ok, fail]
@@ -1073,6 +1328,9 @@ components:
         - CITY_HAS_THEATRES # 409
         - THEATRE_ALREADY_EXISTS # 409
         - THEATRE_HAS_DEPENDENTS # 409
+        - THEATRE_NOT_FOUND # 404
+        - SCREEN_ALREADY_EXISTS # 409
+        - SCREEN_HAS_DEPENDENTS # 409
 
   responses:
     RateLimited:

@@ -16,6 +16,7 @@ export const AuditActions = Object.freeze({
   MOVIE_UNARCHIVED: 'movie.unarchived',
   CITY_DELETED: 'city.deleted',
   THEATRE_DELETED: 'theatre.deleted',
+  SCREEN_DELETED: 'screen.deleted',
 });
 
 /** Entity types used in audit rows. */
@@ -24,6 +25,7 @@ export const AuditEntities = Object.freeze({
   MOVIE: 'movie',
   CITY: 'city',
   THEATRE: 'theatre',
+  SCREEN: 'screen',
 });
 
 /** Actor for automatic actions (workers, security responses). */
