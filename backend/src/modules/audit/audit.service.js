@@ -14,12 +14,16 @@ export const AuditActions = Object.freeze({
   REFRESH_TOKEN_REUSE_DETECTED: 'auth.refresh_token_reuse_detected',
   MOVIE_ARCHIVED: 'movie.archived',
   MOVIE_UNARCHIVED: 'movie.unarchived',
+  CITY_DELETED: 'city.deleted',
+  THEATRE_DELETED: 'theatre.deleted',
 });
 
 /** Entity types used in audit rows. */
 export const AuditEntities = Object.freeze({
   USER: 'user',
   MOVIE: 'movie',
+  CITY: 'city',
+  THEATRE: 'theatre',
 });
 
 /** Actor for automatic actions (workers, security responses). */

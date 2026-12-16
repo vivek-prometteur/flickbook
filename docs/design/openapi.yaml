@@ -23,6 +23,8 @@ tags:
   - name: Auth
   - name: Admin
   - name: Movies
+  - name: Cities
+  - name: Theatres
 
 paths:
   /health/live:
@@ -509,6 +511,255 @@ paths:
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
 
+  /api/v1/cities:
+    get:
+      tags: [Cities]
+      summary: List all cities (public)
+      description: For the city picker. Alphabetical by name, then state. Not paginated.
+      operationId: listCities
+      responses:
+        '200':
+          description: Every city
+          headers:
+            X-Request-Id: { $ref: '#/components/headers/XRequestId' }
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    type: object
+                    required: [cities]
+                    properties:
+                      cities:
+                        type: array
+                        items: { $ref: '#/components/schemas/City' }
+
+  /api/v1/admin/cities:
+    post:
+      tags: [Admin, Cities]
+      summary: Create a city (ADMIN only)
+      description: |
+        Name and state are trimmed. The same name in the same state (any case) returns 409
+        CITY_ALREADY_EXISTS; the same name in another state is allowed.
+      operationId: createCity
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/CityRequest' }
+            example: { name: Pune, state: Maharashtra }
+      responses:
+        '201':
+          description: City created
+          headers:
+            X-Request-Id: { $ref: '#/components/headers/XRequestId' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/CityResponse' }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '409':
+          description: CITY_ALREADY_EXISTS
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+
+  /api/v1/admin/cities/{cityId}:
+    parameters:
+      - name: cityId
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+    patch:
+      tags: [Admin, Cities]
+      summary: Rename a city (ADMIN only)
+      operationId: updateCity
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              minProperties: 1
+              properties:
+                name: { type: string, minLength: 1, maxLength: 100 }
+                state: { type: string, minLength: 1, maxLength: 100 }
+      responses:
+        '200':
+          description: City updated
+          headers:
+            X-Request-Id: { $ref: '#/components/headers/XRequestId' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/CityResponse' }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409':
+          description: CITY_ALREADY_EXISTS
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+    delete:
+      tags: [Admin, Cities]
+      summary: Delete a city with no theatres (ADMIN only, audited)
+      description: |
+        Refused with 409 CITY_HAS_THEATRES while any theatre is in the city (enforced by the
+        database). A successful delete writes a `city.deleted` audit row with the removed values.
+      operationId: deleteCity
+      security:
+        - bearerAuth: []
+      responses:
+        '204':
+          description: City deleted
+          headers:
+            X-Request-Id: { $ref: '#/components/headers/XRequestId' }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409':
+          description: CITY_HAS_THEATRES
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+
+  /api/v1/admin/theatres:
+    post:
+      tags: [Admin, Theatres]
+      summary: Create a theatre (ADMIN only)
+      description: |
+        `timezone` must be an IANA location zone spelled canonically (e.g. `Asia/Kolkata`);
+        `asia/kolkata`, `UTC` and offsets such as `+05:30` are rejected. The name must be unique
+        within the city (any case), else 409 THEATRE_ALREADY_EXISTS. An unknown `cityId` returns
+        404 CITY_NOT_FOUND.
+      operationId: createTheatre
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/CreateTheatreRequest' }
+            example:
+              cityId: 3f6d1c2e-8a4b-4c1d-9e2f-1a2b3c4d5e6f
+              name: FlickBook Phoenix Mall
+              address: Phoenix Marketcity, Viman Nagar, Pune 411014
+              timezone: Asia/Kolkata
+      responses:
+        '201':
+          description: Theatre created
+          headers:
+            X-Request-Id: { $ref: '#/components/headers/XRequestId' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/TheatreResponse' }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404':
+          description: CITY_NOT_FOUND
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+        '409':
+          description: THEATRE_ALREADY_EXISTS
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+
+  /api/v1/admin/theatres/{theatreId}:
+    parameters:
+      - name: theatreId
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+    get:
+      tags: [Admin, Theatres]
+      summary: Get one theatre (ADMIN only)
+      operationId: getTheatreForAdmin
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: The theatre
+          headers:
+            X-Request-Id: { $ref: '#/components/headers/XRequestId' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/TheatreResponse' }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    patch:
+      tags: [Admin, Theatres]
+      summary: Update a theatre (ADMIN only)
+      description: |
+        Partial update (at least one field); same rules as create. Moving to an unknown city
+        returns 404 CITY_NOT_FOUND.
+      operationId: updateTheatre
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/UpdateTheatreRequest' }
+      responses:
+        '200':
+          description: Theatre updated
+          headers:
+            X-Request-Id: { $ref: '#/components/headers/XRequestId' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/TheatreResponse' }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404':
+          description: NOT_FOUND (theatre) or CITY_NOT_FOUND
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+        '409':
+          description: THEATRE_ALREADY_EXISTS
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+    delete:
+      tags: [Admin, Theatres]
+      summary: Delete a theatre with no screens (ADMIN only, audited)
+      description: |
+        Refused with 409 THEATRE_HAS_DEPENDENTS while anything references the theatre (screens,
+        enforced by the database). A successful delete writes a `theatre.deleted` audit row with
+        the removed values.
+      operationId: deleteTheatre
+      security:
+        - bearerAuth: []
+      responses:
+        '204':
+          description: Theatre deleted
+          headers:
+            X-Request-Id: { $ref: '#/components/headers/XRequestId' }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409':
+          description: THEATRE_HAS_DEPENDENTS
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+
 components:
   securitySchemes:
     bearerAuth:
@@ -699,6 +950,74 @@ components:
           maxLength: 500
           description: Stored in the audit log. Do not include personal data.
 
+    City:
+      type: object
+      required: [id, name, state]
+      properties:
+        id: { type: string, format: uuid }
+        name: { type: string }
+        state: { type: string }
+
+    CityRequest:
+      type: object
+      required: [name, state]
+      properties:
+        name: { type: string, minLength: 1, maxLength: 100 }
+        state: { type: string, minLength: 1, maxLength: 100 }
+
+    CityResponse:
+      type: object
+      required: [data]
+      properties:
+        data:
+          type: object
+          required: [city]
+          properties:
+            city: { $ref: '#/components/schemas/City' }
+
+    Theatre:
+      type: object
+      required: [id, cityId, name, address, timezone, createdAt, updatedAt]
+      properties:
+        id: { type: string, format: uuid }
+        cityId: { type: string, format: uuid }
+        name: { type: string }
+        address: { type: string }
+        timezone: { type: string, description: IANA zone, e.g. Asia/Kolkata }
+        createdAt: { type: string, format: date-time }
+        updatedAt: { type: string, format: date-time }
+
+    CreateTheatreRequest:
+      type: object
+      required: [cityId, name, address, timezone]
+      properties:
+        cityId: { type: string, format: uuid }
+        name: { type: string, minLength: 1, maxLength: 150 }
+        address: { type: string, minLength: 1, maxLength: 500 }
+        timezone:
+          type: string
+          maxLength: 64
+          description: IANA location zone, canonical spelling (e.g. Asia/Kolkata).
+
+    UpdateTheatreRequest:
+      type: object
+      minProperties: 1
+      properties:
+        cityId: { type: string, format: uuid }
+        name: { type: string, minLength: 1, maxLength: 150 }
+        address: { type: string, minLength: 1, maxLength: 500 }
+        timezone: { type: string, maxLength: 64 }
+
+    TheatreResponse:
+      type: object
+      required: [data]
+      properties:
+        data:
+          type: object
+          required: [theatre]
+          properties:
+            theatre: { $ref: '#/components/schemas/Theatre' }
+
     CheckResult:
       type: string
       enum: [ok, fail]
@@ -749,6 +1068,11 @@ components:
         - CANNOT_CHANGE_OWN_ROLE # 409
         - MOVIE_ALREADY_EXISTS # 409
         - MOVIE_ARCHIVED # 409
+        - CITY_ALREADY_EXISTS # 409
+        - CITY_NOT_FOUND # 404
+        - CITY_HAS_THEATRES # 409
+        - THEATRE_ALREADY_EXISTS # 409
+        - THEATRE_HAS_DEPENDENTS # 409
 
   responses:
     RateLimited:

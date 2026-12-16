@@ -9,6 +9,8 @@ import { healthRoutes } from './modules/health/health.routes.js';
 import { authRoutes } from './modules/auth/auth.routes.js';
 import { adminUsersRoutes } from './modules/users/users.routes.js';
 import { adminMoviesRoutes, publicMoviesRoutes } from './modules/movies/movies.routes.js';
+import { adminCitiesRoutes, publicCitiesRoutes } from './modules/cities/cities.routes.js';
+import { adminTheatresRoutes } from './modules/theatres/theatres.routes.js';
 
 /**
  * Builds the Express app. Dependencies are passed in so tests can supply their own.
@@ -58,6 +60,9 @@ export function createApp({ logger, corsOrigins, readinessChecks }) {
   app.use('/api/v1/admin/users', adminUsersRoutes());
   app.use('/api/v1/admin/movies', adminMoviesRoutes());
   app.use('/api/v1/movies', publicMoviesRoutes());
+  app.use('/api/v1/admin/cities', adminCitiesRoutes());
+  app.use('/api/v1/cities', publicCitiesRoutes());
+  app.use('/api/v1/admin/theatres', adminTheatresRoutes());
 
   app.use(notFoundHandler);
   app.use(errorHandler);

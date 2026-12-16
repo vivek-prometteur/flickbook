@@ -21,6 +21,12 @@ export const ErrorCodes = Object.freeze({
   // Movies (admin)
   MOVIE_ALREADY_EXISTS: 'MOVIE_ALREADY_EXISTS',
   MOVIE_ARCHIVED: 'MOVIE_ARCHIVED',
+  // Cities and theatres (admin)
+  CITY_ALREADY_EXISTS: 'CITY_ALREADY_EXISTS',
+  CITY_NOT_FOUND: 'CITY_NOT_FOUND',
+  CITY_HAS_THEATRES: 'CITY_HAS_THEATRES',
+  THEATRE_ALREADY_EXISTS: 'THEATRE_ALREADY_EXISTS',
+  THEATRE_HAS_DEPENDENTS: 'THEATRE_HAS_DEPENDENTS',
 });
 
 /** An expected error whose code, status and message are safe to send to the client. */
