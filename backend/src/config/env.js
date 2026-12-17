@@ -56,6 +56,8 @@ export const envSchema = z.object({
     .string()
     .default('Asia/Kolkata')
     .refine((zone) => IANAZone.isValidZone(zone), 'CATALOGUE_TIMEZONE must be an IANA zone'),
+  // Catalogue cache (S3-06): longest time a public read can be stale if an invalidation fails.
+  CATALOGUE_CACHE_TTL_SECONDS: z.coerce.number().int().min(1).max(86400).default(300),
 
   SHUTDOWN_TIMEOUT_MS: z.coerce.number().int().positive().default(10000),
 });

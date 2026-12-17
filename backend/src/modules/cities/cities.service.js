@@ -4,8 +4,10 @@
 // - Duplicates (same name in the same state, any case) are caught by the unique index.
 // - Delete is refused by the database (theatres.city_id ON DELETE RESTRICT) while any theatre
 //   is in the city; a delete is audited because the row is gone afterwards.
+// - The public list is cached (S3-06); every committed write invalidates it.
 import { ForeignKeyConstraintError, UniqueConstraintError } from 'sequelize';
 import { sequelize } from '../../config/database.js';
+import * as catalogueCache from '../../shared/cache/catalogueCache.js';
 import { AppError, ErrorCodes } from '../../shared/errors/AppError.js';
 import * as audit from '../audit/audit.service.js';
 import * as citiesRepository from './cities.repository.js';
@@ -39,14 +41,21 @@ async function mapConstraintErrors(fn) {
   }
 }
 
-export async function listCities() {
-  const cities = await citiesRepository.findAll();
-  return cities.map(toCity);
+const invalidatePublicCache = () =>
+  catalogueCache.invalidate(catalogueCache.CacheNamespaces.CITIES);
+
+export function listCities() {
+  return catalogueCache.readThrough({
+    namespace: catalogueCache.CacheNamespaces.CITIES,
+    key: 'list',
+    load: async () => (await citiesRepository.findAll()).map(toCity),
+  });
 }
 
 /** @param {{ name: string, state: string }} values */
 export async function createCity(values) {
   const city = await mapConstraintErrors(() => citiesRepository.create(values));
+  await invalidatePublicCache();
   return toCity(city);
 }
 
@@ -62,6 +71,7 @@ export async function updateCity(cityId, changes) {
       return citiesRepository.update(current, changes, transaction);
     }),
   );
+  await invalidatePublicCache();
   return toCity(city);
 }
 
@@ -87,4 +97,5 @@ export async function deleteCity({ actorUserId, cityId, requestId }) {
       );
     }),
   );
+  await invalidatePublicCache();
 }

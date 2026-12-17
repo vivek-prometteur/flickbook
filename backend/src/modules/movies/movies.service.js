@@ -6,10 +6,14 @@
 // - D17 duplicates are caught by the unique index, which also covers two admins racing.
 // - No delete: archive hides a movie from customers and keeps its history (spec 12.1.8).
 // - Archive/unarchive are audited in the same transaction; create/edit are not.
+// - Public reads go through the catalogue cache (S3-06); every committed write invalidates it.
+//   Cache keys include today's catalogue date, so status flips on release day without a write.
+import { createHash } from 'node:crypto';
 import { DateTime } from 'luxon';
 import { UniqueConstraintError } from 'sequelize';
 import { env } from '../../config/env.js';
 import { sequelize } from '../../config/database.js';
+import * as catalogueCache from '../../shared/cache/catalogueCache.js';
 import { AppError, ErrorCodes } from '../../shared/errors/AppError.js';
 import * as audit from '../audit/audit.service.js';
 import { MovieStatus } from './movie.model.js';
@@ -79,9 +83,13 @@ async function rejectDuplicates(fn) {
   }
 }
 
+const invalidatePublicCache = () =>
+  catalogueCache.invalidate(catalogueCache.CacheNamespaces.MOVIES);
+
 /** @param {object} values Validated create body. */
 export async function createMovie(values) {
   const movie = await rejectDuplicates(() => moviesRepository.create(values));
+  await invalidatePublicCache();
   return toAdminMovie(movie);
 }
 
@@ -99,10 +107,18 @@ export async function getMovieForAdmin(movieId) {
  * Customer view: an archived movie is reported as not found (spec 12.1.4).
  * @param {string} movieId
  */
-export async function getPublicMovie(movieId) {
-  const movie = await moviesRepository.findById(movieId);
-  if (!movie || movie.archivedAt) throw AppError.notFound('Movie not found');
-  return toPublicMovie(movie);
+export function getPublicMovie(movieId) {
+  const today = catalogueToday();
+  return catalogueCache.readThrough({
+    namespace: catalogueCache.CacheNamespaces.MOVIES,
+    key: `detail:${today}:${movieId}`,
+    load: async () => {
+      const movie = await moviesRepository.findById(movieId);
+      // Not found is not cached (load throws), so a movie created later shows up at once.
+      if (!movie || movie.archivedAt) throw AppError.notFound('Movie not found');
+      return toPublicMovie(movie, today);
+    },
+  });
 }
 
 /**
@@ -117,21 +133,32 @@ export async function getPublicMovie(movieId) {
  * @param {{ search?: string, language?: string, status?: 'UPCOMING' | 'ACTIVE',
  *   cityId?: string, page: number, pageSize: number }} query Validated query.
  */
-export async function listPublicMovies({ search, language, status, page, pageSize }) {
+export function listPublicMovies({ search, language, status, page, pageSize }) {
   const today = catalogueToday();
-  const { rows, count } = await moviesRepository.findPublicPage({
-    search,
-    language,
-    releasedBy: status === MovieStatus.ACTIVE ? today : undefined,
-    releasedAfter: status === MovieStatus.UPCOMING ? today : undefined,
-    releaseOrder: status === MovieStatus.UPCOMING ? 'ASC' : 'DESC',
-    limit: pageSize,
-    offset: (page - 1) * pageSize,
+  // Search text is hashed so any input gives a short, safe key. cityId is not in the key
+  // because it has no effect yet; S4 must add it when it starts filtering.
+  const searchHash = search
+    ? createHash('sha256').update(search).digest('base64url').slice(0, 22)
+    : '-';
+  return catalogueCache.readThrough({
+    namespace: catalogueCache.CacheNamespaces.MOVIES,
+    key: `list:${today}:${status ?? '-'}:${language ?? '-'}:${searchHash}:${page}:${pageSize}`,
+    load: async () => {
+      const { rows, count } = await moviesRepository.findPublicPage({
+        search,
+        language,
+        releasedBy: status === MovieStatus.ACTIVE ? today : undefined,
+        releasedAfter: status === MovieStatus.UPCOMING ? today : undefined,
+        releaseOrder: status === MovieStatus.UPCOMING ? 'ASC' : 'DESC',
+        limit: pageSize,
+        offset: (page - 1) * pageSize,
+      });
+      return {
+        movies: rows.map((movie) => toPublicMovie(movie, today)),
+        pagination: { page, pageSize, totalItems: count, totalPages: Math.ceil(count / pageSize) },
+      };
+    },
   });
-  return {
-    movies: rows.map((movie) => toPublicMovie(movie, today)),
-    pagination: { page, pageSize, totalItems: count, totalPages: Math.ceil(count / pageSize) },
-  };
 }
 
 /**
@@ -155,6 +182,7 @@ export async function updateMovie(movieId, changes) {
       return moviesRepository.update(current, changes, transaction);
     }),
   );
+  await invalidatePublicCache();
   return toAdminMovie(movie);
 }
 
@@ -163,7 +191,7 @@ export async function updateMovie(movieId, changes) {
  * current state changes nothing and writes no audit row.
  */
 async function setArchived({ archive, actorUserId, movieId, reason, requestId }) {
-  return sequelize.transaction(async (transaction) => {
+  const result = await sequelize.transaction(async (transaction) => {
     const movie = await moviesRepository.findByIdForUpdate(movieId, transaction);
     if (!movie) throw AppError.notFound('Movie not found');
 
@@ -190,6 +218,9 @@ async function setArchived({ archive, actorUserId, movieId, reason, requestId })
     );
     return { movie: toAdminMovie(updated), changed: true };
   });
+  // After commit, so no reader can cache the old state under the new generation.
+  if (result.changed) await invalidatePublicCache();
+  return result;
 }
 
 /**
