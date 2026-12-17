@@ -6,6 +6,7 @@ import { Roles } from '../users/users.service.js';
 import {
   createScreenBodySchema,
   renameScreenBodySchema,
+  replaceLayoutBodySchema,
   screenIdParamsSchema,
   theatreIdParamsSchema,
 } from './screens.schemas.js';
@@ -36,6 +37,11 @@ export function adminScreensRoutes() {
     '/:screenId',
     validate({ params: screenIdParamsSchema, body: renameScreenBodySchema }),
     screensController.rename,
+  );
+  router.put(
+    '/:screenId/layout',
+    validate({ params: screenIdParamsSchema, body: replaceLayoutBodySchema }),
+    screensController.replaceLayout,
   );
   router.delete('/:screenId', validate({ params: screenIdParamsSchema }), screensController.remove);
   return router;

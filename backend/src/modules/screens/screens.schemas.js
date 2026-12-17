@@ -78,3 +78,9 @@ export const createScreenBodySchema = z.object({
 export const renameScreenBodySchema = z.object({
   name: screenName,
 });
+
+export const replaceLayoutBodySchema = z.object({
+  rows: layoutRowsSchema,
+  // Stored in audit_logs.reason; a layout change alters what can be sold.
+  reason: z.string().trim().min(3).max(500),
+});

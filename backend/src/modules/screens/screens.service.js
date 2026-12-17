@@ -7,7 +7,8 @@
 //   THEATRE_NOT_FOUND.
 // - Delete takes the seats with it (CASCADE) and is refused by the database once shows reference
 //   the screen (S4); deletes are audited.
-// - Changing a layout is S3-04 (new layout_version); expandLayout is shared for that.
+// - Changing a layout (S3-04) writes a new layout_version; old seats are never changed or
+//   deleted, so past shows and bookings keep their seat references (spec 12.4.14).
 import { ForeignKeyConstraintError, UniqueConstraintError } from 'sequelize';
 import { sequelize } from '../../config/database.js';
 import { AppError, ErrorCodes } from '../../shared/errors/AppError.js';
@@ -180,6 +181,50 @@ export async function renameScreen(screenId, name) {
   );
   const seats = await screensRepository.findSeats(screen.id, screen.layoutVersion);
   return toScreen(screen, sellableCount(seats));
+}
+
+/**
+ * Replaces the screen's layout with a new version (current + 1). The screen row is locked, so
+ * two concurrent changes get consecutive versions instead of colliding. Old versions stay.
+ * Sprint 4 adds the guard here: lock the future shows' show_seats, refuse if any is held or
+ * booked, otherwise rebuild them on the new layout (Sprint Plan S4-11).
+ * @param {{ actorUserId: string, screenId: string, rows: object[], reason: string,
+ *   requestId?: string }} params
+ */
+export async function replaceLayout({ actorUserId, screenId, rows, reason, requestId }) {
+  return sequelize.transaction(async (transaction) => {
+    const screen = await screensRepository.findScreenByIdForUpdate(screenId, transaction);
+    if (!screen) throw AppError.notFound('Screen not found');
+
+    const previousVersion = screen.layoutVersion;
+    const previousSeats = await screensRepository.findSeats(screen.id, previousVersion, {
+      transaction,
+    });
+    const layoutVersion = previousVersion + 1;
+    const seats = await screensRepository.insertSeats(
+      expandLayout(rows, { screenId, layoutVersion }),
+      transaction,
+    );
+    const updated = await screensRepository.updateScreen(screen, { layoutVersion }, transaction);
+
+    await audit.record(
+      {
+        actor: audit.userActor(actorUserId),
+        action: audit.AuditActions.SCREEN_LAYOUT_CHANGED,
+        entity: { type: audit.AuditEntities.SCREEN, id: screenId },
+        before: {
+          layoutVersion: previousVersion,
+          seats: previousSeats.length,
+          capacity: sellableCount(previousSeats),
+        },
+        after: { layoutVersion, seats: seats.length, capacity: sellableCount(seats) },
+        reason,
+        requestId,
+      },
+      { transaction },
+    );
+    return { ...toScreen(updated, sellableCount(seats)), seats: seats.map(toSeat) };
+  });
 }
 
 /**

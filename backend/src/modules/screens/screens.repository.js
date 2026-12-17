@@ -37,10 +37,12 @@ export function findScreenByIdForUpdate(id, transaction) {
  * Seats of one layout version, in drawing order.
  * @param {string} screenId
  * @param {number} layoutVersion
+ * @param {{ transaction?: import('sequelize').Transaction }} [options]
  */
-export function findSeats(screenId, layoutVersion) {
+export function findSeats(screenId, layoutVersion, { transaction } = {}) {
   return Seat.findAll({
     where: { screenId, layoutVersion },
+    transaction,
     order: [
       ['gridRow', 'ASC'],
       ['gridCol', 'ASC'],

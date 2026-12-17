@@ -23,6 +23,17 @@ export async function rename(req, res) {
   res.json({ data: { screen } });
 }
 
+export async function replaceLayout(req, res) {
+  const screen = await screensService.replaceLayout({
+    actorUserId: req.auth.userId,
+    screenId: req.valid.params.screenId,
+    rows: req.valid.body.rows,
+    reason: req.valid.body.reason,
+    requestId: req.id,
+  });
+  res.json({ data: { screen } });
+}
+
 export async function remove(req, res) {
   await screensService.deleteScreen({
     actorUserId: req.auth.userId,

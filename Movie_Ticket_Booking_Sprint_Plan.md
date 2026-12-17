@@ -138,7 +138,7 @@ Scenarios: 12.7.1–12.7.4, 12.7.7, 12.8.7.
 | S3-01 | Movies | CRUD + archive; status from release date; duplicates rejected (D17); no hard delete if shows reference it. |
 | S3-02 | Cities, theatres | Theatre has city + IANA timezone (validated with Luxon); delete blocked with dependents. |
 | S3-03 | Screens, seats | Bulk layout (rows × cols, categories `STANDARD`/`PREMIUM`/`RECLINER`, aisles, disabled); `(screen_id, layout_version, row_label, seat_number)` unique, so S3-04 can add a layout version. |
-| S3-04 | Layout-change guard | Blocked when future shows have held/booked seats; otherwise new layout version. |
+| S3-04 | Layout replace | New layout version (old seats kept for history); audited. The future-shows guard moved to S4-11 (owner-approved 2026-12-16): `show_seats` does not exist yet. |
 | S3-05 | Public catalogue API | Paginated list with search, city/language/status filters; detail. |
 | S3-06 | Catalogue cache | Read-through Redis with TTL, invalidated on writes; DB fallback when Redis is down. |
 | S3-07 | Admin UI | Movie/theatre/screen forms; simple seat-layout builder. |
@@ -160,6 +160,7 @@ Scenarios: 12.1.1–12.1.8, 12.3.14, 12.3.15, 12.6.11, 12.7.10, 12.8.2, 12.8.3.
 | S4-08 | Show listing | `GET /movies/:id/shows?city&date` grouped by theatre; `GET /shows/:id`. |
 | S4-09 | Seat map | `GET /shows/:id/seats`: layout + status, never who holds it. |
 | S4-10 | Customer UI | Showtimes in theatre timezone; read-only seat map. |
+| S4-11 | Layout-change guard (from S3-04) | In the layout replace transaction: lock future shows' `show_seats`; any held/booked → 409, nothing changes; otherwise rebuild those shows' `show_seats` on the new layout. Started/past shows untouched. |
 
 Scenarios: 12.1.3, 12.2.1–12.2.3, 12.2.8–12.2.12, 12.8.1, 12.8.5, 12.8.8.
 
