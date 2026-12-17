@@ -1,5 +1,28 @@
 import { z } from 'zod';
-import { Certifications, Languages } from './movie.model.js';
+import { Certifications, Languages, MovieStatus } from './movie.model.js';
+
+/** Largest page size; also caps page so OFFSET stays cheap (50 × 1000 = 50k rows at most). */
+export const MAX_PAGE_SIZE = 50;
+
+/**
+ * GET /movies query. Query values arrive as strings; a repeated parameter arrives as an array
+ * and is rejected. Unknown parameters are ignored.
+ */
+export const listMoviesQuerySchema = z.object({
+  search: z
+    .string()
+    .trim()
+    .max(100)
+    .transform((value) => (value === '' ? undefined : value))
+    .optional(),
+  language: z.enum(Languages).optional(),
+  // Archived movies are never public, so ARCHIVED is not a valid filter.
+  status: z.enum([MovieStatus.UPCOMING, MovieStatus.ACTIVE]).optional(),
+  // Accepted now, applied in S4 once shows exist (see listPublicMovies).
+  cityId: z.uuid().optional(),
+  page: z.coerce.number().int().min(1).max(1000).default(1),
+  pageSize: z.coerce.number().int().min(1).max(MAX_PAGE_SIZE).default(20),
+});
 
 export const movieIdParamsSchema = z.object({
   movieId: z.uuid(),

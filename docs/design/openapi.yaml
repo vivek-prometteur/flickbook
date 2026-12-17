@@ -322,6 +322,61 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/ErrorResponse' }
 
+  /api/v1/movies:
+    get:
+      tags: [Movies]
+      summary: List movies (public catalogue)
+      description: |
+        Archived movies are never listed. `status` filters against today's date in the catalogue
+        timezone, the same date that sets each movie's `status`. Order: UPCOMING lists the
+        soonest release first; ACTIVE and unfiltered lists the newest release first; then title,
+        then id. A page past the end returns an empty list. Repeated query parameters are
+        rejected (400); unknown ones are ignored.
+      operationId: listMovies
+      parameters:
+        - name: search
+          in: query
+          description: Case-insensitive part of the title. Trimmed; empty means no search.
+          schema: { type: string, maxLength: 100 }
+        - name: language
+          in: query
+          schema: { $ref: '#/components/schemas/MovieLanguage' }
+        - name: status
+          in: query
+          schema: { type: string, enum: [UPCOMING, ACTIVE] }
+        - name: cityId
+          in: query
+          description: |
+            Accepted but has no effect until shows exist (S4). It will then keep only movies
+            with bookable shows in this city (spec 12.1.3).
+          schema: { type: string, format: uuid }
+        - name: page
+          in: query
+          schema: { type: integer, minimum: 1, maximum: 1000, default: 1 }
+        - name: pageSize
+          in: query
+          schema: { type: integer, minimum: 1, maximum: 50, default: 20 }
+      responses:
+        '200':
+          description: One page of movies
+          headers:
+            X-Request-Id: { $ref: '#/components/headers/XRequestId' }
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    type: object
+                    required: [movies, pagination]
+                    properties:
+                      movies:
+                        type: array
+                        items: { $ref: '#/components/schemas/Movie' }
+                      pagination: { $ref: '#/components/schemas/Pagination' }
+        '400': { $ref: '#/components/responses/ValidationError' }
+
   /api/v1/movies/{movieId}:
     get:
       tags: [Movies]
@@ -1116,6 +1171,15 @@ components:
           format: uri
           description: https URL (R13). The web app shows a fallback image if it fails to load.
         status: { type: string, enum: [UPCOMING, ACTIVE, ARCHIVED] }
+
+    Pagination:
+      type: object
+      required: [page, pageSize, totalItems, totalPages]
+      properties:
+        page: { type: integer, minimum: 1 }
+        pageSize: { type: integer, minimum: 1 }
+        totalItems: { type: integer, minimum: 0 }
+        totalPages: { type: integer, minimum: 0 }
 
     AdminMovie:
       allOf:

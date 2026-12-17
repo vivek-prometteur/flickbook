@@ -1,4 +1,49 @@
+import { Op } from 'sequelize';
 import { Movie } from './movie.model.js';
+
+/** Escapes LIKE wildcards so a search for "100%" matches the text, not everything. */
+function escapeLike(text) {
+  return text.replace(/[\\%_]/g, (char) => `\\${char}`);
+}
+
+/**
+ * Public catalogue page: non-archived movies only (spec 12.1.4).
+ * @param {object} params
+ * @param {string} [params.search] Case-insensitive substring of the title.
+ * @param {string} [params.language]
+ * @param {string} [params.releasedBy] 'YYYY-MM-DD': only release_date <= this (ACTIVE).
+ * @param {string} [params.releasedAfter] 'YYYY-MM-DD': only release_date > this (UPCOMING).
+ * @param {'ASC' | 'DESC'} params.releaseOrder
+ * @param {number} params.limit
+ * @param {number} params.offset
+ */
+export function findPublicPage({
+  search,
+  language,
+  releasedBy,
+  releasedAfter,
+  releaseOrder,
+  limit,
+  offset,
+}) {
+  const where = { archivedAt: null };
+  if (search) where.title = { [Op.iLike]: `%${escapeLike(search)}%` };
+  if (language) where.language = language;
+  if (releasedBy) where.releaseDate = { [Op.lte]: releasedBy };
+  if (releasedAfter) where.releaseDate = { [Op.gt]: releasedAfter };
+
+  return Movie.findAndCountAll({
+    where,
+    // id last so equal dates and titles still page in a stable order.
+    order: [
+      ['releaseDate', releaseOrder],
+      ['title', 'ASC'],
+      ['id', 'ASC'],
+    ],
+    limit,
+    offset,
+  });
+}
 
 /**
  * @param {object} values Already validated and normalized.

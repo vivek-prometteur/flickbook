@@ -35,6 +35,11 @@ export async function unarchive(req, res) {
   res.json({ data: { movie } });
 }
 
+export async function listPublic(req, res) {
+  const { movies, pagination } = await moviesService.listPublicMovies(req.valid.query);
+  res.json({ data: { movies, pagination } });
+}
+
 export async function getPublic(req, res) {
   const movie = await moviesService.getPublicMovie(req.valid.params.movieId);
   res.json({ data: { movie } });

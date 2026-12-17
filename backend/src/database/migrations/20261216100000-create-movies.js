@@ -47,7 +47,7 @@ export async function up({ context: queryInterface }) {
       CREATE UNIQUE INDEX movies_title_language_release_uq
         ON movies (lower(title), language, release_date)
     `);
-    // Listing/search indexes are added in S3-05, once those queries exist.
+    // The listing index is added in S3-05 (20261217100000-add-movies-listing-index.js).
   });
 }
 

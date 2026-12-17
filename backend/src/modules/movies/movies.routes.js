@@ -6,6 +6,7 @@ import { Roles } from '../users/users.service.js';
 import {
   archiveMovieBodySchema,
   createMovieBodySchema,
+  listMoviesQuerySchema,
   movieIdParamsSchema,
   updateMovieBodySchema,
 } from './movies.schemas.js';
@@ -35,9 +36,10 @@ export function adminMoviesRoutes() {
   return router;
 }
 
-/** Public movie reads, mounted at /api/v1/movies. The paginated list arrives in S3-05. */
+/** Public movie reads, mounted at /api/v1/movies. No auth. */
 export function publicMoviesRoutes() {
   const router = Router();
+  router.get('/', validate({ query: listMoviesQuerySchema }), moviesController.listPublic);
   router.get('/:movieId', validate({ params: movieIdParamsSchema }), moviesController.getPublic);
   return router;
 }

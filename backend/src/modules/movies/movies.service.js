@@ -106,6 +106,35 @@ export async function getPublicMovie(movieId) {
 }
 
 /**
+ * Public catalogue list (S3-05). Archived movies are never listed. Status is filtered against
+ * today's date in CATALOGUE_TIMEZONE, the same date toPublicMovie uses, so a movie's listed
+ * status always matches the filter. UPCOMING lists soonest release first; ACTIVE and unfiltered
+ * lists newest release first.
+ *
+ * cityId is accepted but has no effect yet (owner decision 2026-12-17): a movie belongs to a city
+ * only through its shows, which arrive in S4. S4 makes it "has bookable shows in this city"
+ * (spec 12.1.3).
+ * @param {{ search?: string, language?: string, status?: 'UPCOMING' | 'ACTIVE',
+ *   cityId?: string, page: number, pageSize: number }} query Validated query.
+ */
+export async function listPublicMovies({ search, language, status, page, pageSize }) {
+  const today = catalogueToday();
+  const { rows, count } = await moviesRepository.findPublicPage({
+    search,
+    language,
+    releasedBy: status === MovieStatus.ACTIVE ? today : undefined,
+    releasedAfter: status === MovieStatus.UPCOMING ? today : undefined,
+    releaseOrder: status === MovieStatus.UPCOMING ? 'ASC' : 'DESC',
+    limit: pageSize,
+    offset: (page - 1) * pageSize,
+  });
+  return {
+    movies: rows.map((movie) => toPublicMovie(movie, today)),
+    pagination: { page, pageSize, totalItems: count, totalPages: Math.ceil(count / pageSize) },
+  };
+}
+
+/**
  * Partial update. An archived movie must be unarchived first, so a hidden movie is not
  * changed by mistake.
  * @param {string} movieId
