@@ -11,6 +11,8 @@
 // - Rejected: start in the past or within the D2 cutoff (owner-approved 2026-12-17: a show
 //   nobody could book is never created), start before the movie's release date in the theatre's
 //   timezone (owner-approved 2026-12-17), archived movie, unknown movie or screen.
+// - Prices (S4-04): exactly one per seat category the screen sells in its current layout
+//   (disabled seats do not count), stored in show_pricing in the show's transaction.
 // - Overlaps are left to the database (S4-02 exclusion constraint, 23P01 → 409 SHOW_OVERLAP),
 //   which also settles two admins creating overlapping shows at the same time.
 import { DateTime } from 'luxon';
@@ -27,13 +29,42 @@ export { ShowStatus, canTransitionShow } from './show.model.js';
 
 const LOCAL_FORMAT = "yyyy-MM-dd'T'HH:mm";
 
-function localTimeError(message) {
+function bodyError(details) {
   return new AppError({
     code: ErrorCodes.VALIDATION_ERROR,
     status: 400,
     message: 'Request validation failed',
-    details: [{ location: 'body', path: 'localStart', code: 'invalid_local_time', message }],
+    details: details.map((detail) => ({ location: 'body', ...detail })),
   });
+}
+
+const localTimeError = (message) =>
+  bodyError([{ path: 'localStart', code: 'invalid_local_time', message }]);
+
+/**
+ * Prices must match the categories the screen sells: one for each, none for others.
+ * @param {Record<string, number>} prices
+ * @param {Array<{ category: string, isDisabled: boolean }>} seats Current layout.
+ */
+function checkPrices(prices, seats) {
+  const sold = new Set(seats.filter((seat) => !seat.isDisabled).map((seat) => seat.category));
+  const problems = [
+    ...[...sold]
+      .filter((category) => !(category in prices))
+      .map((category) => ({
+        path: `prices.${category}`,
+        code: 'price_required',
+        message: `This screen has ${category} seats; give their price`,
+      })),
+    ...Object.keys(prices)
+      .filter((category) => !sold.has(category))
+      .map((category) => ({
+        path: `prices.${category}`,
+        code: 'price_not_applicable',
+        message: `This screen has no ${category} seats`,
+      })),
+  ];
+  if (problems.length > 0) throw bodyError(problems);
 }
 
 /**
@@ -56,8 +87,8 @@ export function scheduleTimes({ localStart, timezone, durationMinutes, bufferMin
   return { start, end, blockedUntil: end.plus({ minutes: bufferMinutes }) };
 }
 
-/** API shape: UTC instants plus the same times on the theatre's clock. */
-function toShow(show, { theatreId, timezone }) {
+/** API shape: UTC instants plus the same times on the theatre's clock, and prices by category. */
+function toShow(show, { theatreId, timezone, prices }) {
   const local = (date) => DateTime.fromJSDate(date, { zone: timezone }).toFormat(LOCAL_FORMAT);
   return {
     id: show.id,
@@ -72,6 +103,7 @@ function toShow(show, { theatreId, timezone }) {
     localEnd: local(show.endTime),
     status: show.status,
     version: show.version,
+    prices: Object.fromEntries(prices.map((price) => [price.category, price.pricePaise])),
     createdAt: show.createdAt.toISOString(),
     updatedAt: show.updatedAt.toISOString(),
   };
@@ -105,10 +137,14 @@ async function orNotFound(promise, toError) {
 
 /**
  * Creates a SCHEDULED show.
- * @param {{ movieId: string, screenId: string, localStart: string }} params
+ * @param {{ movieId: string, screenId: string, localStart: string,
+ *   prices: Record<string, number> }} params Prices in paise by seat category.
  * @param {{ now?: DateTime }} [options] Injected clock.
  */
-export async function createShow({ movieId, screenId, localStart }, { now = DateTime.now() } = {}) {
+export async function createShow(
+  { movieId, screenId, localStart, prices },
+  { now = DateTime.now() } = {},
+) {
   const [movie, screen] = await Promise.all([
     orNotFound(moviesService.getMovieForAdmin(movieId), movieNotFound),
     orNotFound(screensService.getScreen(screenId), screenNotFound),
@@ -122,6 +158,8 @@ export async function createShow({ movieId, screenId, localStart }, { now = Date
       message: 'Archived movies cannot be scheduled',
     });
   }
+
+  checkPrices(prices, screen.seats);
 
   const { start, end, blockedUntil } = scheduleTimes({
     localStart,
@@ -148,8 +186,8 @@ export async function createShow({ movieId, screenId, localStart }, { now = Date
   }
 
   try {
-    const show = await sequelize.transaction((transaction) =>
-      showsRepository.create(
+    const { show, savedPrices } = await sequelize.transaction(async (transaction) => {
+      const created = await showsRepository.create(
         {
           movieId,
           screenId,
@@ -158,9 +196,11 @@ export async function createShow({ movieId, screenId, localStart }, { now = Date
           blockedUntil: blockedUntil.toJSDate(),
         },
         transaction,
-      ),
-    );
-    return toShow(show, { theatreId: theatre.id, timezone: theatre.timezone });
+      );
+      const inserted = await showsRepository.insertPrices(created.id, prices, transaction);
+      return { show: created, savedPrices: inserted };
+    });
+    return toShow(show, { theatreId: theatre.id, timezone: theatre.timezone, prices: savedPrices });
   } catch (error) {
     if (error instanceof ExclusionConstraintError) {
       throw new AppError({

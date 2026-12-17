@@ -1,4 +1,4 @@
-import { Show } from './show.model.js';
+import { Show, ShowPrice } from './show.model.js';
 
 /**
  * Inserts one show. Fails with ExclusionConstraintError (23P01) on an overlap with another
@@ -9,4 +9,19 @@ import { Show } from './show.model.js';
  */
 export function create(values, transaction) {
   return Show.create(values, { transaction });
+}
+
+/**
+ * Inserts a show's prices in one statement.
+ * @param {string} showId
+ * @param {Record<string, number>} prices Category → paise.
+ * @param {import('sequelize').Transaction} transaction
+ */
+export function insertPrices(showId, prices, transaction) {
+  const rows = Object.entries(prices).map(([category, pricePaise]) => ({
+    showId,
+    category,
+    pricePaise,
+  }));
+  return ShowPrice.bulkCreate(rows, { transaction });
 }

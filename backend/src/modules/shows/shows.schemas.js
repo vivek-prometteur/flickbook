@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { SeatCategories } from '../screens/screens.service.js';
 
 /**
  * Wall-clock time in the theatre's timezone, minute precision, no offset: what the admin reads
@@ -9,8 +10,20 @@ const localDateTime = z
   .string()
   .regex(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/, 'Use YYYY-MM-DDTHH:mm (theatre local time)');
 
+/** Whole paise, > 0 (CHECK show_pricing_price_chk); the cap is the integer column's limit. */
+const pricePaise = z.number().int().positive().max(2_147_483_647);
+
+/**
+ * Price per seat category, e.g. { "STANDARD": 25000, "RECLINER": 60000 }. The service requires
+ * one for every category the screen sells; unknown categories are rejected here.
+ */
+const pricesSchema = z
+  .partialRecord(z.enum(SeatCategories), pricePaise)
+  .refine((prices) => Object.keys(prices).length > 0, 'Give at least one price');
+
 export const createShowBodySchema = z.object({
   movieId: z.uuid(),
   screenId: z.uuid(),
   localStart: localDateTime,
+  prices: pricesSchema,
 });

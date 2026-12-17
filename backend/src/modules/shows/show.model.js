@@ -44,3 +44,15 @@ Show.init(
   },
   { sequelize, tableName: 'shows', modelName: 'Show' },
 );
+
+/** One seat category's price for one show (migration 20261217400000), in paise. */
+export class ShowPrice extends Model {}
+
+ShowPrice.init(
+  {
+    showId: { type: DataTypes.UUID, primaryKey: true },
+    category: { type: DataTypes.STRING(20), primaryKey: true },
+    pricePaise: { type: DataTypes.INTEGER, allowNull: false },
+  },
+  { sequelize, tableName: 'show_pricing', modelName: 'ShowPrice' },
+);

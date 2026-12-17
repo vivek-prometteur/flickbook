@@ -1142,7 +1142,11 @@ paths:
         Rejected with 409: start earlier than now + `BOOKING_CUTOFF_MINUTES` (D2: 15; past starts
         included), start date (theatre clock) before the movie's release date, archived movie,
         or the screen busy between start and `blockedUntil` (the database settles concurrent
-        requests). Pricing and seat inventory are added in S4-04/S4-05.
+        requests).
+        `prices` (paise, whole numbers > 0) needs exactly one entry per seat category the screen
+        sells in its current layout (disabled seats do not count): a missing or extra category is
+        400 (path `prices.<CATEGORY>`). Show and prices are written in one transaction. Seat
+        inventory is added in S4-05.
       operationId: createShow
       security:
         - bearerAuth: []
@@ -1155,6 +1159,7 @@ paths:
               movieId: 6cb6d5db-671a-4b4c-866d-372626e03d10
               screenId: 82c7fa1f-da56-43c8-b6bb-6cab43306602
               localStart: '2026-12-20T23:45'
+              prices: { STANDARD: 25000, PREMIUM: 35000, RECLINER: 60000 }
       responses:
         '201':
           description: Show created
@@ -1525,7 +1530,7 @@ components:
 
     CreateShowRequest:
       type: object
-      required: [movieId, screenId, localStart]
+      required: [movieId, screenId, localStart, prices]
       properties:
         movieId: { type: string, format: uuid }
         screenId: { type: string, format: uuid }
@@ -1534,6 +1539,18 @@ components:
           pattern: '^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$'
           description: Theatre-local wall-clock start, minute precision, no offset.
           example: '2026-12-20T23:45'
+        prices: { $ref: '#/components/schemas/ShowPrices' }
+
+    ShowPrices:
+      type: object
+      description: Ticket price in paise per seat category (R10). 25000 = ₹250.00.
+      minProperties: 1
+      additionalProperties: false
+      properties:
+        STANDARD: { type: integer, minimum: 1, maximum: 2147483647 }
+        PREMIUM: { type: integer, minimum: 1, maximum: 2147483647 }
+        RECLINER: { type: integer, minimum: 1, maximum: 2147483647 }
+      example: { STANDARD: 25000, PREMIUM: 35000, RECLINER: 60000 }
 
     ShowStatus:
       type: string
@@ -1555,6 +1572,7 @@ components:
         - localEnd
         - status
         - version
+        - prices
         - createdAt
         - updatedAt
       properties:
@@ -1585,6 +1603,7 @@ components:
           example: '2026-12-21T02:15'
         status: { $ref: '#/components/schemas/ShowStatus' }
         version: { type: integer, minimum: 1, description: Goes up on every edit (S4-07). }
+        prices: { $ref: '#/components/schemas/ShowPrices' }
         createdAt: { type: string, format: date-time }
         updatedAt: { type: string, format: date-time }
 
