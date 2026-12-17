@@ -29,3 +29,19 @@ export const CERTIFICATIONS = Object.freeze(['U', 'UA', 'UA 7+', 'UA 13+', 'UA 1
 export const MOVIE_STATUSES = Object.freeze(['UPCOMING', 'ACTIVE', 'ARCHIVED']);
 
 export const SEAT_CATEGORIES = Object.freeze(['STANDARD', 'PREMIUM', 'RECLINER']);
+
+const releaseDateFormat = new Intl.DateTimeFormat('en-IN', {
+  day: 'numeric',
+  month: 'short',
+  year: 'numeric',
+  timeZone: 'UTC',
+});
+
+/**
+ * "2026-12-20" → "20 Dec 2026". A release date is a calendar date with no time zone, so it is
+ * read and printed in UTC to keep the same day for every viewer.
+ * @param {string} isoDate
+ */
+export function formatReleaseDate(isoDate) {
+  return releaseDateFormat.format(new Date(`${isoDate}T00:00:00Z`));
+}

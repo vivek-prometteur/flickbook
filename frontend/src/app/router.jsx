@@ -3,6 +3,7 @@ import { AppLayout } from '@/components/layout/AppLayout';
 import { NotFoundPage } from '@/components/common/NotFoundPage';
 import { RouteErrorPage } from '@/components/common/RouteErrorPage';
 import { HomePage } from '@/features/movies/pages/HomePage';
+import { MovieDetailPage } from '@/features/movies/pages/MovieDetailPage';
 import { GuestOnly } from '@/features/auth/components/GuestOnly';
 import { RequireAuth } from '@/features/auth/components/RequireAuth';
 import { LoginPage } from '@/features/auth/pages/LoginPage';
@@ -27,6 +28,7 @@ export const routes = [
     errorElement: <RouteErrorPage />,
     children: [
       { index: true, element: <HomePage /> },
+      { path: 'movies/:movieId', element: <MovieDetailPage /> },
       {
         element: <GuestOnly />,
         children: [
