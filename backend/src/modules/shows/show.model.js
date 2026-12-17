@@ -1,0 +1,46 @@
+import { DataTypes, Model } from 'sequelize';
+import { sequelize } from '../../config/database.js';
+
+/** Stored show states (R16, spec §11.1; CHECK shows_status_chk). Bookability is derived. */
+export const ShowStatus = Object.freeze({
+  SCHEDULED: 'SCHEDULED',
+  CANCELLED: 'CANCELLED',
+  COMPLETED: 'COMPLETED',
+});
+
+/**
+ * Allowed status changes, the only place they are defined (CLAUDE.md §4.9). CANCELLED and
+ * COMPLETED are final. Time rules (no COMPLETED before end_time, no cancel after start) belong
+ * to the services that make the change.
+ */
+const ShowTransitions = Object.freeze({
+  [ShowStatus.SCHEDULED]: Object.freeze([ShowStatus.CANCELLED, ShowStatus.COMPLETED]),
+  [ShowStatus.CANCELLED]: Object.freeze([]),
+  [ShowStatus.COMPLETED]: Object.freeze([]),
+});
+
+/** @param {string} from @param {string} to */
+export function canTransitionShow(from, to) {
+  return ShowTransitions[from]?.includes(to) ?? false;
+}
+
+/**
+ * Schema mapping for the shows table (migration 20261217200000). Constraints live in the
+ * database; this model only maps columns. `version` is bumped by the service on every edit
+ * (S4-07), not by Sequelize's optimistic locking, so stale writes return a domain 409.
+ */
+export class Show extends Model {}
+
+Show.init(
+  {
+    id: { type: DataTypes.UUID, primaryKey: true, defaultValue: DataTypes.UUIDV4 },
+    movieId: { type: DataTypes.UUID, allowNull: false },
+    screenId: { type: DataTypes.UUID, allowNull: false },
+    startTime: { type: DataTypes.DATE, allowNull: false },
+    endTime: { type: DataTypes.DATE, allowNull: false },
+    blockedUntil: { type: DataTypes.DATE, allowNull: false },
+    status: { type: DataTypes.STRING(20), allowNull: false, defaultValue: ShowStatus.SCHEDULED },
+    version: { type: DataTypes.INTEGER, allowNull: false, defaultValue: 1 },
+  },
+  { sequelize, tableName: 'shows', modelName: 'Show' },
+);
