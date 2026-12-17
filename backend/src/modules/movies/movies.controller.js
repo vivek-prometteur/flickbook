@@ -5,6 +5,11 @@ export async function create(req, res) {
   res.status(201).json({ data: { movie } });
 }
 
+export async function listForAdmin(req, res) {
+  const { movies, pagination } = await moviesService.listAdminMovies(req.valid.query);
+  res.json({ data: { movies, pagination } });
+}
+
 export async function getForAdmin(req, res) {
   const movie = await moviesService.getMovieForAdmin(req.valid.params.movieId);
   res.json({ data: { movie } });

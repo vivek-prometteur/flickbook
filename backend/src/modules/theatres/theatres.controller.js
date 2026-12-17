@@ -5,6 +5,11 @@ export async function create(req, res) {
   res.status(201).json({ data: { theatre } });
 }
 
+export async function list(req, res) {
+  const theatres = await theatresService.listTheatres(req.valid.query.cityId);
+  res.json({ data: { theatres } });
+}
+
 export async function get(req, res) {
   const theatre = await theatresService.getTheatre(req.valid.params.theatreId);
   res.json({ data: { theatre } });

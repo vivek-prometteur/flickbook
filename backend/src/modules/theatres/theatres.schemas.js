@@ -5,6 +5,10 @@ export const theatreIdParamsSchema = z.object({
   theatreId: z.uuid(),
 });
 
+export const listTheatresQuerySchema = z.object({
+  cityId: z.uuid(),
+});
+
 const theatreFields = {
   cityId: z.uuid(),
   name: z.string().trim().min(1).max(150),

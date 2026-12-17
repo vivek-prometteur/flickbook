@@ -1,11 +1,22 @@
-// ADMIN only (guarded by RequireAuth). S3-07 adds movie, theatre and screen forms here.
+import { Link } from 'react-router';
+
+// ADMIN only (guarded by RequireAuth). Plain links until the UI redesign.
 export function AdminHomePage() {
   return (
-    <section className="space-y-2">
+    <section className="space-y-4">
       <h1 className="text-2xl font-bold tracking-tight">Admin</h1>
-      <p className="text-muted-foreground">
-        Management tools arrive with the catalogue in Sprint 3.
-      </p>
+      <ul className="list-disc space-y-1 pl-6">
+        <li>
+          <Link to="/admin/movies" className="underline">
+            Movies
+          </Link>
+        </li>
+        <li>
+          <Link to="/admin/cities" className="underline">
+            Cities, theatres and screens
+          </Link>
+        </li>
+      </ul>
     </section>
   );
 }

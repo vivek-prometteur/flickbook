@@ -7,8 +7,9 @@ function escapeLike(text) {
 }
 
 /**
- * Public catalogue page: non-archived movies only (spec 12.1.4).
+ * One page of movies, for the public catalogue (archived: false, spec 12.1.4) and the admin list.
  * @param {object} params
+ * @param {boolean} [params.archived] false: not archived only; true: archived only; omitted: both.
  * @param {string} [params.search] Case-insensitive substring of the title.
  * @param {string} [params.language]
  * @param {string} [params.releasedBy] 'YYYY-MM-DD': only release_date <= this (ACTIVE).
@@ -17,7 +18,8 @@ function escapeLike(text) {
  * @param {number} params.limit
  * @param {number} params.offset
  */
-export function findPublicPage({
+export function findPage({
+  archived,
   search,
   language,
   releasedBy,
@@ -26,7 +28,8 @@ export function findPublicPage({
   limit,
   offset,
 }) {
-  const where = { archivedAt: null };
+  const where = {};
+  if (archived !== undefined) where.archivedAt = archived ? { [Op.ne]: null } : null;
   if (search) where.title = { [Op.iLike]: `%${escapeLike(search)}%` };
   if (language) where.language = language;
   if (releasedBy) where.releaseDate = { [Op.lte]: releasedBy };

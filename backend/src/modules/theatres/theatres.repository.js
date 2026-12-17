@@ -5,6 +5,14 @@ export function create(values) {
   return Theatre.create(values);
 }
 
+/**
+ * Theatres of one city by name (served by the (city_id, lower(name)) unique index).
+ * @param {string} cityId
+ */
+export function findByCity(cityId) {
+  return Theatre.findAll({ where: { cityId }, order: [['name', 'ASC']] });
+}
+
 /** @param {string} id */
 export function findById(id) {
   return Theatre.findByPk(id);

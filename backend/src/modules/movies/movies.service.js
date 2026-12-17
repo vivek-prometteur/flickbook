@@ -144,7 +144,8 @@ export function listPublicMovies({ search, language, status, page, pageSize }) {
     namespace: catalogueCache.CacheNamespaces.MOVIES,
     key: `list:${today}:${status ?? '-'}:${language ?? '-'}:${searchHash}:${page}:${pageSize}`,
     load: async () => {
-      const { rows, count } = await moviesRepository.findPublicPage({
+      const { rows, count } = await moviesRepository.findPage({
+        archived: false,
         search,
         language,
         releasedBy: status === MovieStatus.ACTIVE ? today : undefined,
@@ -159,6 +160,30 @@ export function listPublicMovies({ search, language, status, page, pageSize }) {
       };
     },
   });
+}
+
+/**
+ * Admin list (S3-07): archived movies included, never cached, admin fields. status ARCHIVED
+ * lists archived movies only; UPCOMING/ACTIVE list non-archived movies, as on the public list.
+ * @param {{ search?: string, language?: string, status?: 'UPCOMING' | 'ACTIVE' | 'ARCHIVED',
+ *   page: number, pageSize: number }} query Validated query.
+ */
+export async function listAdminMovies({ search, language, status, page, pageSize }) {
+  const today = catalogueToday();
+  const { rows, count } = await moviesRepository.findPage({
+    archived: status ? status === MovieStatus.ARCHIVED : undefined,
+    search,
+    language,
+    releasedBy: status === MovieStatus.ACTIVE ? today : undefined,
+    releasedAfter: status === MovieStatus.UPCOMING ? today : undefined,
+    releaseOrder: status === MovieStatus.UPCOMING ? 'ASC' : 'DESC',
+    limit: pageSize,
+    offset: (page - 1) * pageSize,
+  });
+  return {
+    movies: rows.map((movie) => toAdminMovie(movie, today)),
+    pagination: { page, pageSize, totalItems: count, totalPages: Math.ceil(count / pageSize) },
+  };
 }
 
 /**

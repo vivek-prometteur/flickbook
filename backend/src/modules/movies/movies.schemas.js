@@ -24,6 +24,11 @@ export const listMoviesQuerySchema = z.object({
   pageSize: z.coerce.number().int().min(1).max(MAX_PAGE_SIZE).default(20),
 });
 
+/** GET /admin/movies query: like the public list, plus ARCHIVED; no cityId. */
+export const listAdminMoviesQuerySchema = listMoviesQuerySchema.omit({ cityId: true }).extend({
+  status: z.enum(Object.values(MovieStatus)).optional(),
+});
+
 export const movieIdParamsSchema = z.object({
   movieId: z.uuid(),
 });

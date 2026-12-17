@@ -65,6 +65,16 @@ export async function createTheatre(values) {
   return toTheatre(theatre);
 }
 
+/**
+ * Theatres in one city, by name; unpaginated (a city has tens of theatres at most). An unknown
+ * city gives an empty list.
+ * @param {string} cityId
+ */
+export async function listTheatres(cityId) {
+  const theatres = await theatresRepository.findByCity(cityId);
+  return theatres.map(toTheatre);
+}
+
 /** @param {string} theatreId */
 export async function getTheatre(theatreId) {
   const theatre = await theatresRepository.findById(theatreId);

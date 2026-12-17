@@ -6,6 +6,7 @@ import { Roles } from '../users/users.service.js';
 import {
   archiveMovieBodySchema,
   createMovieBodySchema,
+  listAdminMoviesQuerySchema,
   listMoviesQuerySchema,
   movieIdParamsSchema,
   updateMovieBodySchema,
@@ -17,6 +18,7 @@ export function adminMoviesRoutes() {
   const router = Router();
   router.use(authenticate, authorize(Roles.ADMIN));
   router.post('/', validate({ body: createMovieBodySchema }), moviesController.create);
+  router.get('/', validate({ query: listAdminMoviesQuerySchema }), moviesController.listForAdmin);
   router.get('/:movieId', validate({ params: movieIdParamsSchema }), moviesController.getForAdmin);
   router.patch(
     '/:movieId',

@@ -2,7 +2,7 @@ import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { Link, useSearchParams } from 'react-router';
 import { Button } from '@/components/ui/button';
-import { FormField } from '../components/FormField';
+import { FormField } from '@/components/common/FormField';
 import { useAuth } from '../hooks/useAuth';
 import { registerSchema } from '../schemas';
 import { applyServerError } from '../formErrors';

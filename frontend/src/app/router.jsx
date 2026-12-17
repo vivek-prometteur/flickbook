@@ -9,6 +9,14 @@ import { LoginPage } from '@/features/auth/pages/LoginPage';
 import { RegisterPage } from '@/features/auth/pages/RegisterPage';
 import { AccountPage } from '@/features/auth/pages/AccountPage';
 import { AdminHomePage } from '@/features/admin/pages/AdminHomePage';
+import { AdminMoviesPage } from '@/features/admin/movies/AdminMoviesPage';
+import { MovieCreatePage } from '@/features/admin/movies/MovieCreatePage';
+import { MovieEditPage } from '@/features/admin/movies/MovieEditPage';
+import { AdminCitiesPage } from '@/features/admin/locations/AdminCitiesPage';
+import { AdminTheatresPage } from '@/features/admin/locations/AdminTheatresPage';
+import { AdminScreensPage } from '@/features/admin/screens/AdminScreensPage';
+import { ScreenCreatePage } from '@/features/admin/screens/ScreenCreatePage';
+import { ScreenDetailPage } from '@/features/admin/screens/ScreenDetailPage';
 import { Roles } from '@/features/auth/roles';
 
 // Route table, exported separately so tests can mount it in a memory router.
@@ -32,7 +40,17 @@ export const routes = [
       },
       {
         element: <RequireAuth roles={[Roles.ADMIN]} />,
-        children: [{ path: 'admin', element: <AdminHomePage /> }],
+        children: [
+          { path: 'admin', element: <AdminHomePage /> },
+          { path: 'admin/movies', element: <AdminMoviesPage /> },
+          { path: 'admin/movies/new', element: <MovieCreatePage /> },
+          { path: 'admin/movies/:movieId/edit', element: <MovieEditPage /> },
+          { path: 'admin/cities', element: <AdminCitiesPage /> },
+          { path: 'admin/cities/:cityId/theatres', element: <AdminTheatresPage /> },
+          { path: 'admin/theatres/:theatreId/screens', element: <AdminScreensPage /> },
+          { path: 'admin/theatres/:theatreId/screens/new', element: <ScreenCreatePage /> },
+          { path: 'admin/screens/:screenId', element: <ScreenDetailPage /> },
+        ],
       },
       { path: '*', element: <NotFoundPage /> },
     ],

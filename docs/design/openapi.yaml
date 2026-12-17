@@ -405,6 +405,54 @@ paths:
         '404': { $ref: '#/components/responses/NotFound' }
 
   /api/v1/admin/movies:
+    get:
+      tags: [Admin, Movies]
+      summary: List movies, archived included (ADMIN only)
+      description: |
+        Same filters, order and pagination as `GET /api/v1/movies`, without `cityId`, and never
+        cached. With no `status`, archived and non-archived movies are both listed; `ARCHIVED`
+        lists archived movies only.
+      operationId: listAdminMovies
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: search
+          in: query
+          schema: { type: string, maxLength: 100 }
+        - name: language
+          in: query
+          schema: { $ref: '#/components/schemas/MovieLanguage' }
+        - name: status
+          in: query
+          schema: { type: string, enum: [UPCOMING, ACTIVE, ARCHIVED] }
+        - name: page
+          in: query
+          schema: { type: integer, minimum: 1, maximum: 1000, default: 1 }
+        - name: pageSize
+          in: query
+          schema: { type: integer, minimum: 1, maximum: 50, default: 20 }
+      responses:
+        '200':
+          description: One page of movies
+          headers:
+            X-Request-Id: { $ref: '#/components/headers/XRequestId' }
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    type: object
+                    required: [movies, pagination]
+                    properties:
+                      movies:
+                        type: array
+                        items: { $ref: '#/components/schemas/AdminMovie' }
+                      pagination: { $ref: '#/components/schemas/Pagination' }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
     post:
       tags: [Admin, Movies]
       summary: Create a movie (ADMIN only)
@@ -689,6 +737,39 @@ paths:
               schema: { $ref: '#/components/schemas/ErrorResponse' }
 
   /api/v1/admin/theatres:
+    get:
+      tags: [Admin, Theatres]
+      summary: List the theatres of a city (ADMIN only)
+      description: By name, not paginated. An unknown `cityId` gives an empty list.
+      operationId: listTheatres
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: cityId
+          in: query
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        '200':
+          description: The theatres
+          headers:
+            X-Request-Id: { $ref: '#/components/headers/XRequestId' }
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    type: object
+                    required: [theatres]
+                    properties:
+                      theatres:
+                        type: array
+                        items: { $ref: '#/components/schemas/Theatre' }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
     post:
       tags: [Admin, Theatres]
       summary: Create a theatre (ADMIN only)
