@@ -59,6 +59,12 @@ export const envSchema = z.object({
   // Catalogue cache (S3-06): longest time a public read can be stale if an invalidation fails.
   CATALOGUE_CACHE_TTL_SECONDS: z.coerce.number().int().min(1).max(86400).default(300),
 
+  // Shows (S4). D2: booking closes this many minutes before start; a new show must start at
+  // least this far ahead (owner-approved 2026-12-17). D15: cleaning buffer after each show,
+  // stored in shows.blocked_until; changing it affects new or rescheduled shows only.
+  BOOKING_CUTOFF_MINUTES: z.coerce.number().int().min(0).max(1440).default(15),
+  SHOW_CLEANING_BUFFER_MINUTES: z.coerce.number().int().min(0).max(240).default(20),
+
   SHUTDOWN_TIMEOUT_MS: z.coerce.number().int().positive().default(10000),
 });
 

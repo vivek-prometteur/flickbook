@@ -1,0 +1,177 @@
+// Public interface of the shows module (S4). Other modules call these functions and never import
+// the shows repository or model directly.
+//
+// Creating a show (S4-03):
+// - The admin gives the start as wall-clock time in the theatre's IANA timezone. It is resolved
+//   with Luxon; a time that does not exist (spring-forward gap) or happens twice (fall-back
+//   overlap) on that day is rejected, never guessed (12.2.12).
+// - end = start + movie duration, blocked_until = end + D15 buffer. Both are added as elapsed
+//   minutes on the UTC instant, so a show crossing midnight or a DST change still lasts exactly
+//   its running time (12.2.10). Stored as UTC timestamptz.
+// - Rejected: start in the past or within the D2 cutoff (owner-approved 2026-12-17: a show
+//   nobody could book is never created), start before the movie's release date in the theatre's
+//   timezone (owner-approved 2026-12-17), archived movie, unknown movie or screen.
+// - Overlaps are left to the database (S4-02 exclusion constraint, 23P01 → 409 SHOW_OVERLAP),
+//   which also settles two admins creating overlapping shows at the same time.
+import { DateTime } from 'luxon';
+import { ExclusionConstraintError, ForeignKeyConstraintError } from 'sequelize';
+import { env } from '../../config/env.js';
+import { sequelize } from '../../config/database.js';
+import { AppError, ErrorCodes } from '../../shared/errors/AppError.js';
+import * as moviesService from '../movies/movies.service.js';
+import * as screensService from '../screens/screens.service.js';
+import * as theatresService from '../theatres/theatres.service.js';
+import * as showsRepository from './shows.repository.js';
+
+export { ShowStatus, canTransitionShow } from './show.model.js';
+
+const LOCAL_FORMAT = "yyyy-MM-dd'T'HH:mm";
+
+function localTimeError(message) {
+  return new AppError({
+    code: ErrorCodes.VALIDATION_ERROR,
+    status: 400,
+    message: 'Request validation failed',
+    details: [{ location: 'body', path: 'localStart', code: 'invalid_local_time', message }],
+  });
+}
+
+/**
+ * Resolves a theatre-local start and computes the stored times.
+ * @param {{ localStart: string, timezone: string, durationMinutes: number,
+ *   bufferMinutes: number }} params localStart is 'YYYY-MM-DDTHH:mm'.
+ * @returns {{ start: DateTime, end: DateTime, blockedUntil: DateTime }} In the theatre zone.
+ */
+export function scheduleTimes({ localStart, timezone, durationMinutes, bufferMinutes }) {
+  const start = DateTime.fromISO(localStart, { zone: timezone });
+  if (!start.isValid) throw localTimeError('Not a real date or time');
+  // Luxon moves a time inside a spring-forward gap to a later one; the round trip catches it.
+  if (start.toFormat(LOCAL_FORMAT) !== localStart) {
+    throw localTimeError(`This time does not exist in ${timezone} (clocks change that day)`);
+  }
+  if (start.getPossibleOffsets().length > 1) {
+    throw localTimeError(`This time happens twice in ${timezone} (clocks change that day)`);
+  }
+  const end = start.plus({ minutes: durationMinutes });
+  return { start, end, blockedUntil: end.plus({ minutes: bufferMinutes }) };
+}
+
+/** API shape: UTC instants plus the same times on the theatre's clock. */
+function toShow(show, { theatreId, timezone }) {
+  const local = (date) => DateTime.fromJSDate(date, { zone: timezone }).toFormat(LOCAL_FORMAT);
+  return {
+    id: show.id,
+    movieId: show.movieId,
+    screenId: show.screenId,
+    theatreId,
+    timezone,
+    startTime: show.startTime.toISOString(),
+    endTime: show.endTime.toISOString(),
+    blockedUntil: show.blockedUntil.toISOString(),
+    localStart: local(show.startTime),
+    localEnd: local(show.endTime),
+    status: show.status,
+    version: show.version,
+    createdAt: show.createdAt.toISOString(),
+    updatedAt: show.updatedAt.toISOString(),
+  };
+}
+
+const movieNotFound = (cause) =>
+  new AppError({
+    code: ErrorCodes.MOVIE_NOT_FOUND,
+    status: 404,
+    message: 'Movie not found',
+    cause,
+  });
+
+const screenNotFound = (cause) =>
+  new AppError({
+    code: ErrorCodes.SCREEN_NOT_FOUND,
+    status: 404,
+    message: 'Screen not found',
+    cause,
+  });
+
+/** Turns another module's plain 404 into this request's specific code. */
+async function orNotFound(promise, toError) {
+  try {
+    return await promise;
+  } catch (error) {
+    if (error instanceof AppError && error.code === ErrorCodes.NOT_FOUND) throw toError(error);
+    throw error;
+  }
+}
+
+/**
+ * Creates a SCHEDULED show.
+ * @param {{ movieId: string, screenId: string, localStart: string }} params
+ * @param {{ now?: DateTime }} [options] Injected clock.
+ */
+export async function createShow({ movieId, screenId, localStart }, { now = DateTime.now() } = {}) {
+  const [movie, screen] = await Promise.all([
+    orNotFound(moviesService.getMovieForAdmin(movieId), movieNotFound),
+    orNotFound(screensService.getScreen(screenId), screenNotFound),
+  ]);
+  const theatre = await theatresService.getTheatre(screen.theatreId);
+
+  if (movie.archivedAt) {
+    throw new AppError({
+      code: ErrorCodes.MOVIE_ARCHIVED,
+      status: 409,
+      message: 'Archived movies cannot be scheduled',
+    });
+  }
+
+  const { start, end, blockedUntil } = scheduleTimes({
+    localStart,
+    timezone: theatre.timezone,
+    durationMinutes: movie.durationMinutes,
+    bufferMinutes: env.SHOW_CLEANING_BUFFER_MINUTES,
+  });
+
+  const earliest = now.plus({ minutes: env.BOOKING_CUTOFF_MINUTES });
+  if (start < earliest) {
+    throw new AppError({
+      code: ErrorCodes.SHOW_START_TOO_SOON,
+      status: 409,
+      message: `A show must start at least ${env.BOOKING_CUTOFF_MINUTES} minutes from now`,
+    });
+  }
+  // Release date is a calendar date; compare it with the show's date on the theatre's clock.
+  if (start.toISODate() < movie.releaseDate) {
+    throw new AppError({
+      code: ErrorCodes.SHOW_BEFORE_RELEASE,
+      status: 409,
+      message: `This movie releases on ${movie.releaseDate}; shows must start on or after it`,
+    });
+  }
+
+  try {
+    const show = await sequelize.transaction((transaction) =>
+      showsRepository.create(
+        {
+          movieId,
+          screenId,
+          startTime: start.toJSDate(),
+          endTime: end.toJSDate(),
+          blockedUntil: blockedUntil.toJSDate(),
+        },
+        transaction,
+      ),
+    );
+    return toShow(show, { theatreId: theatre.id, timezone: theatre.timezone });
+  } catch (error) {
+    if (error instanceof ExclusionConstraintError) {
+      throw new AppError({
+        code: ErrorCodes.SHOW_OVERLAP,
+        status: 409,
+        message: `The screen is busy then (shows need a ${env.SHOW_CLEANING_BUFFER_MINUTES}-minute gap)`,
+        cause: error,
+      });
+    }
+    // The screen was deleted after the lookup above (movies have no delete).
+    if (error instanceof ForeignKeyConstraintError) throw screenNotFound(error);
+    throw error;
+  }
+}

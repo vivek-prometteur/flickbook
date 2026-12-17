@@ -12,6 +12,7 @@ import { adminMoviesRoutes, publicMoviesRoutes } from './modules/movies/movies.r
 import { adminCitiesRoutes, publicCitiesRoutes } from './modules/cities/cities.routes.js';
 import { adminTheatresRoutes } from './modules/theatres/theatres.routes.js';
 import { adminScreensRoutes, adminTheatreScreensRoutes } from './modules/screens/screens.routes.js';
+import { adminShowsRoutes } from './modules/shows/shows.routes.js';
 
 /**
  * Builds the Express app. Dependencies are passed in so tests can supply their own.
@@ -67,6 +68,7 @@ export function createApp({ logger, corsOrigins, readinessChecks }) {
   app.use('/api/v1/admin/theatres/:theatreId/screens', adminTheatreScreensRoutes());
   app.use('/api/v1/admin/theatres', adminTheatresRoutes());
   app.use('/api/v1/admin/screens', adminScreensRoutes());
+  app.use('/api/v1/admin/shows', adminShowsRoutes());
 
   app.use(notFoundHandler);
   app.use(errorHandler);

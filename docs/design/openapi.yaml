@@ -26,6 +26,7 @@ tags:
   - name: Cities
   - name: Theatres
   - name: Screens
+  - name: Shows
 
 paths:
   /health/live:
@@ -1127,6 +1128,55 @@ paths:
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
 
+  /api/v1/admin/shows:
+    post:
+      tags: [Admin, Shows]
+      summary: Schedule a show (ADMIN only)
+      description: |
+        `localStart` is wall-clock time on the theatre's clock (its IANA timezone), without an
+        offset. The server resolves it with Luxon and stores UTC. A time that does not exist or
+        happens twice because clocks change that day is rejected (400, path `localStart`).
+        `endTime` = start + movie duration and `blockedUntil` = end + cleaning buffer
+        (`SHOW_CLEANING_BUFFER_MINUTES`, D15: 20), both as elapsed minutes, so midnight and DST
+        changes are handled. The show is created `SCHEDULED`, version 1.
+        Rejected with 409: start earlier than now + `BOOKING_CUTOFF_MINUTES` (D2: 15; past starts
+        included), start date (theatre clock) before the movie's release date, archived movie,
+        or the screen busy between start and `blockedUntil` (the database settles concurrent
+        requests). Pricing and seat inventory are added in S4-04/S4-05.
+      operationId: createShow
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/CreateShowRequest' }
+            example:
+              movieId: 6cb6d5db-671a-4b4c-866d-372626e03d10
+              screenId: 82c7fa1f-da56-43c8-b6bb-6cab43306602
+              localStart: '2026-12-20T23:45'
+      responses:
+        '201':
+          description: Show created
+          headers:
+            X-Request-Id: { $ref: '#/components/headers/XRequestId' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ShowResponse' }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404':
+          description: MOVIE_NOT_FOUND or SCREEN_NOT_FOUND
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+        '409':
+          description: SHOW_START_TOO_SOON, SHOW_BEFORE_RELEASE, MOVIE_ARCHIVED or SHOW_OVERLAP
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+
 components:
   securitySchemes:
     bearerAuth:
@@ -1473,6 +1523,81 @@ components:
                       type: array
                       items: { $ref: '#/components/schemas/Seat' }
 
+    CreateShowRequest:
+      type: object
+      required: [movieId, screenId, localStart]
+      properties:
+        movieId: { type: string, format: uuid }
+        screenId: { type: string, format: uuid }
+        localStart:
+          type: string
+          pattern: '^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$'
+          description: Theatre-local wall-clock start, minute precision, no offset.
+          example: '2026-12-20T23:45'
+
+    ShowStatus:
+      type: string
+      description: Stored state only (R16); whether booking is open is derived (S4-06).
+      enum: [SCHEDULED, CANCELLED, COMPLETED]
+
+    Show:
+      type: object
+      required:
+        - id
+        - movieId
+        - screenId
+        - theatreId
+        - timezone
+        - startTime
+        - endTime
+        - blockedUntil
+        - localStart
+        - localEnd
+        - status
+        - version
+        - createdAt
+        - updatedAt
+      properties:
+        id: { type: string, format: uuid }
+        movieId: { type: string, format: uuid }
+        screenId: { type: string, format: uuid }
+        theatreId: { type: string, format: uuid }
+        timezone:
+          type: string
+          description: The theatre's IANA timezone.
+          example: Asia/Kolkata
+        startTime: { type: string, format: date-time, description: In UTC. }
+        endTime:
+          type: string
+          format: date-time
+          description: In UTC; start + movie duration.
+        blockedUntil:
+          type: string
+          format: date-time
+          description: In UTC; end + cleaning buffer. The screen is busy until then.
+        localStart:
+          type: string
+          description: Start on the theatre's clock.
+          example: '2026-12-20T23:45'
+        localEnd:
+          type: string
+          description: End on the theatre's clock.
+          example: '2026-12-21T02:15'
+        status: { $ref: '#/components/schemas/ShowStatus' }
+        version: { type: integer, minimum: 1, description: Goes up on every edit (S4-07). }
+        createdAt: { type: string, format: date-time }
+        updatedAt: { type: string, format: date-time }
+
+    ShowResponse:
+      type: object
+      required: [data]
+      properties:
+        data:
+          type: object
+          required: [show]
+          properties:
+            show: { $ref: '#/components/schemas/Show' }
+
     CheckResult:
       type: string
       enum: [ok, fail]
@@ -1531,6 +1656,11 @@ components:
         - THEATRE_NOT_FOUND # 404
         - SCREEN_ALREADY_EXISTS # 409
         - SCREEN_HAS_DEPENDENTS # 409
+        - MOVIE_NOT_FOUND # 404
+        - SCREEN_NOT_FOUND # 404
+        - SHOW_START_TOO_SOON # 409
+        - SHOW_BEFORE_RELEASE # 409
+        - SHOW_OVERLAP # 409
 
   responses:
     RateLimited:

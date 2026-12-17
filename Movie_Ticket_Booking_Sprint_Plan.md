@@ -152,7 +152,7 @@ Scenarios: 12.1.1–12.1.8, 12.3.14, 12.3.15, 12.6.11, 12.7.10, 12.8.2, 12.8.3.
 |---|---|---|
 | S4-01 | `shows` | `timestamptz` times; `blocked_until`; status per R16; `version` column. |
 | S4-02 | Overlap constraint | Per R21; concurrency test shows two overlapping inserts cannot both commit. |
-| S4-03 | Create show | Rejects past starts; end time via Luxon (midnight, DST). |
+| S4-03 | Create show | Rejects past starts; end time via Luxon (midnight, DST). Also rejects (owner-approved 2026-12-17): a start within the D2 cutoff, and a start before the movie's release date on the theatre's clock. |
 | S4-04 | `show_pricing` | Price > 0 CHECK. |
 | S4-05 | `show_seats` | Generated in the same transaction; `(show_id, seat_id)` unique; price snapshot. |
 | S4-06 | `isBookable(show, now)` | Unit tests for timezone, DST, cutoff edges (D2). |

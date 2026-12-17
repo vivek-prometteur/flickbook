@@ -31,6 +31,12 @@ export const ErrorCodes = Object.freeze({
   THEATRE_NOT_FOUND: 'THEATRE_NOT_FOUND',
   SCREEN_ALREADY_EXISTS: 'SCREEN_ALREADY_EXISTS',
   SCREEN_HAS_DEPENDENTS: 'SCREEN_HAS_DEPENDENTS',
+  // Shows (admin)
+  MOVIE_NOT_FOUND: 'MOVIE_NOT_FOUND',
+  SCREEN_NOT_FOUND: 'SCREEN_NOT_FOUND',
+  SHOW_START_TOO_SOON: 'SHOW_START_TOO_SOON',
+  SHOW_BEFORE_RELEASE: 'SHOW_BEFORE_RELEASE',
+  SHOW_OVERLAP: 'SHOW_OVERLAP',
 });
 
 /** An expected error whose code, status and message are safe to send to the client. */
