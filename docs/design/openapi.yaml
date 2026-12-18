@@ -1139,8 +1139,8 @@ paths:
         `endTime` = start + movie duration and `blockedUntil` = end + cleaning buffer
         (`SHOW_CLEANING_BUFFER_MINUTES`, D15: 20), both as elapsed minutes, so midnight and DST
         changes are handled. The show is created `SCHEDULED`, version 1.
-        Rejected with 409: start earlier than now + `BOOKING_CUTOFF_MINUTES` (D2: 15; past starts
-        included), start date (theatre clock) before the movie's release date, archived movie,
+        Rejected with 409: start not later than now + `BOOKING_CUTOFF_MINUTES` (D2: 15; past
+        starts included; such a show could never be booked), start date (theatre clock) before the movie's release date, archived movie,
         or the screen busy between start and `blockedUntil` (the database settles concurrent
         requests).
         `prices` (paise, whole numbers > 0) needs exactly one entry per seat category the screen

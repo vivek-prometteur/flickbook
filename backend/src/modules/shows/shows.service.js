@@ -20,6 +20,9 @@
 //   first (screens.lockLayoutForScheduling), so a layout replace waits for this transaction (and
 //   the reverse): the prices are checked against, and the seats copied from, the layout that is
 //   current at commit. One transaction for show, prices and seats; any failure leaves nothing.
+//
+// Bookability (S4-06, spec §9 "Show lifecycle rule", D2): never stored, always derived at
+// request time from status and start_time, so a late lifecycle job cannot keep booking open.
 import { DateTime } from 'luxon';
 import { ExclusionConstraintError } from 'sequelize';
 import { env } from '../../config/env.js';
@@ -29,6 +32,8 @@ import * as moviesService from '../movies/movies.service.js';
 import * as screensService from '../screens/screens.service.js';
 import * as theatresService from '../theatres/theatres.service.js';
 import * as showsRepository from './shows.repository.js';
+
+import { ShowStatus } from './show.model.js';
 
 export { ShowStatus, canTransitionShow } from './show.model.js';
 
@@ -92,6 +97,28 @@ export function scheduleTimes({ localStart, timezone, durationMinutes, bufferMin
   return { start, end, blockedUntil: end.plus({ minutes: bufferMinutes }) };
 }
 
+/**
+ * When online booking closes: start minus the D2 cutoff, as elapsed minutes on the UTC instant,
+ * so the theatre timezone and DST changes do not move it.
+ * @param {Date | DateTime} startTime
+ * @returns {DateTime} UTC.
+ */
+export function bookingClosesAt(startTime) {
+  const start = startTime instanceof Date ? DateTime.fromJSDate(startTime) : startTime;
+  return start.toUTC().minus({ minutes: env.BOOKING_CUTOFF_MINUTES });
+}
+
+/**
+ * Whether a show can be booked now (D2): SCHEDULED and now strictly before bookingClosesAt; at
+ * the exact closing instant it is no longer bookable. Seat-selling code checks this at request
+ * time, never a stored flag.
+ * @param {{ status: string, startTime: Date | DateTime }} show
+ * @param {DateTime} [now]
+ */
+export function isBookable(show, now = DateTime.now()) {
+  return show.status === ShowStatus.SCHEDULED && now < bookingClosesAt(show.startTime);
+}
+
 /** API shape: UTC instants plus the same times on the theatre's clock, and prices by category. */
 function toShow(show, { theatreId, timezone, prices }) {
   const local = (date) => DateTime.fromJSDate(date, { zone: timezone }).toFormat(LOCAL_FORMAT);
@@ -148,8 +175,8 @@ function checkSchedule({ movie, start, now }) {
       message: 'Archived movies cannot be scheduled',
     });
   }
-  const earliest = now.plus({ minutes: env.BOOKING_CUTOFF_MINUTES });
-  if (start < earliest) {
+  // Never create a show nobody could book (owner-approved 2026-12-17): the same rule as booking.
+  if (!isBookable({ status: ShowStatus.SCHEDULED, startTime: start }, now)) {
     throw new AppError({
       code: ErrorCodes.SHOW_START_TOO_SOON,
       status: 409,
