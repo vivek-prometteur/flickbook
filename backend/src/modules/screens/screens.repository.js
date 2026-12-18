@@ -34,6 +34,16 @@ export function findScreenByIdForUpdate(id, transaction) {
 }
 
 /**
+ * Finds a screen and takes a share lock (SELECT ... FOR SHARE) until the transaction ends: other
+ * share locks pass, FOR UPDATE (layout replace) waits.
+ * @param {string} id
+ * @param {import('sequelize').Transaction} transaction
+ */
+export function findScreenByIdForShare(id, transaction) {
+  return Screen.findByPk(id, { transaction, lock: transaction.LOCK.SHARE });
+}
+
+/**
  * Seats of one layout version, in drawing order.
  * @param {string} screenId
  * @param {number} layoutVersion

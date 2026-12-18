@@ -148,6 +148,30 @@ export async function getScreen(screenId) {
 }
 
 /**
+ * For scheduling a show (S4-05): share-locks the screen row in the caller's transaction, so its
+ * layout cannot be replaced (replaceLayout takes FOR UPDATE) until that transaction ends, and
+ * returns the sellable seats of the current layout. Concurrent schedulers do not block each
+ * other. 404 if the screen does not exist.
+ * @param {string} screenId
+ * @param {import('sequelize').Transaction} transaction
+ * @returns {Promise<{ screen: { id: string, theatreId: string, layoutVersion: number },
+ *   seats: Array<{ id: string, category: string }> }>}
+ */
+export async function lockLayoutForScheduling(screenId, transaction) {
+  const screen = await screensRepository.findScreenByIdForShare(screenId, transaction);
+  if (!screen) throw AppError.notFound('Screen not found');
+  const seats = await screensRepository.findSeats(screen.id, screen.layoutVersion, {
+    transaction,
+  });
+  return {
+    screen: { id: screen.id, theatreId: screen.theatreId, layoutVersion: screen.layoutVersion },
+    seats: seats
+      .filter((seat) => !seat.isDisabled)
+      .map((seat) => ({ id: seat.id, category: seat.category })),
+  };
+}
+
+/**
  * Screens of a theatre with their capacity, by name. 404 if the theatre does not exist.
  * @param {string} theatreId
  */

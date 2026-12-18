@@ -1,4 +1,4 @@
-import { Show, ShowPrice } from './show.model.js';
+import { Show, ShowPrice, ShowSeat } from './show.model.js';
 
 /**
  * Inserts one show. Fails with ExclusionConstraintError (23P01) on an overlap with another
@@ -24,4 +24,13 @@ export function insertPrices(showId, prices, transaction) {
     pricePaise,
   }));
   return ShowPrice.bulkCreate(rows, { transaction });
+}
+
+/**
+ * Inserts a show's whole seat inventory in one statement (at most 1000 rows, the layout limit).
+ * @param {Array<{ showId: string, seatId: string, pricePaise: number }>} rows
+ * @param {import('sequelize').Transaction} transaction
+ */
+export async function insertShowSeats(rows, transaction) {
+  await ShowSeat.bulkCreate(rows, { transaction, returning: false });
 }

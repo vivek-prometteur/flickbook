@@ -56,3 +56,31 @@ ShowPrice.init(
   },
   { sequelize, tableName: 'show_pricing', modelName: 'ShowPrice' },
 );
+
+/** Stored states of a show seat (CHECK show_seats_status_chk). */
+export const ShowSeatStatus = Object.freeze({
+  AVAILABLE: 'AVAILABLE',
+  RESERVED: 'RESERVED',
+  BOOKED: 'BOOKED',
+});
+
+/**
+ * One seat of one show (migration 20261217500000): the inventory row Sprint 5 locks and claims.
+ * price_paise is the snapshot from show_pricing.
+ */
+export class ShowSeat extends Model {}
+
+ShowSeat.init(
+  {
+    id: { type: DataTypes.UUID, primaryKey: true, defaultValue: DataTypes.UUIDV4 },
+    showId: { type: DataTypes.UUID, allowNull: false },
+    seatId: { type: DataTypes.UUID, allowNull: false },
+    pricePaise: { type: DataTypes.INTEGER, allowNull: false },
+    status: {
+      type: DataTypes.STRING(20),
+      allowNull: false,
+      defaultValue: ShowSeatStatus.AVAILABLE,
+    },
+  },
+  { sequelize, tableName: 'show_seats', modelName: 'ShowSeat' },
+);

@@ -1145,8 +1145,12 @@ paths:
         requests).
         `prices` (paise, whole numbers > 0) needs exactly one entry per seat category the screen
         sells in its current layout (disabled seats do not count): a missing or extra category is
-        400 (path `prices.<CATEGORY>`). Show and prices are written in one transaction. Seat
-        inventory is added in S4-05.
+        400 (path `prices.<CATEGORY>`).
+        The show's seat inventory is created with it: one seat per sellable seat of the screen's
+        current layout (disabled seats are never on sale), each `AVAILABLE` at its category's
+        price (a snapshot that later price changes do not alter). Show, prices and seats are
+        written in one transaction; a layout change on the same screen waits for it, and it for
+        the layout change.
       operationId: createShow
       security:
         - bearerAuth: []

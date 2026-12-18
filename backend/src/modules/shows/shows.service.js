@@ -15,8 +15,13 @@
 //   (disabled seats do not count), stored in show_pricing in the show's transaction.
 // - Overlaps are left to the database (S4-02 exclusion constraint, 23P01 → 409 SHOW_OVERLAP),
 //   which also settles two admins creating overlapping shows at the same time.
+// - Seat inventory (S4-05): one show_seats row per sellable seat of the screen's current layout,
+//   priced from the show's prices (the snapshot), all AVAILABLE. The screen row is share-locked
+//   first (screens.lockLayoutForScheduling), so a layout replace waits for this transaction (and
+//   the reverse): the prices are checked against, and the seats copied from, the layout that is
+//   current at commit. One transaction for show, prices and seats; any failure leaves nothing.
 import { DateTime } from 'luxon';
-import { ExclusionConstraintError, ForeignKeyConstraintError } from 'sequelize';
+import { ExclusionConstraintError } from 'sequelize';
 import { env } from '../../config/env.js';
 import { sequelize } from '../../config/database.js';
 import { AppError, ErrorCodes } from '../../shared/errors/AppError.js';
@@ -44,10 +49,10 @@ const localTimeError = (message) =>
 /**
  * Prices must match the categories the screen sells: one for each, none for others.
  * @param {Record<string, number>} prices
- * @param {Array<{ category: string, isDisabled: boolean }>} seats Current layout.
+ * @param {Array<{ category: string }>} seats Sellable seats of the current layout.
  */
 function checkPrices(prices, seats) {
-  const sold = new Set(seats.filter((seat) => !seat.isDisabled).map((seat) => seat.category));
+  const sold = new Set(seats.map((seat) => seat.category));
   const problems = [
     ...[...sold]
       .filter((category) => !(category in prices))
@@ -135,22 +140,7 @@ async function orNotFound(promise, toError) {
   }
 }
 
-/**
- * Creates a SCHEDULED show.
- * @param {{ movieId: string, screenId: string, localStart: string,
- *   prices: Record<string, number> }} params Prices in paise by seat category.
- * @param {{ now?: DateTime }} [options] Injected clock.
- */
-export async function createShow(
-  { movieId, screenId, localStart, prices },
-  { now = DateTime.now() } = {},
-) {
-  const [movie, screen] = await Promise.all([
-    orNotFound(moviesService.getMovieForAdmin(movieId), movieNotFound),
-    orNotFound(screensService.getScreen(screenId), screenNotFound),
-  ]);
-  const theatre = await theatresService.getTheatre(screen.theatreId);
-
+function checkSchedule({ movie, start, now }) {
   if (movie.archivedAt) {
     throw new AppError({
       code: ErrorCodes.MOVIE_ARCHIVED,
@@ -158,16 +148,6 @@ export async function createShow(
       message: 'Archived movies cannot be scheduled',
     });
   }
-
-  checkPrices(prices, screen.seats);
-
-  const { start, end, blockedUntil } = scheduleTimes({
-    localStart,
-    timezone: theatre.timezone,
-    durationMinutes: movie.durationMinutes,
-    bufferMinutes: env.SHOW_CLEANING_BUFFER_MINUTES,
-  });
-
   const earliest = now.plus({ minutes: env.BOOKING_CUTOFF_MINUTES });
   if (start < earliest) {
     throw new AppError({
@@ -184,10 +164,41 @@ export async function createShow(
       message: `This movie releases on ${movie.releaseDate}; shows must start on or after it`,
     });
   }
+}
+
+/**
+ * Creates a SCHEDULED show with its prices and seat inventory, in one transaction.
+ * @param {{ movieId: string, screenId: string, localStart: string,
+ *   prices: Record<string, number> }} params Prices in paise by seat category.
+ * @param {{ now?: DateTime }} [options] Injected clock.
+ */
+export async function createShow(
+  { movieId, screenId, localStart, prices },
+  { now = DateTime.now() } = {},
+) {
+  // The movie is read before the transaction; an archive racing this request is harmless (the
+  // show stays listed only while the movie is not archived, S4-08).
+  const movie = await orNotFound(moviesService.getMovieForAdmin(movieId), movieNotFound);
 
   try {
-    const { show, savedPrices } = await sequelize.transaction(async (transaction) => {
-      const created = await showsRepository.create(
+    return await sequelize.transaction(async (transaction) => {
+      const { screen, seats } = await orNotFound(
+        screensService.lockLayoutForScheduling(screenId, transaction),
+        screenNotFound,
+      );
+      // No lock needed: a theatre with screens cannot be deleted.
+      const theatre = await theatresService.getTheatre(screen.theatreId);
+      checkPrices(prices, seats);
+
+      const { start, end, blockedUntil } = scheduleTimes({
+        localStart,
+        timezone: theatre.timezone,
+        durationMinutes: movie.durationMinutes,
+        bufferMinutes: env.SHOW_CLEANING_BUFFER_MINUTES,
+      });
+      checkSchedule({ movie, start, now });
+
+      const show = await showsRepository.create(
         {
           movieId,
           screenId,
@@ -197,10 +208,21 @@ export async function createShow(
         },
         transaction,
       );
-      const inserted = await showsRepository.insertPrices(created.id, prices, transaction);
-      return { show: created, savedPrices: inserted };
+      const savedPrices = await showsRepository.insertPrices(show.id, prices, transaction);
+      await showsRepository.insertShowSeats(
+        seats.map((seat) => ({
+          showId: show.id,
+          seatId: seat.id,
+          pricePaise: prices[seat.category],
+        })),
+        transaction,
+      );
+      return toShow(show, {
+        theatreId: theatre.id,
+        timezone: theatre.timezone,
+        prices: savedPrices,
+      });
     });
-    return toShow(show, { theatreId: theatre.id, timezone: theatre.timezone, prices: savedPrices });
   } catch (error) {
     if (error instanceof ExclusionConstraintError) {
       throw new AppError({
@@ -210,8 +232,6 @@ export async function createShow(
         cause: error,
       });
     }
-    // The screen was deleted after the lookup above (movies have no delete).
-    if (error instanceof ForeignKeyConstraintError) throw screenNotFound(error);
     throw error;
   }
 }
