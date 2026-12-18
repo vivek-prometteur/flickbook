@@ -21,6 +21,8 @@
 //   the reverse): the prices are checked against, and the seats copied from, the layout that is
 //   current at commit. One transaction for show, prices and seats; any failure leaves nothing.
 //
+// Rescheduling (S4-07): see rescheduleShow.
+//
 // Bookability (S4-06, spec §9 "Show lifecycle rule", D2): never stored, always derived at
 // request time from status and start_time, so a late lifecycle job cannot keep booking open.
 import { DateTime } from 'luxon';
@@ -28,6 +30,7 @@ import { ExclusionConstraintError } from 'sequelize';
 import { env } from '../../config/env.js';
 import { sequelize } from '../../config/database.js';
 import { AppError, ErrorCodes } from '../../shared/errors/AppError.js';
+import * as audit from '../audit/audit.service.js';
 import * as moviesService from '../movies/movies.service.js';
 import * as screensService from '../screens/screens.service.js';
 import * as theatresService from '../theatres/theatres.service.js';
@@ -157,6 +160,18 @@ const screenNotFound = (cause) =>
     cause,
   });
 
+const showNotFound = () =>
+  new AppError({ code: ErrorCodes.SHOW_NOT_FOUND, status: 404, message: 'Show not found' });
+
+/** 23P01 from shows_screen_no_overlap_excl (S4-02). */
+const overlapError = (cause) =>
+  new AppError({
+    code: ErrorCodes.SHOW_OVERLAP,
+    status: 409,
+    message: `The screen is busy then (shows need a ${env.SHOW_CLEANING_BUFFER_MINUTES}-minute gap)`,
+    cause,
+  });
+
 /** Turns another module's plain 404 into this request's specific code. */
 async function orNotFound(promise, toError) {
   try {
@@ -251,14 +266,103 @@ export async function createShow(
       });
     });
   } catch (error) {
-    if (error instanceof ExclusionConstraintError) {
-      throw new AppError({
-        code: ErrorCodes.SHOW_OVERLAP,
-        status: 409,
-        message: `The screen is busy then (shows need a ${env.SHOW_CLEANING_BUFFER_MINUTES}-minute gap)`,
-        cause: error,
+    if (error instanceof ExclusionConstraintError) throw overlapError(error);
+    throw error;
+  }
+}
+
+/**
+ * Moves a SCHEDULED show to a new start on the same screen (S4-07; 12.2.6, 12.7 "two admins
+ * edit the same show"). Only the start changes: movie, screen, prices and seats stay.
+ * - `version` is the one the admin last read; a different current version → 409
+ *   SHOW_VERSION_CONFLICT, nothing changes. The show row is locked FOR UPDATE, so two
+ *   concurrent edits with the same version cannot both pass: the second waits, then sees the
+ *   bumped version.
+ * - Only a show still open for booking (isBookable) can be moved, else 409 SHOW_NOT_EDITABLE.
+ * - The new start obeys the creation rules (cutoff, release date, archived movie); end and
+ *   blocked_until are recomputed; overlaps are rechecked by the exclusion constraint (the
+ *   show's own old slot does not count) → 409 SHOW_OVERLAP.
+ * - version + 1 and an audit row (reason required) in the same transaction. Customer
+ *   notifications come with S10-06 (outbox).
+ * @param {{ actorUserId: string, showId: string, version: number, localStart: string,
+ *   reason: string, requestId?: string }} params
+ * @param {{ now?: DateTime }} [options] Injected clock.
+ */
+export async function rescheduleShow(
+  { actorUserId, showId, version, localStart, reason, requestId },
+  { now = DateTime.now() } = {},
+) {
+  // Movie and screen never change on a show, so they are read before the transaction; the
+  // version check inside it catches any change to the show itself.
+  const current = await showsRepository.findShowById(showId);
+  if (!current) throw showNotFound();
+  const [movie, screen] = await Promise.all([
+    moviesService.getMovieForAdmin(current.movieId),
+    screensService.getScreen(current.screenId),
+  ]);
+  const theatre = await theatresService.getTheatre(screen.theatreId);
+
+  try {
+    return await sequelize.transaction(async (transaction) => {
+      const show = await showsRepository.findShowByIdForUpdate(showId, transaction);
+      if (!show) throw showNotFound();
+      if (show.version !== version) {
+        throw new AppError({
+          code: ErrorCodes.SHOW_VERSION_CONFLICT,
+          status: 409,
+          message: 'This show was changed by someone else; reload it and try again',
+        });
+      }
+      if (!isBookable(show, now)) {
+        throw new AppError({
+          code: ErrorCodes.SHOW_NOT_EDITABLE,
+          status: 409,
+          message: 'Only a scheduled show that is still open for booking can be rescheduled',
+        });
+      }
+
+      const { start, end, blockedUntil } = scheduleTimes({
+        localStart,
+        timezone: theatre.timezone,
+        durationMinutes: movie.durationMinutes,
+        bufferMinutes: env.SHOW_CLEANING_BUFFER_MINUTES,
       });
-    }
+      checkSchedule({ movie, start, now });
+
+      const times = (row) => ({
+        startTime: row.startTime.toISOString(),
+        endTime: row.endTime.toISOString(),
+        blockedUntil: row.blockedUntil.toISOString(),
+        version: row.version,
+      });
+      const before = times(show);
+      const updated = await showsRepository.updateShow(
+        show,
+        {
+          startTime: start.toJSDate(),
+          endTime: end.toJSDate(),
+          blockedUntil: blockedUntil.toJSDate(),
+          version: show.version + 1,
+        },
+        transaction,
+      );
+      await audit.record(
+        {
+          actor: audit.userActor(actorUserId),
+          action: audit.AuditActions.SHOW_RESCHEDULED,
+          entity: { type: audit.AuditEntities.SHOW, id: showId },
+          before,
+          after: times(updated),
+          reason,
+          requestId,
+        },
+        { transaction },
+      );
+      const prices = await showsRepository.findPrices(showId, transaction);
+      return toShow(updated, { theatreId: theatre.id, timezone: theatre.timezone, prices });
+    });
+  } catch (error) {
+    if (error instanceof ExclusionConstraintError) throw overlapError(error);
     throw error;
   }
 }

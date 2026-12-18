@@ -27,3 +27,15 @@ export const createShowBodySchema = z.object({
   localStart: localDateTime,
   prices: pricesSchema,
 });
+
+export const showIdParamsSchema = z.object({ showId: z.uuid() });
+
+/**
+ * Reschedule: new theatre-local start plus the version the admin last read (optimistic check)
+ * and a reason (stored in audit_logs.reason).
+ */
+export const rescheduleShowBodySchema = z.object({
+  version: z.number().int().positive(),
+  localStart: localDateTime,
+  reason: z.string().trim().min(3).max(500),
+});

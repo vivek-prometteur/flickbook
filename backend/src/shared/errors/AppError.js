@@ -37,6 +37,9 @@ export const ErrorCodes = Object.freeze({
   SHOW_START_TOO_SOON: 'SHOW_START_TOO_SOON',
   SHOW_BEFORE_RELEASE: 'SHOW_BEFORE_RELEASE',
   SHOW_OVERLAP: 'SHOW_OVERLAP',
+  SHOW_NOT_FOUND: 'SHOW_NOT_FOUND',
+  SHOW_VERSION_CONFLICT: 'SHOW_VERSION_CONFLICT',
+  SHOW_NOT_EDITABLE: 'SHOW_NOT_EDITABLE',
 });
 
 /** An expected error whose code, status and message are safe to send to the client. */

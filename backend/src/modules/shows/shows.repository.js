@@ -34,3 +34,37 @@ export function insertPrices(showId, prices, transaction) {
 export async function insertShowSeats(rows, transaction) {
   await ShowSeat.bulkCreate(rows, { transaction, returning: false });
 }
+
+/** @param {string} id */
+export function findShowById(id) {
+  return Show.findByPk(id);
+}
+
+/**
+ * Finds a show and locks its row (SELECT ... FOR UPDATE) until the transaction ends.
+ * @param {string} id
+ * @param {import('sequelize').Transaction} transaction
+ */
+export function findShowByIdForUpdate(id, transaction) {
+  return Show.findByPk(id, { transaction, lock: transaction.LOCK.UPDATE });
+}
+
+/**
+ * Saves changes to a loaded show. Fails with ExclusionConstraintError (23P01) if new times
+ * overlap another non-cancelled show of the screen.
+ * @param {Show} show
+ * @param {object} changes
+ * @param {import('sequelize').Transaction} transaction
+ */
+export function updateShow(show, changes, transaction) {
+  return show.update(changes, { transaction });
+}
+
+/**
+ * Prices of one show.
+ * @param {string} showId
+ * @param {import('sequelize').Transaction} [transaction]
+ */
+export function findPrices(showId, transaction) {
+  return ShowPrice.findAll({ where: { showId }, transaction });
+}

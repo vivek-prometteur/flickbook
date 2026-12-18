@@ -3,7 +3,11 @@ import { authenticate } from '../../middleware/authenticate.js';
 import { authorize } from '../../middleware/authorize.js';
 import { validate } from '../../middleware/validate.js';
 import { Roles } from '../users/users.service.js';
-import { createShowBodySchema } from './shows.schemas.js';
+import {
+  createShowBodySchema,
+  rescheduleShowBodySchema,
+  showIdParamsSchema,
+} from './shows.schemas.js';
 import * as showsController from './shows.controller.js';
 
 /** Admin show scheduling, mounted at /api/v1/admin/shows. Bearer auth, so no CSRF check. */
@@ -11,5 +15,10 @@ export function adminShowsRoutes() {
   const router = Router();
   router.use(authenticate, authorize(Roles.ADMIN));
   router.post('/', validate({ body: createShowBodySchema }), showsController.create);
+  router.patch(
+    '/:showId',
+    validate({ params: showIdParamsSchema, body: rescheduleShowBodySchema }),
+    showsController.reschedule,
+  );
   return router;
 }
