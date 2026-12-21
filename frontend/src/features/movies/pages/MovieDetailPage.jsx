@@ -1,12 +1,12 @@
 import { useQuery } from '@tanstack/react-query';
 import { Link, useLocation, useParams } from 'react-router';
-import { Button } from '@/components/ui/button';
 import { NotFoundPage } from '@/components/common/NotFoundPage';
 import { getErrorCode } from '@/lib/axios';
 import { errorMessage } from '@/lib/formErrors';
 import { formatReleaseDate, languageName } from '@/lib/catalogue';
 import { getMovie } from '../api/catalogueApi';
 import { MoviePoster } from '../components/MoviePoster';
+import { Showtimes } from '@/features/shows/components/Showtimes';
 
 /** "150" → "2h 30m". */
 function formatDuration(minutes) {
@@ -60,10 +60,9 @@ export function MovieDetailPage() {
             {formatReleaseDate(movie.releaseDate)}
           </p>
           {movie.description && <p className="max-w-prose">{movie.description}</p>}
-          {/* Showtimes and booking arrive with S4-08. */}
-          <Button disabled>Showtimes coming soon</Button>
         </div>
       </div>
+      <Showtimes movieId={movie.id} />
     </article>
   );
 }

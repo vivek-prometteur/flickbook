@@ -13,6 +13,7 @@
     "migrate": "node --env-file-if-exists=.env src/database/migrate.js up",
     "migrate:undo": "node --env-file-if-exists=.env src/database/migrate.js down",
     "migrate:status": "node --env-file-if-exists=.env src/database/migrate.js status",
+    "seed": "node --env-file-if-exists=.env src/database/seed.js",
     "lint": "eslint .",
     "test": "vitest run",
     "test:unit": "vitest run --project unit",

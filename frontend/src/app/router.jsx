@@ -4,6 +4,7 @@ import { NotFoundPage } from '@/components/common/NotFoundPage';
 import { RouteErrorPage } from '@/components/common/RouteErrorPage';
 import { HomePage } from '@/features/movies/pages/HomePage';
 import { MovieDetailPage } from '@/features/movies/pages/MovieDetailPage';
+import { ShowPage } from '@/features/shows/pages/ShowPage';
 import { GuestOnly } from '@/features/auth/components/GuestOnly';
 import { RequireAuth } from '@/features/auth/components/RequireAuth';
 import { LoginPage } from '@/features/auth/pages/LoginPage';
@@ -29,6 +30,7 @@ export const routes = [
     children: [
       { index: true, element: <HomePage /> },
       { path: 'movies/:movieId', element: <MovieDetailPage /> },
+      { path: 'shows/:showId', element: <ShowPage /> },
       {
         element: <GuestOnly />,
         children: [
