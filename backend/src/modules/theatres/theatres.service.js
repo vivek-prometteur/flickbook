@@ -6,12 +6,17 @@
 // - Name is unique per city (any case), enforced by a unique index.
 // - Delete is refused by the database while anything references the theatre (screens from
 //   S3-03, ON DELETE RESTRICT); a delete is audited because the row is gone afterwards.
-// - The timezone can still be changed freely; S4 must decide what happens once shows exist.
+// - The timezone cannot change while the theatre has a non-cancelled show that has not ended
+//   (S4-08, owner-approved 2026-12-18): enforced by the theatres_timezone_guard trigger
+//   (SQLSTATE FB001) → 409 THEATRE_HAS_SHOWS.
 import { ForeignKeyConstraintError, UniqueConstraintError } from 'sequelize';
 import { sequelize } from '../../config/database.js';
 import { AppError, ErrorCodes } from '../../shared/errors/AppError.js';
 import * as audit from '../audit/audit.service.js';
 import * as theatresRepository from './theatres.repository.js';
+
+/** SQLSTATE raised by the theatres_timezone_guard trigger (migration 20261218100000). */
+const TIMEZONE_LOCKED = 'FB001';
 
 export function toTheatre(theatre) {
   return {
@@ -42,6 +47,14 @@ async function mapConstraintErrors(fn, { onForeignKey }) {
       });
     }
     if (error instanceof ForeignKeyConstraintError) throw onForeignKey(error);
+    if (error?.original?.code === TIMEZONE_LOCKED) {
+      throw new AppError({
+        code: ErrorCodes.THEATRE_HAS_SHOWS,
+        status: 409,
+        message: 'The timezone cannot change while the theatre has shows that have not ended',
+        cause: error,
+      });
+    }
     throw error;
   }
 }

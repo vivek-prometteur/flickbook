@@ -15,6 +15,7 @@ import { env } from '../../config/env.js';
 import { sequelize } from '../../config/database.js';
 import * as catalogueCache from '../../shared/cache/catalogueCache.js';
 import { AppError, ErrorCodes } from '../../shared/errors/AppError.js';
+import { bookableStartsAfter } from '../../shared/utils/bookingCutoff.js';
 import * as audit from '../audit/audit.service.js';
 import { MovieStatus } from './movie.model.js';
 import * as moviesRepository from './movies.repository.js';
@@ -127,27 +128,29 @@ export function getPublicMovie(movieId) {
  * status always matches the filter. UPCOMING lists soonest release first; ACTIVE and unfiltered
  * lists newest release first.
  *
- * cityId is accepted but has no effect yet (owner decision 2026-12-17): a movie belongs to a city
- * only through its shows, which arrive in S4. S4 makes it "has bookable shows in this city"
- * (spec 12.1.3).
+ * cityId (S4-08, spec 12.1.3): only movies with at least one bookable show (SCHEDULED, before
+ * the D2 cutoff) in that city, on any date. A movie belongs to a city only through its shows.
+ * The cached answer can lag show changes and passing cutoffs by up to
+ * CATALOGUE_CACHE_TTL_SECONDS (shows do not invalidate the movies namespace); the showtimes
+ * endpoint is not cached and always tells the truth.
  * @param {{ search?: string, language?: string, status?: 'UPCOMING' | 'ACTIVE',
  *   cityId?: string, page: number, pageSize: number }} query Validated query.
  */
-export function listPublicMovies({ search, language, status, page, pageSize }) {
+export function listPublicMovies({ search, language, status, cityId, page, pageSize }) {
   const today = catalogueToday();
-  // Search text is hashed so any input gives a short, safe key. cityId is not in the key
-  // because it has no effect yet; S4 must add it when it starts filtering.
+  // Search text is hashed so any input gives a short, safe key.
   const searchHash = search
     ? createHash('sha256').update(search).digest('base64url').slice(0, 22)
     : '-';
   return catalogueCache.readThrough({
     namespace: catalogueCache.CacheNamespaces.MOVIES,
-    key: `list:${today}:${status ?? '-'}:${language ?? '-'}:${searchHash}:${page}:${pageSize}`,
+    key: `list:${today}:${cityId ?? '-'}:${status ?? '-'}:${language ?? '-'}:${searchHash}:${page}:${pageSize}`,
     load: async () => {
       const { rows, count } = await moviesRepository.findPage({
         archived: false,
         search,
         language,
+        bookableIn: cityId ? { cityId, startsAfter: bookableStartsAfter() } : undefined,
         releasedBy: status === MovieStatus.ACTIVE ? today : undefined,
         releasedAfter: status === MovieStatus.UPCOMING ? today : undefined,
         releaseOrder: status === MovieStatus.UPCOMING ? 'ASC' : 'DESC',

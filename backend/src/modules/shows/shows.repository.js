@@ -1,3 +1,5 @@
+import { QueryTypes } from 'sequelize';
+import { sequelize } from '../../config/database.js';
 import { Show, ShowPrice, ShowSeat } from './show.model.js';
 
 /**
@@ -67,4 +69,63 @@ export function updateShow(show, changes, transaction) {
  */
 export function findPrices(showId, transaction) {
   return ShowPrice.findAll({ where: { showId }, transaction });
+}
+
+// Customer reads (S4-08). Raw SQL joins screens and theatres for one round trip; read-only, so
+// no other module's repository or model is imported. Prices come as { CATEGORY: paise }.
+const PRICES_JSON = `(
+  SELECT json_object_agg(p.category, p.price_paise)
+  FROM show_pricing p
+  WHERE p.show_id = s.id
+)`;
+
+/**
+ * A movie's bookable shows in one city on one local date, theatre by name then start time.
+ * "On date" = the start's calendar date on its theatre's clock; the UTC window around it only
+ * lets shows_movie_start_idx narrow the rows first (zones run from UTC-12 to UTC+14).
+ * @param {{ movieId: string, cityId: string, date: string, startsAfter: Date }} params
+ *   date 'YYYY-MM-DD'; startsAfter: bookableStartsAfter(now).
+ */
+export function findBookableShowsForMovie({ movieId, cityId, date, startsAfter }) {
+  return sequelize.query(
+    `
+    SELECT s.id, s.screen_id AS "screenId", sc.name AS "screenName",
+           s.start_time AS "startTime", s.end_time AS "endTime",
+           t.id AS "theatreId", t.name AS "theatreName", t.address AS "theatreAddress",
+           t.timezone, ${PRICES_JSON} AS prices
+    FROM shows s
+    JOIN screens sc ON sc.id = s.screen_id
+    JOIN theatres t ON t.id = sc.theatre_id
+    WHERE s.movie_id = :movieId
+      AND s.status = 'SCHEDULED'
+      AND s.start_time > :startsAfter
+      AND s.start_time >= (CAST(:date AS date) - 1)::timestamp AT TIME ZONE 'UTC'
+      AND s.start_time < (CAST(:date AS date) + 2)::timestamp AT TIME ZONE 'UTC'
+      AND (s.start_time AT TIME ZONE t.timezone)::date = CAST(:date AS date)
+      AND t.city_id = :cityId
+    ORDER BY t.name, t.id, s.start_time, s.id
+    `,
+    { replacements: { movieId, cityId, date, startsAfter }, type: QueryTypes.SELECT },
+  );
+}
+
+/**
+ * One show with its screen, theatre and prices, any status; null if unknown.
+ * @param {string} showId
+ */
+export async function findShowDetail(showId) {
+  const [row] = await sequelize.query(
+    `
+    SELECT s.id, s.movie_id AS "movieId", s.status, s.start_time AS "startTime",
+           s.end_time AS "endTime", s.screen_id AS "screenId", sc.name AS "screenName",
+           t.id AS "theatreId", t.city_id AS "cityId", t.name AS "theatreName",
+           t.address AS "theatreAddress", t.timezone, ${PRICES_JSON} AS prices
+    FROM shows s
+    JOIN screens sc ON sc.id = s.screen_id
+    JOIN theatres t ON t.id = sc.theatre_id
+    WHERE s.id = :showId
+    `,
+    { replacements: { showId }, type: QueryTypes.SELECT },
+  );
+  return row ?? null;
 }

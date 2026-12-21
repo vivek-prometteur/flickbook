@@ -5,6 +5,8 @@ import { validate } from '../../middleware/validate.js';
 import { Roles } from '../users/users.service.js';
 import {
   createShowBodySchema,
+  listMovieShowsQuerySchema,
+  movieIdParamsSchema,
   rescheduleShowBodySchema,
   showIdParamsSchema,
 } from './shows.schemas.js';
@@ -20,5 +22,23 @@ export function adminShowsRoutes() {
     validate({ params: showIdParamsSchema, body: rescheduleShowBodySchema }),
     showsController.reschedule,
   );
+  return router;
+}
+
+/** Public showtimes of a movie, mounted at /api/v1/movies/:movieId/shows. No auth. */
+export function publicMovieShowsRoutes() {
+  const router = Router({ mergeParams: true });
+  router.get(
+    '/',
+    validate({ params: movieIdParamsSchema, query: listMovieShowsQuerySchema }),
+    showsController.listForMovie,
+  );
+  return router;
+}
+
+/** Public show reads, mounted at /api/v1/shows. No auth. */
+export function publicShowsRoutes() {
+  const router = Router();
+  router.get('/:showId', validate({ params: showIdParamsSchema }), showsController.getPublic);
   return router;
 }

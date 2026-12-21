@@ -39,3 +39,11 @@ export const rescheduleShowBodySchema = z.object({
   localStart: localDateTime,
   reason: z.string().trim().min(3).max(500),
 });
+
+export const movieIdParamsSchema = z.object({ movieId: z.uuid() });
+
+/** GET /movies/:movieId/shows: city required; date (theatre-local) defaults to today. */
+export const listMovieShowsQuerySchema = z.object({
+  cityId: z.uuid(),
+  date: z.iso.date().optional(),
+});

@@ -12,7 +12,11 @@ import { adminMoviesRoutes, publicMoviesRoutes } from './modules/movies/movies.r
 import { adminCitiesRoutes, publicCitiesRoutes } from './modules/cities/cities.routes.js';
 import { adminTheatresRoutes } from './modules/theatres/theatres.routes.js';
 import { adminScreensRoutes, adminTheatreScreensRoutes } from './modules/screens/screens.routes.js';
-import { adminShowsRoutes } from './modules/shows/shows.routes.js';
+import {
+  adminShowsRoutes,
+  publicMovieShowsRoutes,
+  publicShowsRoutes,
+} from './modules/shows/shows.routes.js';
 
 /**
  * Builds the Express app. Dependencies are passed in so tests can supply their own.
@@ -61,6 +65,8 @@ export function createApp({ logger, corsOrigins, readinessChecks }) {
   app.use('/api/v1/auth', authRoutes({ allowedOrigins: corsOrigins }));
   app.use('/api/v1/admin/users', adminUsersRoutes());
   app.use('/api/v1/admin/movies', adminMoviesRoutes());
+  // Nested showtimes first, so /movies/:id/shows is owned by the shows module.
+  app.use('/api/v1/movies/:movieId/shows', publicMovieShowsRoutes());
   app.use('/api/v1/movies', publicMoviesRoutes());
   app.use('/api/v1/admin/cities', adminCitiesRoutes());
   app.use('/api/v1/cities', publicCitiesRoutes());
@@ -69,6 +75,7 @@ export function createApp({ logger, corsOrigins, readinessChecks }) {
   app.use('/api/v1/admin/theatres', adminTheatresRoutes());
   app.use('/api/v1/admin/screens', adminScreensRoutes());
   app.use('/api/v1/admin/shows', adminShowsRoutes());
+  app.use('/api/v1/shows', publicShowsRoutes());
 
   app.use(notFoundHandler);
   app.use(errorHandler);

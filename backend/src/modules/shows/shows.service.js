@@ -30,6 +30,7 @@ import { ExclusionConstraintError } from 'sequelize';
 import { env } from '../../config/env.js';
 import { sequelize } from '../../config/database.js';
 import { AppError, ErrorCodes } from '../../shared/errors/AppError.js';
+import { bookableStartsAfter, bookingClosesAt } from '../../shared/utils/bookingCutoff.js';
 import * as audit from '../audit/audit.service.js';
 import * as moviesService from '../movies/movies.service.js';
 import * as screensService from '../screens/screens.service.js';
@@ -39,6 +40,7 @@ import * as showsRepository from './shows.repository.js';
 import { ShowStatus } from './show.model.js';
 
 export { ShowStatus, canTransitionShow } from './show.model.js';
+export { bookingClosesAt } from '../../shared/utils/bookingCutoff.js';
 
 const LOCAL_FORMAT = "yyyy-MM-dd'T'HH:mm";
 
@@ -98,17 +100,6 @@ export function scheduleTimes({ localStart, timezone, durationMinutes, bufferMin
   }
   const end = start.plus({ minutes: durationMinutes });
   return { start, end, blockedUntil: end.plus({ minutes: bufferMinutes }) };
-}
-
-/**
- * When online booking closes: start minus the D2 cutoff, as elapsed minutes on the UTC instant,
- * so the theatre timezone and DST changes do not move it.
- * @param {Date | DateTime} startTime
- * @returns {DateTime} UTC.
- */
-export function bookingClosesAt(startTime) {
-  const start = startTime instanceof Date ? DateTime.fromJSDate(startTime) : startTime;
-  return start.toUTC().minus({ minutes: env.BOOKING_CUTOFF_MINUTES });
 }
 
 /**
@@ -365,4 +356,85 @@ export async function rescheduleShow(
     if (error instanceof ExclusionConstraintError) throw overlapError(error);
     throw error;
   }
+}
+
+/** Customer shape of one show time: UTC instants, the same on the theatre clock, prices. */
+function toListedShow(row) {
+  const local = (date) =>
+    DateTime.fromJSDate(date, { zone: row.timezone }).toFormat(LOCAL_FORMAT);
+  return {
+    id: row.id,
+    screen: { id: row.screenId, name: row.screenName },
+    startTime: row.startTime.toISOString(),
+    endTime: row.endTime.toISOString(),
+    localStart: local(row.startTime),
+    localEnd: local(row.endTime),
+    bookingClosesAt: bookingClosesAt(row.startTime).toISO(),
+    prices: row.prices ?? {},
+  };
+}
+
+/**
+ * Customer showtimes (S4-08): a movie's bookable shows in one city on one date, grouped by
+ * theatre (by name), shows by start. Only bookable shows (SCHEDULED, before the D2 cutoff, at
+ * request time). `date` is a calendar date on each theatre's own clock; default is today in
+ * CATALOGUE_TIMEZONE. Unknown or archived movie → 404 MOVIE_NOT_FOUND; an unknown city or a
+ * day with no shows gives an empty list. Not cached: the answer changes as cutoffs pass.
+ * @param {{ movieId: string, cityId: string, date?: string }} params
+ * @param {{ now?: DateTime }} [options] Injected clock.
+ */
+export async function listShowsForMovie({ movieId, cityId, date }, { now = DateTime.now() } = {}) {
+  await orNotFound(moviesService.getPublicMovie(movieId), movieNotFound);
+  const day = date ?? moviesService.catalogueToday(now);
+  const rows = await showsRepository.findBookableShowsForMovie({
+    movieId,
+    cityId,
+    date: day,
+    startsAfter: bookableStartsAfter(now),
+  });
+
+  const theatres = [];
+  for (const row of rows) {
+    let group = theatres.at(-1);
+    if (group?.id !== row.theatreId) {
+      group = {
+        id: row.theatreId,
+        name: row.theatreName,
+        address: row.theatreAddress,
+        timezone: row.timezone,
+        shows: [],
+      };
+      theatres.push(group);
+    }
+    group.shows.push(toListedShow(row));
+  }
+  return { movieId, cityId, date: day, theatres };
+}
+
+/**
+ * Customer view of one show (S4-08), any status, with `bookable` computed now. A show whose
+ * movie is archived is reported as not found, like the movie itself (12.1.4).
+ * @param {string} showId
+ * @param {{ now?: DateTime }} [options] Injected clock.
+ */
+export async function getPublicShow(showId, { now = DateTime.now() } = {}) {
+  const row = await showsRepository.findShowDetail(showId);
+  if (!row) throw showNotFound();
+  const movie = await orNotFound(moviesService.getPublicMovie(row.movieId), showNotFound);
+  const { screen, ...times } = toListedShow(row);
+  return {
+    id: row.id,
+    status: row.status,
+    bookable: isBookable(row, now),
+    ...times,
+    timezone: row.timezone,
+    movie,
+    theatre: {
+      id: row.theatreId,
+      cityId: row.cityId,
+      name: row.theatreName,
+      address: row.theatreAddress,
+    },
+    screen,
+  };
 }

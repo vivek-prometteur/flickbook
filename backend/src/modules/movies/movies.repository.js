@@ -1,4 +1,5 @@
 import { Op } from 'sequelize';
+import { sequelize } from '../../config/database.js';
 import { Movie } from './movie.model.js';
 
 /** Escapes LIKE wildcards so a search for "100%" matches the text, not everything. */
@@ -14,6 +15,8 @@ function escapeLike(text) {
  * @param {string} [params.language]
  * @param {string} [params.releasedBy] 'YYYY-MM-DD': only release_date <= this (ACTIVE).
  * @param {string} [params.releasedAfter] 'YYYY-MM-DD': only release_date > this (UPCOMING).
+ * @param {{ cityId: string, startsAfter: Date }} [params.bookableIn] Only movies with a
+ *   SCHEDULED show in this city starting after startsAfter (bookableStartsAfter(now), D2).
  * @param {'ASC' | 'DESC'} params.releaseOrder
  * @param {number} params.limit
  * @param {number} params.offset
@@ -24,11 +27,28 @@ export function findPage({
   language,
   releasedBy,
   releasedAfter,
+  bookableIn,
   releaseOrder,
   limit,
   offset,
 }) {
   const where = {};
+  if (bookableIn) {
+    // Read-only EXISTS over shows/screens/theatres (S4-08, spec 12.1.3): the city link of a
+    // movie exists only through its shows. Values are escaped, not interpolated raw.
+    where[Op.and] = [
+      sequelize.literal(`EXISTS (
+        SELECT 1
+        FROM shows s
+        JOIN screens sc ON sc.id = s.screen_id
+        JOIN theatres t ON t.id = sc.theatre_id
+        WHERE s.movie_id = "Movie"."id"
+          AND s.status = 'SCHEDULED'
+          AND s.start_time > ${sequelize.escape(bookableIn.startsAfter)}
+          AND t.city_id = ${sequelize.escape(bookableIn.cityId)}
+      )`),
+    ];
+  }
   if (archived !== undefined) where.archivedAt = archived ? { [Op.ne]: null } : null;
   if (search) where.title = { [Op.iLike]: `%${escapeLike(search)}%` };
   if (language) where.language = language;

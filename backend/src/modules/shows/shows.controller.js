@@ -14,3 +14,16 @@ export async function reschedule(req, res) {
   });
   res.json({ data: { show } });
 }
+
+export async function listForMovie(req, res) {
+  const result = await showsService.listShowsForMovie({
+    movieId: req.valid.params.movieId,
+    ...req.valid.query,
+  });
+  res.json({ data: result });
+}
+
+export async function getPublic(req, res) {
+  const show = await showsService.getPublicShow(req.valid.params.showId);
+  res.json({ data: { show } });
+}

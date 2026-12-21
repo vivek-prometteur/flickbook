@@ -348,8 +348,10 @@ paths:
         - name: cityId
           in: query
           description: |
-            Accepted but has no effect until shows exist (S4). It will then keep only movies
-            with bookable shows in this city (spec 12.1.3).
+            Keep only movies with at least one bookable show (SCHEDULED, before the booking
+            cutoff) in this city, on any date (spec 12.1.3). The list is cached, so it can lag
+            new shows and passing cutoffs by up to the cache TTL (default 5 min); the showtimes
+            endpoint is always current.
           schema: { type: string, format: uuid }
         - name: page
           in: query
@@ -404,6 +406,91 @@ paths:
                       movie: { $ref: '#/components/schemas/Movie' }
         '400': { $ref: '#/components/responses/ValidationError' }
         '404': { $ref: '#/components/responses/NotFound' }
+
+  /api/v1/movies/{movieId}/shows:
+    get:
+      tags: [Shows]
+      summary: Showtimes of a movie in a city on a date (public)
+      description: |
+        Bookable shows only (SCHEDULED and before the booking cutoff, checked at request time),
+        grouped by theatre (by name), shows by start. `date` is a calendar date on each
+        theatre's own clock (default: today in the catalogue timezone). Times are given in UTC
+        and on the theatre's clock. An unknown city or a day without shows gives an empty
+        `theatres` list. Not cached.
+      operationId: listMovieShows
+      parameters:
+        - $ref: '#/components/parameters/MovieId'
+        - name: cityId
+          in: query
+          required: true
+          schema: { type: string, format: uuid }
+        - name: date
+          in: query
+          description: YYYY-MM-DD on the theatre's clock.
+          schema: { type: string, format: date }
+      responses:
+        '200':
+          description: Showtimes grouped by theatre
+          headers:
+            X-Request-Id: { $ref: '#/components/headers/XRequestId' }
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    type: object
+                    required: [movieId, cityId, date, theatres]
+                    properties:
+                      movieId: { type: string, format: uuid }
+                      cityId: { type: string, format: uuid }
+                      date: { type: string, format: date }
+                      theatres:
+                        type: array
+                        items: { $ref: '#/components/schemas/TheatreShowtimes' }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '404':
+          description: MOVIE_NOT_FOUND (unknown or archived)
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+
+  /api/v1/shows/{showId}:
+    get:
+      tags: [Shows]
+      summary: Get one show (public)
+      description: |
+        Any status, with `bookable` computed at request time (SCHEDULED and before the booking
+        cutoff). A show whose movie is archived returns 404, like the movie.
+      operationId: getShow
+      parameters:
+        - name: showId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        '200':
+          description: The show
+          headers:
+            X-Request-Id: { $ref: '#/components/headers/XRequestId' }
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    type: object
+                    required: [show]
+                    properties:
+                      show: { $ref: '#/components/schemas/PublicShow' }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '404':
+          description: SHOW_NOT_FOUND
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
 
   /api/v1/admin/movies:
     get:
@@ -843,7 +930,9 @@ paths:
       summary: Update a theatre (ADMIN only)
       description: |
         Partial update (at least one field); same rules as create. Moving to an unknown city
-        returns 404 CITY_NOT_FOUND.
+        returns 404 CITY_NOT_FOUND. The timezone cannot change while the theatre has a show
+        that is not cancelled and has not ended (409 THEATRE_HAS_SHOWS): shows keep their UTC
+        times, so their local times would shift.
       operationId: updateTheatre
       security:
         - bearerAuth: []
@@ -869,7 +958,7 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/ErrorResponse' }
         '409':
-          description: THEATRE_ALREADY_EXISTS
+          description: THEATRE_ALREADY_EXISTS or THEATRE_HAS_SHOWS
           content:
             application/json:
               schema: { $ref: '#/components/schemas/ErrorResponse' }
@@ -1587,6 +1676,67 @@ components:
                       type: array
                       items: { $ref: '#/components/schemas/Seat' }
 
+    ShowTime:
+      type: object
+      required:
+        [id, screen, startTime, endTime, localStart, localEnd, bookingClosesAt, prices]
+      properties:
+        id: { type: string, format: uuid }
+        screen:
+          type: object
+          required: [id, name]
+          properties:
+            id: { type: string, format: uuid }
+            name: { type: string }
+        startTime: { type: string, format: date-time, description: In UTC. }
+        endTime: { type: string, format: date-time, description: In UTC. }
+        localStart:
+          type: string
+          description: Start on the theatre's clock.
+          example: '2026-12-20T18:00'
+        localEnd:
+          type: string
+          description: End on the theatre's clock.
+          example: '2026-12-20T20:30'
+        bookingClosesAt:
+          type: string
+          format: date-time
+          description: In UTC; start minus the booking cutoff.
+        prices: { $ref: '#/components/schemas/ShowPrices' }
+
+    TheatreShowtimes:
+      type: object
+      required: [id, name, address, timezone, shows]
+      properties:
+        id: { type: string, format: uuid }
+        name: { type: string }
+        address: { type: string }
+        timezone: { type: string, example: Asia/Kolkata }
+        shows:
+          type: array
+          items: { $ref: '#/components/schemas/ShowTime' }
+
+    PublicShow:
+      allOf:
+        - $ref: '#/components/schemas/ShowTime'
+        - type: object
+          required: [status, bookable, timezone, movie, theatre]
+          properties:
+            status: { $ref: '#/components/schemas/ShowStatus' }
+            bookable:
+              type: boolean
+              description: SCHEDULED and before the booking cutoff, at request time.
+            timezone: { type: string, example: Asia/Kolkata }
+            movie: { $ref: '#/components/schemas/Movie' }
+            theatre:
+              type: object
+              required: [id, cityId, name, address]
+              properties:
+                id: { type: string, format: uuid }
+                cityId: { type: string, format: uuid }
+                name: { type: string }
+                address: { type: string }
+
     RescheduleShowRequest:
       type: object
       required: [version, localStart, reason]
@@ -1750,6 +1900,7 @@ components:
         - CITY_HAS_THEATRES # 409
         - THEATRE_ALREADY_EXISTS # 409
         - THEATRE_HAS_DEPENDENTS # 409
+        - THEATRE_HAS_SHOWS # 409
         - THEATRE_NOT_FOUND # 404
         - SCREEN_ALREADY_EXISTS # 409
         - SCREEN_HAS_DEPENDENTS # 409

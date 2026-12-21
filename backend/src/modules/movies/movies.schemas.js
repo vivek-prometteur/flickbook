@@ -18,7 +18,7 @@ export const listMoviesQuerySchema = z.object({
   language: z.enum(Languages).optional(),
   // Archived movies are never public, so ARCHIVED is not a valid filter.
   status: z.enum([MovieStatus.UPCOMING, MovieStatus.ACTIVE]).optional(),
-  // Accepted now, applied in S4 once shows exist (see listPublicMovies).
+  // Only movies with a bookable show in this city (S4-08, see listPublicMovies).
   cityId: z.uuid().optional(),
   page: z.coerce.number().int().min(1).max(1000).default(1),
   pageSize: z.coerce.number().int().min(1).max(MAX_PAGE_SIZE).default(20),
