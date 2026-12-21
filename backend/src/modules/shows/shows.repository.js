@@ -37,6 +37,68 @@ export async function insertShowSeats(rows, transaction) {
   await ShowSeat.bulkCreate(rows, { transaction, returning: false });
 }
 
+// Layout-change guard (S4-11). All three run in the layout replace transaction, after the screen
+// row is locked FOR UPDATE.
+
+/**
+ * Locks (FOR UPDATE, by id) the screen's shows that are not cancelled and have not started at
+ * the transaction's clock. Locking serializes with a concurrent reschedule of the same show.
+ * @param {string} screenId
+ * @param {import('sequelize').Transaction} transaction
+ * @returns {Promise<string[]>} Show ids.
+ */
+export async function lockFutureShowsOnScreen(screenId, transaction) {
+  const rows = await sequelize.query(
+    `
+    SELECT id FROM shows
+    WHERE screen_id = :screenId AND status <> 'CANCELLED' AND start_time > now()
+    ORDER BY id
+    FOR UPDATE
+    `,
+    { replacements: { screenId }, type: QueryTypes.SELECT, transaction },
+  );
+  return rows.map((row) => row.id);
+}
+
+/**
+ * Locks the shows' show_seats FOR UPDATE in (show_id, seat_id) order, the same per-show seat_id
+ * order reservations use (R2), and returns the rows that are not AVAILABLE.
+ * @param {string[]} showIds
+ * @param {import('sequelize').Transaction} transaction
+ * @returns {Promise<Array<{ showId: string, status: string }>>}
+ */
+export async function lockShowSeatsOfShows(showIds, transaction) {
+  const rows = await sequelize.query(
+    `
+    SELECT show_id AS "showId", status FROM show_seats
+    WHERE show_id IN (:showIds)
+    ORDER BY show_id, seat_id
+    FOR UPDATE
+    `,
+    { replacements: { showIds }, type: QueryTypes.SELECT, transaction },
+  );
+  return rows.filter((row) => row.status !== 'AVAILABLE');
+}
+
+/**
+ * Prices of several shows.
+ * @param {string[]} showIds
+ * @param {import('sequelize').Transaction} transaction
+ */
+export function findPricesOfShows(showIds, transaction) {
+  return ShowPrice.findAll({ where: { showId: showIds }, transaction });
+}
+
+/**
+ * Deletes the shows' seat inventory. Only called once every row is locked and AVAILABLE, so no
+ * reservation or booking refers to them.
+ * @param {string[]} showIds
+ * @param {import('sequelize').Transaction} transaction
+ */
+export async function deleteShowSeatsOfShows(showIds, transaction) {
+  await ShowSeat.destroy({ where: { showId: showIds }, transaction });
+}
+
 /** @param {string} id */
 export function findShowById(id) {
   return Show.findByPk(id);

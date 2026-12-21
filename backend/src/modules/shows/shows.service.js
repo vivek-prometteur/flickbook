@@ -440,6 +440,70 @@ export async function getPublicShow(showId, { now = DateTime.now() } = {}) {
 }
 
 /**
+ * Layout-change guard (S4-11), called by screens.replaceLayout inside its transaction after it
+ * locked the screen row FOR UPDATE and inserted the new layout's seats. For every show on the
+ * screen that is not cancelled and has not started:
+ * - the show rows, then their show_seats (by show, seat_id) are locked FOR UPDATE;
+ * - any seat RESERVED or BOOKED → 409 LAYOUT_HAS_ACTIVE_SEATS;
+ * - a sellable category of the new layout with no price on a show → 409 SHOW_PRICE_MISSING
+ *   (owner-approved 2026-12-21: prices are set at creation and never invented here);
+ * - otherwise each show's show_seats are replaced by the new layout's sellable seats, priced
+ *   from that show's own prices. A price whose category the new layout no longer sells stays
+ *   in show_pricing, unused.
+ * Any error rolls back the caller's whole transaction, so the layout does not change either.
+ * Started, past and cancelled shows keep their seats.
+ * @param {{ screenId: string, seats: Array<{ id: string, category: string,
+ *   isDisabled: boolean }> }} params All seats of the new layout.
+ * @param {import('sequelize').Transaction} transaction
+ * @returns {Promise<{ rebuiltShows: number }>}
+ */
+export async function rebuildFutureShowSeats({ screenId, seats }, transaction) {
+  const showIds = await showsRepository.lockFutureShowsOnScreen(screenId, transaction);
+  if (showIds.length === 0) return { rebuiltShows: 0 };
+
+  const active = await showsRepository.lockShowSeatsOfShows(showIds, transaction);
+  if (active.length > 0) {
+    throw new AppError({
+      code: ErrorCodes.LAYOUT_HAS_ACTIVE_SEATS,
+      status: 409,
+      message: 'Upcoming shows on this screen have held or booked seats',
+      details: { showIds: [...new Set(active.map((row) => row.showId))] },
+    });
+  }
+
+  const sellable = seats.filter((seat) => !seat.isDisabled);
+  const categories = [...new Set(sellable.map((seat) => seat.category))];
+  const pricesByShow = new Map(showIds.map((id) => [id, {}]));
+  for (const price of await showsRepository.findPricesOfShows(showIds, transaction)) {
+    pricesByShow.get(price.showId)[price.category] = price.pricePaise;
+  }
+  const missing = showIds
+    .map((showId) => ({
+      showId,
+      categories: categories.filter((category) => !(category in pricesByShow.get(showId))),
+    }))
+    .filter((show) => show.categories.length > 0);
+  if (missing.length > 0) {
+    throw new AppError({
+      code: ErrorCodes.SHOW_PRICE_MISSING,
+      status: 409,
+      message: 'Upcoming shows on this screen have no price for a seat category of the new layout',
+      details: { shows: missing },
+    });
+  }
+
+  await showsRepository.deleteShowSeatsOfShows(showIds, transaction);
+  for (const showId of showIds) {
+    const prices = pricesByShow.get(showId);
+    await showsRepository.insertShowSeats(
+      sellable.map((seat) => ({ showId, seatId: seat.id, pricePaise: prices[seat.category] })),
+      transaction,
+    );
+  }
+  return { rebuiltShows: showIds.length };
+}
+
+/**
  * Customer seat map (S4-09): the show's seats in drawing order with their status
  * (AVAILABLE / RESERVED / BOOKED from show_seats; DISABLED for layout seats that are never
  * sold) and price snapshot in paise. Never says who holds or booked a seat. Read from

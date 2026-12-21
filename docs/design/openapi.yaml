@@ -1204,8 +1204,15 @@ paths:
         row format and limits as screen creation. Earlier versions are kept unchanged, so past
         shows and bookings keep their seats. Concurrent replaces are serialized (each gets the
         next version). Writes a `screen.layout_changed` audit row (version, seat count and
-        capacity before and after, reason).
-        Sprint 4 (S4-11) adds: 409 when a future show has held or booked seats.
+        capacity before and after, number of rebuilt shows, reason).
+
+        Upcoming shows (not cancelled, not started) on the screen move to the new layout in the
+        same transaction: their seat inventory is rebuilt from the new layout's sellable seats,
+        priced from each show's own prices. Started, past and cancelled shows keep their seats.
+        Refused with 409, changing nothing, when an upcoming show has a held or booked seat
+        (`LAYOUT_HAS_ACTIVE_SEATS`, `details.showIds`) or has no price for a seat category the
+        new layout sells (`SHOW_PRICE_MISSING`, `details.shows[]` with `showId` and the missing
+        `categories`; cancel those shows or wait until they start).
       operationId: replaceScreenLayout
       security:
         - bearerAuth: []
@@ -1249,6 +1256,11 @@ paths:
         '401': { $ref: '#/components/responses/Unauthenticated' }
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
+        '409':
+          description: LAYOUT_HAS_ACTIVE_SEATS or SHOW_PRICE_MISSING
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
 
   /api/v1/admin/shows:
     post:
@@ -1981,6 +1993,8 @@ components:
         - SHOW_NOT_FOUND # 404
         - SHOW_VERSION_CONFLICT # 409
         - SHOW_NOT_EDITABLE # 409
+        - LAYOUT_HAS_ACTIVE_SEATS # 409
+        - SHOW_PRICE_MISSING # 409
 
   responses:
     RateLimited:

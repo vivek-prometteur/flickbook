@@ -9,11 +9,16 @@
 //   the screen (S4); deletes are audited.
 // - Changing a layout (S3-04) writes a new layout_version; old seats are never changed or
 //   deleted, so past shows and bookings keep their seat references (spec 12.4.14).
+// - In the same transaction, shows on the screen that have not started are moved onto the new
+//   layout, or the change is refused with 409 (S4-11, shows.rebuildFutureShowSeats).
 import { ForeignKeyConstraintError, UniqueConstraintError } from 'sequelize';
 import { sequelize } from '../../config/database.js';
 import { AppError, ErrorCodes } from '../../shared/errors/AppError.js';
 import * as audit from '../audit/audit.service.js';
 import * as theatresService from '../theatres/theatres.service.js';
+// Circular with shows.service (it imports this module too): safe, because both only call each
+// other's functions at request time, never while the modules load.
+import * as showsService from '../shows/shows.service.js';
 import * as screensRepository from './screens.repository.js';
 
 export { SeatCategories } from './screen.model.js';
@@ -229,6 +234,11 @@ export async function replaceLayout({ actorUserId, screenId, rows, reason, reque
       expandLayout(rows, { screenId, layoutVersion }),
       transaction,
     );
+    // S4-11: upcoming shows get the new layout's seats, or the whole change is refused (409).
+    const { rebuiltShows } = await showsService.rebuildFutureShowSeats(
+      { screenId, seats },
+      transaction,
+    );
     const updated = await screensRepository.updateScreen(screen, { layoutVersion }, transaction);
 
     await audit.record(
@@ -241,7 +251,12 @@ export async function replaceLayout({ actorUserId, screenId, rows, reason, reque
           seats: previousSeats.length,
           capacity: sellableCount(previousSeats),
         },
-        after: { layoutVersion, seats: seats.length, capacity: sellableCount(seats) },
+        after: {
+          layoutVersion,
+          seats: seats.length,
+          capacity: sellableCount(seats),
+          rebuiltShows,
+        },
         reason,
         requestId,
       },
