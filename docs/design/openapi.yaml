@@ -492,6 +492,39 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/ErrorResponse' }
 
+  /api/v1/shows/{showId}/seats:
+    get:
+      tags: [Shows]
+      summary: Seat map of one show (public)
+      description: |
+        Every seat of the show's layout in drawing order (grid row, then column) with its
+        status and price snapshot. Never says who holds or booked a seat. Read from PostgreSQL
+        at request time, not cached. Same 404s as `GET /shows/{showId}`.
+      operationId: getShowSeatMap
+      parameters:
+        - name: showId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        '200':
+          description: The seat map
+          headers:
+            X-Request-Id: { $ref: '#/components/headers/XRequestId' }
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data: { $ref: '#/components/schemas/SeatMap' }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '404':
+          description: SHOW_NOT_FOUND
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+
   /api/v1/admin/movies:
     get:
       tags: [Admin, Movies]
@@ -1736,6 +1769,42 @@ components:
                 cityId: { type: string, format: uuid }
                 name: { type: string }
                 address: { type: string }
+
+    SeatMap:
+      type: object
+      required: [showId, bookable, seats]
+      properties:
+        showId: { type: string, format: uuid }
+        bookable:
+          type: boolean
+          description: SCHEDULED and before the booking cutoff, at request time.
+        seats:
+          type: array
+          items: { $ref: '#/components/schemas/SeatMapSeat' }
+
+    SeatMapSeat:
+      type: object
+      required: [seatId, rowLabel, seatNumber, gridRow, gridCol, category, status, pricePaise]
+      properties:
+        seatId: { type: string, format: uuid }
+        rowLabel: { type: string, example: A }
+        seatNumber: { type: integer, minimum: 1 }
+        gridRow:
+          type: integer
+          minimum: 1
+          description: Drawing row; 1 is nearest the screen.
+        gridCol:
+          type: integer
+          minimum: 1
+          description: Drawing column; skipped columns are aisles.
+        category: { type: string, enum: [STANDARD, PREMIUM, RECLINER] }
+        status:
+          type: string
+          enum: [AVAILABLE, RESERVED, BOOKED, DISABLED]
+          description: DISABLED seats are part of the layout but never sold.
+        pricePaise:
+          type: [integer, 'null']
+          description: Price snapshot in paise; null for DISABLED seats.
 
     RescheduleShowRequest:
       type: object

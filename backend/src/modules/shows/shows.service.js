@@ -438,3 +438,34 @@ export async function getPublicShow(showId, { now = DateTime.now() } = {}) {
     screen,
   };
 }
+
+/**
+ * Customer seat map (S4-09): the show's seats in drawing order with their status
+ * (AVAILABLE / RESERVED / BOOKED from show_seats; DISABLED for layout seats that are never
+ * sold) and price snapshot in paise. Never says who holds or booked a seat. Read from
+ * PostgreSQL, not cached. Same 404s as getPublicShow (unknown show, archived movie).
+ * Sprint 5: a RESERVED seat whose ACTIVE reservation has passed expires_at must be reported
+ * AVAILABLE here even before the sweeper runs (R2); see Sprint Plan S5 reservations.
+ * @param {string} showId
+ * @param {{ now?: DateTime }} [options] Injected clock.
+ */
+export async function getSeatMap(showId, { now = DateTime.now() } = {}) {
+  const row = await showsRepository.findShowDetail(showId);
+  if (!row) throw showNotFound();
+  await orNotFound(moviesService.getPublicMovie(row.movieId), showNotFound);
+  const seats = await showsRepository.findSeatMap(showId);
+  return {
+    showId: row.id,
+    bookable: isBookable(row, now),
+    seats: seats.map((seat) => ({
+      seatId: seat.seatId,
+      rowLabel: seat.rowLabel,
+      seatNumber: seat.seatNumber,
+      gridRow: seat.gridRow,
+      gridCol: seat.gridCol,
+      category: seat.category,
+      status: seat.isDisabled ? 'DISABLED' : seat.status,
+      pricePaise: seat.isDisabled ? null : seat.pricePaise,
+    })),
+  };
+}

@@ -110,6 +110,36 @@ export function findBookableShowsForMovie({ movieId, cityId, date, startsAfter }
 }
 
 /**
+ * Seat map of one show (S4-09): every seat of the layout version the show's inventory was copied
+ * from, disabled ones included (drawn, never sold), in drawing order. Sellable seats carry their
+ * show_seats status and price snapshot; disabled seats have neither (null). The layout version is
+ * taken from the show's own seats, not the screen's current one, so a later layout change cannot
+ * mix two layouts. Empty if the show has no seats. Selects no holder or booking column.
+ * @param {string} showId
+ */
+export function findSeatMap(showId) {
+  return sequelize.query(
+    `
+    WITH layout AS (
+      SELECT se.screen_id, se.layout_version
+      FROM show_seats ss
+      JOIN seats se ON se.id = ss.seat_id
+      WHERE ss.show_id = :showId
+      LIMIT 1
+    )
+    SELECT se.id AS "seatId", se.row_label AS "rowLabel", se.seat_number AS "seatNumber",
+           se.grid_row AS "gridRow", se.grid_col AS "gridCol", se.category,
+           se.is_disabled AS "isDisabled", ss.status, ss.price_paise AS "pricePaise"
+    FROM layout l
+    JOIN seats se ON se.screen_id = l.screen_id AND se.layout_version = l.layout_version
+    LEFT JOIN show_seats ss ON ss.show_id = :showId AND ss.seat_id = se.id
+    ORDER BY se.grid_row, se.grid_col
+    `,
+    { replacements: { showId }, type: QueryTypes.SELECT },
+  );
+}
+
+/**
  * One show with its screen, theatre and prices, any status; null if unknown.
  * @param {string} showId
  */

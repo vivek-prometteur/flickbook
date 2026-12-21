@@ -40,5 +40,10 @@ export function publicMovieShowsRoutes() {
 export function publicShowsRoutes() {
   const router = Router();
   router.get('/:showId', validate({ params: showIdParamsSchema }), showsController.getPublic);
+  router.get(
+    '/:showId/seats',
+    validate({ params: showIdParamsSchema }),
+    showsController.getSeatMap,
+  );
   return router;
 }

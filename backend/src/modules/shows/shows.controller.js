@@ -27,3 +27,8 @@ export async function getPublic(req, res) {
   const show = await showsService.getPublicShow(req.valid.params.showId);
   res.json({ data: { show } });
 }
+
+export async function getSeatMap(req, res) {
+  const seatMap = await showsService.getSeatMap(req.valid.params.showId);
+  res.json({ data: seatMap });
+}
