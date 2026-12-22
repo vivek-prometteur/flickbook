@@ -91,12 +91,85 @@ export function findPricesOfShows(showIds, transaction) {
 
 /**
  * Deletes the shows' seat inventory. Only called once every row is locked and AVAILABLE, so no
- * reservation or booking refers to them.
+ * active hold or booking refers to them; seat lines of past EXPIRED/CANCELLED holds go with them
+ * (reservation_seats FK ON DELETE CASCADE, S5-01, owner-approved 2026-12-22).
  * @param {string[]} showIds
  * @param {import('sequelize').Transaction} transaction
  */
 export async function deleteShowSeatsOfShows(showIds, transaction) {
   await ShowSeat.destroy({ where: { showId: showIds }, transaction });
+}
+
+// Seat claims (S5-03, R2, CLAUDE.md §4.2). All run in the reservation transaction.
+
+/**
+ * Locks a show row FOR SHARE and returns it with whether its movie is archived. FOR SHARE waits
+ * for, and blocks, a reschedule (S4-07) or layout rebuild (S4-11), which take FOR UPDATE on the
+ * show, but concurrent reservations of the same show do not block each other.
+ * @param {string} showId
+ * @param {import('sequelize').Transaction} transaction
+ * @returns {Promise<{ id: string, status: string, startTime: Date,
+ *   movieArchived: boolean } | undefined>}
+ */
+export async function lockShowForShare(showId, transaction) {
+  const [row] = await sequelize.query(
+    `
+    SELECT s.id, s.status, s.start_time AS "startTime",
+           (m.archived_at IS NOT NULL) AS "movieArchived"
+    FROM shows s
+    JOIN movies m ON m.id = s.movie_id
+    WHERE s.id = :showId
+    FOR SHARE OF s
+    `,
+    { replacements: { showId }, type: QueryTypes.SELECT, transaction },
+  );
+  return row;
+}
+
+/**
+ * Locks the show_seats rows of the given physical seats FOR UPDATE in seat_id ascending order
+ * (the fixed order that keeps two overlapping requests from deadlocking) and returns them with
+ * their labels. Seats with no show_seats row (unknown, other screen, disabled) are not returned.
+ * @param {string} showId
+ * @param {string[]} seatIds Physical seat ids (seats.id), as the seat map gives them.
+ * @param {import('sequelize').Transaction} transaction
+ * @returns {Promise<Array<{ showSeatId: string, seatId: string, status: string,
+ *   pricePaise: number, rowLabel: string, seatNumber: number, category: string }>>}
+ */
+export function lockShowSeatsForClaim(showId, seatIds, transaction) {
+  return sequelize.query(
+    `
+    SELECT ss.id AS "showSeatId", ss.seat_id AS "seatId", ss.status,
+           ss.price_paise AS "pricePaise",
+           st.row_label AS "rowLabel", st.seat_number AS "seatNumber", st.category
+    FROM show_seats ss
+    JOIN seats st ON st.id = ss.seat_id
+    WHERE ss.show_id = :showId AND ss.seat_id IN (:seatIds)
+    ORDER BY ss.seat_id
+    FOR UPDATE OF ss
+    `,
+    { replacements: { showId, seatIds }, type: QueryTypes.SELECT, transaction },
+  );
+}
+
+/**
+ * Marks locked AVAILABLE show_seats as RESERVED by a reservation. The status condition is a
+ * guard: the caller has already checked it under the same lock.
+ * @param {string[]} showSeatIds
+ * @param {string} reservationId
+ * @param {import('sequelize').Transaction} transaction
+ * @returns {Promise<number>} Rows changed.
+ */
+export async function markSeatsReserved(showSeatIds, reservationId, transaction) {
+  const [, rowCount] = await sequelize.query(
+    `
+    UPDATE show_seats
+    SET status = 'RESERVED', reservation_id = :reservationId, updated_at = now()
+    WHERE id IN (:showSeatIds) AND status = 'AVAILABLE'
+    `,
+    { replacements: { showSeatIds, reservationId }, type: QueryTypes.UPDATE, transaction },
+  );
+  return rowCount;
 }
 
 /** @param {string} id */

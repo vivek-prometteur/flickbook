@@ -65,6 +65,9 @@ export const envSchema = z.object({
   BOOKING_CUTOFF_MINUTES: z.coerce.number().int().min(0).max(1440).default(15),
   SHOW_CLEANING_BUFFER_MINUTES: z.coerce.number().int().min(0).max(240).default(20),
 
+  // Reservations (S5). D1: a seat hold lasts this many minutes, no extension.
+  RESERVATION_HOLD_MINUTES: z.coerce.number().int().min(1).max(60).default(8),
+
   SHUTDOWN_TIMEOUT_MS: z.coerce.number().int().positive().default(10000),
 });
 

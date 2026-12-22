@@ -37,7 +37,7 @@ import * as screensService from '../screens/screens.service.js';
 import * as theatresService from '../theatres/theatres.service.js';
 import * as showsRepository from './shows.repository.js';
 
-import { ShowStatus } from './show.model.js';
+import { ShowSeatStatus, ShowStatus } from './show.model.js';
 
 export { ShowStatus, canTransitionShow } from './show.model.js';
 export { bookingClosesAt } from '../../shared/utils/bookingCutoff.js';
@@ -360,8 +360,7 @@ export async function rescheduleShow(
 
 /** Customer shape of one show time: UTC instants, the same on the theatre clock, prices. */
 function toListedShow(row) {
-  const local = (date) =>
-    DateTime.fromJSDate(date, { zone: row.timezone }).toFormat(LOCAL_FORMAT);
+  const local = (date) => DateTime.fromJSDate(date, { zone: row.timezone }).toFormat(LOCAL_FORMAT);
   return {
     id: row.id,
     screen: { id: row.screenId, name: row.screenName },
@@ -532,4 +531,80 @@ export async function getSeatMap(showId, { now = DateTime.now() } = {}) {
       pricePaise: seat.isDisabled ? null : seat.pricePaise,
     })),
   };
+}
+
+// Seat claims for reservations (S5-03, R2, CLAUDE.md §4.2). The reservations service calls these
+// inside its own short transaction, in this order: show, then seats, then the claim. Lock order
+// (show row, then show_seats by seat_id) matches reschedule and the layout rebuild.
+
+/**
+ * Locks the show FOR SHARE and checks it can take a new hold now: it exists and its movie is not
+ * archived (else 404 SHOW_NOT_FOUND, like the public reads), and it is bookable (S4-06: SCHEDULED
+ * and before the D2 cutoff; else 409 SHOW_NOT_BOOKABLE). Cancelled and completed shows are not
+ * bookable.
+ * @param {string} showId
+ * @param {import('sequelize').Transaction} transaction
+ * @param {{ now?: DateTime }} [options] Injected clock.
+ * @returns {Promise<{ id: string, status: string, startTime: Date }>}
+ */
+export async function lockShowForReservation(showId, transaction, { now = DateTime.now() } = {}) {
+  const show = await showsRepository.lockShowForShare(showId, transaction);
+  if (!show || show.movieArchived) throw showNotFound();
+  if (!isBookable(show, now)) {
+    throw new AppError({
+      code: ErrorCodes.SHOW_NOT_BOOKABLE,
+      status: 409,
+      message: 'Booking is closed for this show',
+    });
+  }
+  return show;
+}
+
+/**
+ * Locks the requested seats of a show FOR UPDATE in seat_id order and checks every one can be
+ * held: each must be a sellable seat of this show (else 404 SEAT_NOT_FOUND, details.seatIds)
+ * and AVAILABLE (else 409 SEATS_UNAVAILABLE, details.seatIds). All or nothing: one bad seat
+ * fails the whole request. S5-08 will also accept a RESERVED seat whose hold has expired.
+ * @param {string} showId
+ * @param {string[]} seatIds Distinct physical seat ids.
+ * @param {import('sequelize').Transaction} transaction
+ * @returns {Promise<Array<{ showSeatId: string, seatId: string, pricePaise: number,
+ *   rowLabel: string, seatNumber: number, category: string }>>} In seat_id order.
+ */
+export async function lockSeatsForReservation(showId, seatIds, transaction) {
+  const rows = await showsRepository.lockShowSeatsForClaim(showId, seatIds, transaction);
+  const found = new Set(rows.map((row) => row.seatId));
+  const missing = seatIds.filter((seatId) => !found.has(seatId));
+  if (missing.length > 0) {
+    throw new AppError({
+      code: ErrorCodes.SEAT_NOT_FOUND,
+      status: 404,
+      message: 'Some seats are not on sale for this show',
+      details: { seatIds: missing },
+    });
+  }
+  const taken = rows.filter((row) => row.status !== ShowSeatStatus.AVAILABLE);
+  if (taken.length > 0) {
+    throw new AppError({
+      code: ErrorCodes.SEATS_UNAVAILABLE,
+      status: 409,
+      message: 'Some seats are no longer available',
+      details: { seatIds: taken.map((row) => row.seatId) },
+    });
+  }
+  return rows.map(({ status: _status, ...seat }) => seat);
+}
+
+/**
+ * Marks seats locked and checked by lockSeatsForReservation as RESERVED by the reservation.
+ * @param {string[]} showSeatIds
+ * @param {string} reservationId
+ * @param {import('sequelize').Transaction} transaction
+ */
+export async function claimSeatsForReservation(showSeatIds, reservationId, transaction) {
+  const changed = await showsRepository.markSeatsReserved(showSeatIds, reservationId, transaction);
+  // Cannot happen while the rows stay locked; if it does, roll back rather than hold part.
+  if (changed !== showSeatIds.length) {
+    throw new Error(`Seat claim changed ${changed} of ${showSeatIds.length} locked seats`);
+  }
 }

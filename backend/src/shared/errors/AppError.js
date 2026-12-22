@@ -45,6 +45,9 @@ export const ErrorCodes = Object.freeze({
   SHOW_NOT_EDITABLE: 'SHOW_NOT_EDITABLE',
   // Reservations
   RESERVATION_STATE_CONFLICT: 'RESERVATION_STATE_CONFLICT',
+  SHOW_NOT_BOOKABLE: 'SHOW_NOT_BOOKABLE',
+  SEAT_NOT_FOUND: 'SEAT_NOT_FOUND',
+  SEATS_UNAVAILABLE: 'SEATS_UNAVAILABLE',
 });
 
 /** An expected error whose code, status and message are safe to send to the client. */

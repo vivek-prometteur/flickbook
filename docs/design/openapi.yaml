@@ -1375,6 +1375,53 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/ErrorResponse' }
 
+  /api/v1/reservations:
+    post:
+      tags: [Reservations]
+      summary: Hold seats of a show (CUSTOMER only)
+      description: |
+        Holds the listed seats (`seatId`s from `GET /shows/{showId}/seats`) for the caller until
+        `expiresAt` (`RESERVATION_HOLD_MINUTES`, D1: 8, no extension). All or nothing: if any
+        seat is not on sale for this show (404 `SEAT_NOT_FOUND`) or not `AVAILABLE` (409
+        `SEATS_UNAVAILABLE`), nothing is held; `details.seatIds` lists the seats at fault.
+        The show must exist with a live movie (else 404 `SHOW_NOT_FOUND`) and be open for
+        booking now: `SCHEDULED` and before the cutoff (else 409 `SHOW_NOT_BOOKABLE`).
+        Prices are the show's snapshots, never taken from the request; `totalPaise` is their
+        sum (fees come at payment). The database settles concurrent requests for the same
+        seat: one wins, the others get 409 `SEATS_UNAVAILABLE`.
+      operationId: createReservation
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/CreateReservationRequest' }
+            example:
+              showId: 3f0c6a5e-7d1b-4a8e-9a51-2b7f5c1d9e10
+              seatIds: [9b2e4c1a-0f6d-4e7b-8c3a-5d1e2f3a4b5c, a1c3e5f7-2b4d-4f6a-8c0e-1d3f5a7b9c2e]
+      responses:
+        '201':
+          description: Seats held
+          headers:
+            X-Request-Id: { $ref: '#/components/headers/XRequestId' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ReservationResponse' }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404':
+          description: SHOW_NOT_FOUND or SEAT_NOT_FOUND (`details.seatIds`)
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+        '409':
+          description: SHOW_NOT_BOOKABLE or SEATS_UNAVAILABLE (`details.seatIds`)
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+
 components:
   securitySchemes:
     bearerAuth:
@@ -1818,6 +1865,61 @@ components:
           type: [integer, 'null']
           description: Price snapshot in paise; null for DISABLED seats.
 
+    CreateReservationRequest:
+      type: object
+      required: [showId, seatIds]
+      properties:
+        showId: { type: string, format: uuid }
+        seatIds:
+          type: array
+          minItems: 1
+          uniqueItems: true
+          items: { type: string, format: uuid }
+          description: Physical seat ids from the seat map.
+
+    ReservationStatus:
+      type: string
+      enum: [ACTIVE, EXPIRED, CANCELLED, CONFIRMED]
+
+    ReservationSeat:
+      type: object
+      required: [seatId, rowLabel, seatNumber, category, pricePaise]
+      properties:
+        seatId: { type: string, format: uuid }
+        rowLabel: { type: string, example: A }
+        seatNumber: { type: integer, minimum: 1 }
+        category: { type: string, enum: [STANDARD, PREMIUM, RECLINER] }
+        pricePaise: { type: integer, minimum: 1, description: Price snapshot in paise. }
+
+    Reservation:
+      type: object
+      required: [id, reference, showId, status, expiresAt, createdAt, seats, totalPaise]
+      properties:
+        id: { type: string, format: uuid }
+        reference: { type: string, example: RS-7K3QZ9MX }
+        showId: { type: string, format: uuid }
+        status: { $ref: '#/components/schemas/ReservationStatus' }
+        expiresAt:
+          type: string
+          format: date-time
+          description: Server time (UTC) the hold ends; count down from this, not the device clock.
+        createdAt: { type: string, format: date-time }
+        seats:
+          type: array
+          description: In row, then seat number order.
+          items: { $ref: '#/components/schemas/ReservationSeat' }
+        totalPaise: { type: integer, minimum: 1, description: Sum of the seat prices. }
+
+    ReservationResponse:
+      type: object
+      required: [data]
+      properties:
+        data:
+          type: object
+          required: [reservation]
+          properties:
+            reservation: { $ref: '#/components/schemas/Reservation' }
+
     RescheduleShowRequest:
       type: object
       required: [version, localStart, reason]
@@ -1996,6 +2098,9 @@ components:
         - LAYOUT_HAS_ACTIVE_SEATS # 409
         - SHOW_PRICE_MISSING # 409
         - RESERVATION_STATE_CONFLICT # 409
+        - SHOW_NOT_BOOKABLE # 409
+        - SEAT_NOT_FOUND # 404
+        - SEATS_UNAVAILABLE # 409
 
   responses:
     RateLimited:
