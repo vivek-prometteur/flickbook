@@ -30,6 +30,9 @@ export const createShowBodySchema = z.object({
 
 export const showIdParamsSchema = z.object({ showId: z.uuid() });
 
+/** GET /admin/shows: the shows of one screen (S4-12). */
+export const listAdminShowsQuerySchema = z.object({ screenId: z.uuid() });
+
 /**
  * Reschedule: new theatre-local start plus the version the admin last read (optimistic check)
  * and a reason (stored in audit_logs.reason).

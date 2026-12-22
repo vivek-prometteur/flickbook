@@ -5,6 +5,11 @@ export async function create(req, res) {
   res.status(201).json({ data: { show } });
 }
 
+export async function listForScreen(req, res) {
+  const shows = await showsService.listShowsOfScreen(req.valid.query);
+  res.json({ data: { shows } });
+}
+
 export async function reschedule(req, res) {
   const show = await showsService.rescheduleShow({
     actorUserId: req.auth.userId,

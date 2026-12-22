@@ -358,6 +358,28 @@ export async function rescheduleShow(
   }
 }
 
+/** Most shows listed by listShowsOfScreen (weeks of shows on one screen). */
+const ADMIN_SHOWS_LIMIT = 200;
+
+/**
+ * Admin list of one screen's shows that have not ended (S4-12), any status, by start, up to
+ * ADMIN_SHOWS_LIMIT. Each is the admin show shape (with `version`, needed to reschedule) plus
+ * the movie title and `bookable` (computed now; only bookable shows can be rescheduled).
+ * Unknown screen → 404 SCREEN_NOT_FOUND.
+ * @param {{ screenId: string }} params
+ * @param {{ now?: DateTime }} [options] Injected clock.
+ */
+export async function listShowsOfScreen({ screenId }, { now = DateTime.now() } = {}) {
+  const screen = await orNotFound(screensService.getScreen(screenId), screenNotFound);
+  const theatre = await theatresService.getTheatre(screen.theatreId);
+  const rows = await showsRepository.findUnendedShowsOfScreen(screenId, ADMIN_SHOWS_LIMIT);
+  return rows.map((row) => ({
+    ...toShow(row, { theatreId: theatre.id, timezone: theatre.timezone, prices: row.prices }),
+    movieTitle: row.movieTitle,
+    bookable: isBookable(row, now),
+  }));
+}
+
 /** Customer shape of one show time: UTC instants, the same on the theatre clock, prices. */
 function toListedShow(row) {
   const local = (date) => DateTime.fromJSDate(date, { zone: row.timezone }).toFormat(LOCAL_FORMAT);

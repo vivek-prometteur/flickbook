@@ -1272,6 +1272,49 @@ paths:
               schema: { $ref: '#/components/schemas/ErrorResponse' }
 
   /api/v1/admin/shows:
+    get:
+      tags: [Admin, Shows]
+      summary: List a screen's shows that have not ended (ADMIN only)
+      description: |
+        Every show of the screen whose end time is still ahead, any status (cancelled
+        included), by start; at most 200. Includes `version` (send it back to reschedule), the
+        movie title and `bookable` (computed now; only a bookable show can be rescheduled).
+        Unknown screen → 404 SCREEN_NOT_FOUND. Not cached.
+      operationId: listAdminShows
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: screenId
+          in: query
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        '200':
+          description: The screen's shows
+          headers:
+            X-Request-Id: { $ref: '#/components/headers/XRequestId' }
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    type: object
+                    required: [shows]
+                    properties:
+                      shows:
+                        type: array
+                        maxItems: 200
+                        items: { $ref: '#/components/schemas/AdminShow' }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404':
+          description: SCREEN_NOT_FOUND
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
     post:
       tags: [Admin, Shows]
       summary: Schedule a show (ADMIN only)
@@ -2161,6 +2204,17 @@ components:
         prices: { $ref: '#/components/schemas/ShowPrices' }
         createdAt: { type: string, format: date-time }
         updatedAt: { type: string, format: date-time }
+
+    AdminShow:
+      allOf:
+        - $ref: '#/components/schemas/Show'
+        - type: object
+          required: [movieTitle, bookable]
+          properties:
+            movieTitle: { type: string }
+            bookable:
+              type: boolean
+              description: SCHEDULED and before the booking cutoff, now. Only these can be rescheduled.
 
     ShowResponse:
       type: object

@@ -9,6 +9,7 @@ import { FormField } from '@/components/common/FormField';
 import { applyServerError, errorMessage } from '@/lib/formErrors';
 import { InlineForm } from '../components/InlineForm';
 import { ADMIN_MESSAGES } from '../messages';
+import { ScreenShows } from '../shows/ScreenShows';
 import { LayoutBuilder } from './LayoutBuilder';
 import { layoutRowsSchema, seatsToRows } from './layout';
 import { getScreen, renameScreen, replaceLayout } from './screensApi';
@@ -145,6 +146,8 @@ export function ScreenDetailPage() {
       ) : (
         <SeatMap seats={screen.seats} />
       )}
+
+      {mode === 'view' && <ScreenShows screen={screen} />}
     </section>
   );
 }

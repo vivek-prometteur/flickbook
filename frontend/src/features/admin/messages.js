@@ -3,7 +3,7 @@ export const ADMIN_MESSAGES = {
   NOT_FOUND: 'It no longer exists. Go back and reload the list.',
   MOVIE_ALREADY_EXISTS:
     'A movie with this title, language and release date already exists (it may be archived).',
-  MOVIE_ARCHIVED: 'Unarchive the movie before editing it.',
+  MOVIE_ARCHIVED: 'The movie is archived. Unarchive it first.',
   CITY_ALREADY_EXISTS: 'This city already exists in this state.',
   CITY_NOT_FOUND: 'That city no longer exists.',
   CITY_HAS_THEATRES: 'Delete the theatres in this city first.',
@@ -12,4 +12,18 @@ export const ADMIN_MESSAGES = {
   THEATRE_HAS_DEPENDENTS: 'Delete the screens of this theatre first.',
   SCREEN_ALREADY_EXISTS: 'A screen with this name already exists in this theatre.',
   SCREEN_HAS_DEPENDENTS: 'This screen has shows and cannot be deleted.',
+  SCREEN_NOT_FOUND: 'That screen no longer exists.',
+  MOVIE_NOT_FOUND: 'That movie no longer exists.',
+  SHOW_NOT_FOUND: 'That show no longer exists. Reload the list.',
+  SHOW_OVERLAP:
+    'The screen is busy then: it overlaps another show (including the cleaning gap after each show).',
+  SHOW_START_TOO_SOON: 'Too soon: a show must start after the booking cutoff from now.',
+  SHOW_BEFORE_RELEASE: 'The movie is not released yet on that date.',
+  SHOW_VERSION_CONFLICT:
+    'Someone else changed this show. Cancel, then try again on the fresh list.',
+  SHOW_NOT_EDITABLE: 'Booking for this show has closed, so it can no longer be rescheduled.',
+  LAYOUT_HAS_ACTIVE_SEATS:
+    'An upcoming show has seats held or booked, so the layout cannot change now.',
+  SHOW_PRICE_MISSING:
+    'An upcoming show has no price for a seat category in the new layout. Cancel that show or wait until it starts.',
 };

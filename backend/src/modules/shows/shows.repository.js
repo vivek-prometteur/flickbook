@@ -259,6 +259,40 @@ export function findSeatLabels(showSeatIds) {
   );
 }
 
+/**
+ * Shows of one screen that have not ended (any status, cancelled included), by start, with the
+ * movie title and prices (S4-12 admin list). Read-only join of movies for the title, the same
+ * kind of read as the customer listings. Capped at `limit`.
+ * @param {string} screenId
+ * @param {number} limit
+ * @returns {Promise<Array<{ id: string, movieId: string, movieTitle: string, screenId: string,
+ *   startTime: Date, endTime: Date, blockedUntil: Date, status: string, version: number,
+ *   createdAt: Date, updatedAt: Date, prices: Array<{ category: string, pricePaise: number }> }>>}
+ */
+export function findUnendedShowsOfScreen(screenId, limit) {
+  return sequelize.query(
+    `
+    SELECT s.id, s.movie_id AS "movieId", m.title AS "movieTitle", s.screen_id AS "screenId",
+           s.start_time AS "startTime", s.end_time AS "endTime",
+           s.blocked_until AS "blockedUntil", s.status, s.version,
+           s.created_at AS "createdAt", s.updated_at AS "updatedAt",
+           COALESCE(
+             (SELECT json_agg(json_build_object('category', p.category,
+                                                'pricePaise', p.price_paise)
+                              ORDER BY p.category)
+              FROM show_pricing p WHERE p.show_id = s.id),
+             '[]'::json
+           ) AS prices
+    FROM shows s
+    JOIN movies m ON m.id = s.movie_id
+    WHERE s.screen_id = :screenId AND s.end_time > now()
+    ORDER BY s.start_time
+    LIMIT :limit
+    `,
+    { replacements: { screenId, limit }, type: QueryTypes.SELECT },
+  );
+}
+
 /** @param {string} id */
 export function findShowById(id) {
   return Show.findByPk(id);

@@ -161,6 +161,7 @@ Scenarios: 12.1.1–12.1.8, 12.3.14, 12.3.15, 12.6.11, 12.7.10, 12.8.2, 12.8.3.
 | S4-09 | Seat map | `GET /shows/:id/seats`: layout + status, never who holds it. |
 | S4-10 | Customer UI | Showtimes in theatre timezone; read-only seat map. |
 | S4-11 | Layout-change guard (from S3-04) | In the layout replace transaction: lock future shows' `show_seats`; any held/booked → 409, nothing changes; otherwise rebuild those shows' `show_seats` on the new layout. Started/past shows untouched. Also (owner-approved 2026-12-21): a future show with no price for a seat category the new layout sells → 409 `SHOW_PRICE_MISSING`, nothing changes (prices are never invented). |
+| S4-12 | Admin show UI (owner-approved 2026-12-22) | On the screen page: list the screen's shows that have not ended (`GET /admin/shows?screenId=`, with `version`), schedule a show (movie, theatre-local start, price per category the screen sells), reschedule (new start + reason, sends `version`; 409s shown). Minimal UI. |
 
 Scenarios: 12.1.3, 12.2.1–12.2.3, 12.2.8–12.2.12, 12.8.1, 12.8.5, 12.8.8.
 

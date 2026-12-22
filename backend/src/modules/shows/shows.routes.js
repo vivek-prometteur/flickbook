@@ -5,6 +5,7 @@ import { validate } from '../../middleware/validate.js';
 import { Roles } from '../users/users.service.js';
 import {
   createShowBodySchema,
+  listAdminShowsQuerySchema,
   listMovieShowsQuerySchema,
   movieIdParamsSchema,
   rescheduleShowBodySchema,
@@ -16,6 +17,7 @@ import * as showsController from './shows.controller.js';
 export function adminShowsRoutes() {
   const router = Router();
   router.use(authenticate, authorize(Roles.ADMIN));
+  router.get('/', validate({ query: listAdminShowsQuerySchema }), showsController.listForScreen);
   router.post('/', validate({ body: createShowBodySchema }), showsController.create);
   router.patch(
     '/:showId',
