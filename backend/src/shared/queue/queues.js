@@ -15,6 +15,22 @@ export const QueueNames = Object.freeze({
   MAINTENANCE: 'maintenance',
 });
 
+// Job names inside the queues; the worker picks the handler by name (workers.js).
+export const JobNames = Object.freeze({
+  // RESERVATION_EXPIRY: { reservationId }, jobId reservationExpiryJobId(id), due at expires_at.
+  EXPIRE_RESERVATION: 'expire-reservation',
+});
+
+/**
+ * One expiry job per reservation (S6-02). BullMQ ignores an add whose jobId already exists, so
+ * scheduling twice cannot create two jobs. Not "reservation:{id}" as the sprint plan wrote:
+ * BullMQ 6 rejects a ':' in custom ids ("Custom Id cannot contain :").
+ * @param {string} reservationId
+ */
+export function reservationExpiryJobId(reservationId) {
+  return `reservation-${reservationId}`;
+}
+
 // Namespaces every BullMQ key, so the queue Redis can be inspected without guessing.
 export const QUEUE_PREFIX = 'flickbook';
 
@@ -30,8 +46,9 @@ export const defaultJobOptions = Object.freeze({
 /**
  * Connection options for BullMQ. BullMQ opens its own ioredis connections from these (it
  * needs blocking connections for workers, so the shared `redisQueue` client is not reused).
- * Producers fail fast when Redis is down (no offline queue), so an API request never hangs on
- * an enqueue; the caller decides what a failure means (S6-06).
+ * Producers keep no offline queue, so commands are not piled up while Redis is down. An add
+ * still waits for the first connection, so every API caller bounds it with a timeout
+ * (QUEUE_ENQUEUE_TIMEOUT_MS) and decides what a failure means (S6-06).
  * @param {{ producer?: boolean }} [options]
  */
 export function queueConnection({ producer = false } = {}) {
@@ -59,6 +76,8 @@ export function getQueue(name) {
       connection: queueConnection({ producer: true }),
       prefix: QUEUE_PREFIX,
       defaultJobOptions,
+      // Not skipWaitingForReady: in BullMQ 6 a Queue whose first connect fails that way stays
+      // broken even after Redis returns. Callers bound the wait with a timeout instead.
     });
     // Connection errors are reported through Redis health checks and enqueue failures;
     // listening here stops them from becoming unhandled 'error' events.

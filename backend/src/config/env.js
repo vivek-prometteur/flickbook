@@ -93,6 +93,9 @@ export const envSchema = z.object({
   QUEUE_JOB_ATTEMPTS: z.coerce.number().int().min(1).max(20).default(5),
   QUEUE_JOB_BACKOFF_MS: z.coerce.number().int().min(100).max(600000).default(2000),
   QUEUE_FAILED_JOB_RETENTION_DAYS: z.coerce.number().int().min(1).max(90).default(14),
+  // Longest an API request waits to enqueue a job (e.g. the S6-02 expiry job) before giving up;
+  // the request still succeeds and the sweeper catches up (S6-06).
+  QUEUE_ENQUEUE_TIMEOUT_MS: z.coerce.number().int().min(50).max(10000).default(1000),
   // Jobs one worker process runs at the same time, per queue.
   WORKER_CONCURRENCY: z.coerce.number().int().min(1).max(50).default(5),
 

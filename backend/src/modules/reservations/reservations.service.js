@@ -6,6 +6,7 @@ import { setLockTimeout, withLockRetry } from '../../shared/utils/lockRetry.js';
 import * as showsService from '../shows/shows.service.js';
 import * as reservationsRepository from './reservations.repository.js';
 import { ReservationStatus, checkReservationTransition } from './reservation.model.js';
+import { scheduleReservationExpiry } from './reservationExpiry.js';
 
 export {
   ReservationStatus,
@@ -128,15 +129,20 @@ function toReservation(reservation, showId, seats) {
  * Request-time expiry (S5-08, R2): a seat still RESERVED by a hold past its expires_at counts as
  * free and moves to the new hold; the old reservation row is not locked (lock order), and stays
  * ACTIVE-but-expired until DELETE or the sweeper marks it EXPIRED.
- * Not yet here: expiry jobs and seat events (Sprint 6+).
+ * After commit (S6-02): the hold's expiry job is scheduled for expires_at. Best effort: if the
+ * queue is down the hold still stands and the request succeeds (see scheduleReservationExpiry).
+ * Not yet here: seat events (Sprint 8+).
  * @param {{ userId: string, showId: string, seatIds: string[] }} params
  */
 export async function createReservation({ userId, showId, seatIds }) {
-  return withLockRetry(() => holdSeats({ userId, showId, seatIds }), {
+  const reservation = await withLockRetry(() => holdSeats({ userId, showId, seatIds }), {
     label: 'reservations:create',
     retries: env.DB_LOCK_RETRY_MAX,
     baseDelayMs: env.DB_LOCK_RETRY_BASE_DELAY_MS,
   });
+  // Outside the transaction: never hold row locks across external I/O (CLAUDE.md §4.3).
+  await scheduleReservationExpiry(reservation);
+  return reservation;
 }
 
 /** One attempt of createReservation: a single transaction. */

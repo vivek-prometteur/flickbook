@@ -12,6 +12,12 @@ import {
   createReservation,
   releaseReservation,
 } from '../../src/modules/reservations/reservations.service.js';
+import {
+  closeQueues,
+  getQueue,
+  QueueNames,
+  reservationExpiryJobId,
+} from '../../src/shared/queue/queues.js';
 
 const silentLogger = { info() {}, warn() {}, error() {}, debug() {} };
 const tag = `cc${Date.now().toString(36)}`;
@@ -42,10 +48,9 @@ async function customers(n) {
  * @returns {Promise<{ showId: string, seatIds: string[] }>} seatIds in seat-number order.
  */
 async function bookableShow(seats) {
-  const [city] = await sql(
-    `INSERT INTO cities (name, state) VALUES (:name, 'Test') RETURNING id`,
-    { name: `${tag}-${randomUUID()}` },
-  );
+  const [city] = await sql(`INSERT INTO cities (name, state) VALUES (:name, 'Test') RETURNING id`, {
+    name: `${tag}-${randomUUID()}`,
+  });
   created.cities.push(city.id);
   const [theatre] = await sql(
     `INSERT INTO theatres (city_id, name, address, timezone)
@@ -143,6 +148,10 @@ afterAll(async () => {
   // Children first; reservations and users are RESTRICT-referenced.
   const params = { users: created.users, movies: created.movies, cities: created.cities };
   if (created.users.length > 0) {
+    // Expiry jobs scheduled by createReservation (S6-02), on the test queue Redis (DB 1).
+    const reservations = await sql(`SELECT id FROM reservations WHERE user_id IN (:users)`, params);
+    const expiryQueue = getQueue(QueueNames.RESERVATION_EXPIRY);
+    await Promise.all(reservations.map(({ id }) => expiryQueue.remove(reservationExpiryJobId(id))));
     await sequelize.query(
       `DELETE FROM reservation_seats WHERE reservation_id IN
          (SELECT id FROM reservations WHERE user_id IN (:users))`,
@@ -162,7 +171,9 @@ afterAll(async () => {
       `DELETE FROM show_seats WHERE show_id IN (SELECT id FROM shows WHERE movie_id IN (:movies))`,
       { replacements: params },
     );
-    await sequelize.query(`DELETE FROM shows WHERE movie_id IN (:movies)`, { replacements: params });
+    await sequelize.query(`DELETE FROM shows WHERE movie_id IN (:movies)`, {
+      replacements: params,
+    });
     await sequelize.query(`DELETE FROM movies WHERE id IN (:movies)`, { replacements: params });
   }
   if (created.cities.length > 0) {
@@ -180,6 +191,7 @@ afterAll(async () => {
   if (created.users.length > 0) {
     await sequelize.query(`DELETE FROM users WHERE id IN (:users)`, { replacements: params });
   }
+  await closeQueues();
   await closeDatabase();
 });
 
