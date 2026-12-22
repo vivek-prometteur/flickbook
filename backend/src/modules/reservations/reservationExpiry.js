@@ -10,7 +10,7 @@ import { withTimeout } from '../../shared/utils/withTimeout.js';
 
 // The job runs this long after expires_at, so a small clock difference between this process
 // and PostgreSQL (whose clock set expires_at) does not wake it while the hold is still live.
-const EXPIRY_JOB_GRACE_MS = 1000;
+export const EXPIRY_JOB_GRACE_MS = 1000;
 
 /**
  * Schedules the expiry job of a hold that was just COMMITTED (S6-02, R6). Call it only after

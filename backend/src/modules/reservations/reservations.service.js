@@ -227,6 +227,69 @@ export async function releaseReservation({ userId, reservationId }) {
   });
 }
 
+/** What expireReservation did; also the expiry job's return value. */
+export const ExpiryOutcome = Object.freeze({
+  EXPIRED: 'EXPIRED',
+  // Already CANCELLED, EXPIRED or CONFIRMED: someone else ended it first. Nothing changed.
+  NOT_ACTIVE: 'NOT_ACTIVE',
+  // Still ACTIVE before expires_at by the database clock (the job woke early). Nothing changed.
+  NOT_DUE: 'NOT_DUE',
+  NOT_FOUND: 'NOT_FOUND',
+});
+
+/**
+ * Expires one hold for the background expiry job (S6-03; spec §8, R2). Idempotent: running it
+ * again, or after a cancel, confirmation or the sweeper, changes nothing. One short
+ * transaction with the S5-06 lock timeout and retries:
+ * 1. lock the reservation row FOR UPDATE (any owner); unknown → NOT_FOUND;
+ * 2. not ACTIVE → NOT_ACTIVE; ACTIVE but not past expires_at (database clock) → NOT_DUE with
+ *    the time left, so the job can wait again;
+ * 3. ACTIVE → EXPIRED (state machine), and only the seats still RESERVED by this reservation go
+ *    back on sale. A seat a newer hold already took over (request-time expiry, S5-08) now
+ *    carries that hold's id and is not touched.
+ * Lock order reservation row → its seats (seat_id order), the same as releaseReservation after
+ * its user lock, and create never locks an old reservation row, so no lock cycle is possible.
+ * Seat-released events come with the outbox (Sprint 8); until then clients refetch.
+ * @param {string} reservationId
+ * @returns {Promise<{ outcome: string, status?: string, seatsReleased?: number,
+ *   msUntilExpiry?: number }>}
+ */
+export async function expireReservation(reservationId) {
+  return withLockRetry(() => expireHold(reservationId), {
+    label: 'reservations:expire',
+    retries: env.DB_LOCK_RETRY_MAX,
+    baseDelayMs: env.DB_LOCK_RETRY_BASE_DELAY_MS,
+  });
+}
+
+/** One attempt of expireReservation: a single transaction. */
+function expireHold(reservationId) {
+  return sequelize.transaction(async (transaction) => {
+    await setLockTimeout(transaction, env.DB_LOCK_TIMEOUT_MS);
+    const reservation = await reservationsRepository.lockReservationById(
+      reservationId,
+      transaction,
+    );
+    if (!reservation) return { outcome: ExpiryOutcome.NOT_FOUND };
+    // Checked before the state machine, which throws 409 for CANCELLED/CONFIRMED → EXPIRED:
+    // for a job that is a normal outcome, not an error to retry.
+    if (reservation.status !== ReservationStatus.ACTIVE) {
+      return { outcome: ExpiryOutcome.NOT_ACTIVE, status: reservation.status };
+    }
+    if (!reservation.pastExpiry) {
+      return { outcome: ExpiryOutcome.NOT_DUE, msUntilExpiry: reservation.msUntilExpiry };
+    }
+    checkReservationTransition(reservation.status, ReservationStatus.EXPIRED);
+    const seatsReleased = await showsService.releaseSeatsOfReservation(reservation.id, transaction);
+    await reservationsRepository.updateReservationStatus(
+      reservation.id,
+      ReservationStatus.EXPIRED,
+      transaction,
+    );
+    return { outcome: ExpiryOutcome.EXPIRED, seatsReleased };
+  });
+}
+
 /** One attempt of releaseReservation: a single transaction. */
 function releaseHold({ userId, reservationId }) {
   return sequelize.transaction(async (transaction) => {

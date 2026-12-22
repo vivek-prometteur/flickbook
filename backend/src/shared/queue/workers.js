@@ -4,7 +4,7 @@ import { QUEUE_PREFIX, queueConnection } from './queues.js';
 /**
  * Starts one BullMQ Worker per queue in `handlers` (worker process only).
  *
- * `handlers` maps queue name → { [jobName]: async (job, { logger }) => result }. A job whose
+ * `handlers` maps queue name → { [jobName]: async (job, { logger, token }) => result }. A job whose
  * name has no handler fails at once without retries, so a typo or a job left over from an old
  * deploy shows up in the failed-job view instead of retrying for nothing.
  *
@@ -13,7 +13,7 @@ import { QUEUE_PREFIX, queueConnection } from './queues.js';
  *
  * @param {object} params
  * @param {import('pino').Logger} params.logger
- * @param {Record<string, Record<string, (job: import('bullmq').Job, ctx: { logger: import('pino').Logger }) => Promise<unknown>>>} params.handlers
+ * @param {Record<string, Record<string, (job: import('bullmq').Job, ctx: { logger: import('pino').Logger, token?: string }) => Promise<unknown>>>} params.handlers
  * @param {number} params.concurrency Jobs one worker runs at the same time.
  * @returns {{ workers: Worker[], close: () => Promise<void> }}
  */
@@ -23,13 +23,17 @@ export function startWorkers({ logger, handlers, concurrency }) {
 
     const worker = new Worker(
       queueName,
-      async (job) => {
+      async (job, token) => {
         const handler = byJobName[job.name];
         if (!handler) {
           throw new UnrecoverableError(`No handler for job "${job.name}" on queue "${queueName}"`);
         }
-        // Job data is never logged: later jobs may carry ids that link to people.
-        return handler(job, { logger: queueLogger.child({ jobId: job.id, jobName: job.name }) });
+        // Job data is never logged here; a handler logs only the ids it needs (never PII).
+        // `token` is the job's lock token, needed for job.moveToDelayed() (S6-03).
+        return handler(job, {
+          logger: queueLogger.child({ jobId: job.id, jobName: job.name }),
+          token,
+        });
       },
       {
         connection: queueConnection(),

@@ -5,15 +5,16 @@ import { createLogger } from './config/logger.js';
 import { checkDatabase, closeDatabase } from './config/database.js';
 import { closeRedis, connectRedis } from './config/redis.js';
 import { closeQueues, QueueNames } from './shared/queue/queues.js';
+import { reservationExpiryHandlers } from './modules/reservations/reservations.jobs.js';
 import { startWorkers } from './shared/queue/workers.js';
 import { registerGracefulShutdown } from './shared/utils/gracefulShutdown.js';
 
 const logger = createLogger({ service: 'worker' });
 
-// Queue → { jobName: handler }. Handlers are added by S6-03 (expiry), S6-04 (sweeper) and
-// S6-05 (show lifecycle); until then any job on these queues fails as "no handler".
+// Queue → { jobName: handler }. Maintenance handlers come with S6-04 (sweeper) and S6-05 (show
+// lifecycle); until then a job there fails as "no handler".
 const handlers = {
-  [QueueNames.RESERVATION_EXPIRY]: {},
+  [QueueNames.RESERVATION_EXPIRY]: reservationExpiryHandlers,
   [QueueNames.MAINTENANCE]: {},
 };
 
