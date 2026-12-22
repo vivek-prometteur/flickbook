@@ -102,6 +102,14 @@ export async function deleteShowSeatsOfShows(showIds, transaction) {
 
 // Seat claims (S5-03, R2, CLAUDE.md §4.2). All run in the reservation transaction.
 
+// Request-time expiry (S5-08, R2, CLAUDE.md §4.2): a seat RESERVED by an ACTIVE reservation whose
+// expires_at has passed (database clock, the one that set it) is free, even before the sweeper
+// marks the hold EXPIRED. Read-only use of the reservations table, the same kind as the movies
+// module's EXISTS over shows (S4-08); `r` must be reservations LEFT JOINed on ss.reservation_id.
+const HOLD_EXPIRED = `(r.status = 'ACTIVE' AND r.expires_at <= now())`;
+const EFFECTIVE_SEAT_STATUS = `CASE WHEN ss.status = 'RESERVED' AND ${HOLD_EXPIRED}
+  THEN 'AVAILABLE' ELSE ss.status END`;
+
 /**
  * Locks a show row FOR SHARE and returns it with whether its movie is archived. FOR SHARE waits
  * for, and blocks, a reschedule (S4-07) or layout rebuild (S4-11), which take FOR UPDATE on the
@@ -130,6 +138,8 @@ export async function lockShowForShare(showId, transaction) {
  * Locks the show_seats rows of the given physical seats FOR UPDATE in seat_id ascending order
  * (the fixed order that keeps two overlapping requests from deadlocking) and returns them with
  * their labels. Seats with no show_seats row (unknown, other screen, disabled) are not returned.
+ * `status` is the effective one (S5-08): a seat whose hold has expired reads AVAILABLE. Only the
+ * show_seats rows are locked, never the old reservation (see markSeatsReserved).
  * @param {string} showId
  * @param {string[]} seatIds Physical seat ids (seats.id), as the seat map gives them.
  * @param {import('sequelize').Transaction} transaction
@@ -139,11 +149,12 @@ export async function lockShowForShare(showId, transaction) {
 export function lockShowSeatsForClaim(showId, seatIds, transaction) {
   return sequelize.query(
     `
-    SELECT ss.id AS "showSeatId", ss.seat_id AS "seatId", ss.status,
+    SELECT ss.id AS "showSeatId", ss.seat_id AS "seatId", ${EFFECTIVE_SEAT_STATUS} AS status,
            ss.price_paise AS "pricePaise",
            st.row_label AS "rowLabel", st.seat_number AS "seatNumber", st.category
     FROM show_seats ss
     JOIN seats st ON st.id = ss.seat_id
+    LEFT JOIN reservations r ON r.id = ss.reservation_id
     WHERE ss.show_id = :showId AND ss.seat_id IN (:seatIds)
     ORDER BY ss.seat_id
     FOR UPDATE OF ss
@@ -153,8 +164,15 @@ export function lockShowSeatsForClaim(showId, seatIds, transaction) {
 }
 
 /**
- * Marks locked AVAILABLE show_seats as RESERVED by a reservation. The status condition is a
- * guard: the caller has already checked it under the same lock.
+ * Marks locked free show_seats as RESERVED by a reservation: AVAILABLE ones, and (S5-08) ones
+ * still RESERVED by a hold past its expiry, which move straight to the new reservation. The
+ * condition is a guard: the caller has already checked it under the same lock and the same
+ * transaction clock.
+ * The expired hold's reservation row is read, not locked or updated: locking it here (seats, then
+ * reservation) would invert the reservation → seats order of DELETE and the sweeper. It stays
+ * ACTIVE but past expiry — it never counts for D4 and can never be confirmed — until DELETE or the
+ * sweeper marks it EXPIRED; they release only the seats still held by it, so a taken-over seat is
+ * never touched again.
  * @param {string[]} showSeatIds
  * @param {string} reservationId
  * @param {import('sequelize').Transaction} transaction
@@ -165,7 +183,17 @@ export async function markSeatsReserved(showSeatIds, reservationId, transaction)
     `
     UPDATE show_seats
     SET status = 'RESERVED', reservation_id = :reservationId, updated_at = now()
-    WHERE id IN (:showSeatIds) AND status = 'AVAILABLE'
+    WHERE id IN (:showSeatIds)
+      AND (
+        status = 'AVAILABLE'
+        OR (
+          status = 'RESERVED'
+          AND EXISTS (
+            SELECT 1 FROM reservations r
+            WHERE r.id = show_seats.reservation_id AND ${HOLD_EXPIRED}
+          )
+        )
+      )
     `,
     { replacements: { showSeatIds, reservationId }, type: QueryTypes.UPDATE, transaction },
   );
@@ -349,10 +377,12 @@ export function findSeatMap(showId) {
     )
     SELECT se.id AS "seatId", se.row_label AS "rowLabel", se.seat_number AS "seatNumber",
            se.grid_row AS "gridRow", se.grid_col AS "gridCol", se.category,
-           se.is_disabled AS "isDisabled", ss.status, ss.price_paise AS "pricePaise"
+           se.is_disabled AS "isDisabled", ${EFFECTIVE_SEAT_STATUS} AS status,
+           ss.price_paise AS "pricePaise"
     FROM layout l
     JOIN seats se ON se.screen_id = l.screen_id AND se.layout_version = l.layout_version
     LEFT JOIN show_seats ss ON ss.show_id = :showId AND ss.seat_id = se.id
+    LEFT JOIN reservations r ON r.id = ss.reservation_id
     ORDER BY se.grid_row, se.grid_col
     `,
     { replacements: { showId }, type: QueryTypes.SELECT },

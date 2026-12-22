@@ -506,7 +506,9 @@ paths:
       description: |
         Every seat of the show's layout in drawing order (grid row, then column) with its
         status and price snapshot. Never says who holds or booked a seat. Read from PostgreSQL
-        at request time, not cached. Same 404s as `GET /shows/{showId}`.
+        at request time, not cached. A seat whose hold has passed its `expiresAt` is
+        `AVAILABLE` at once, without waiting for any background job. Same 404s as
+        `GET /shows/{showId}`.
       operationId: getShowSeatMap
       parameters:
         - name: showId
@@ -1395,7 +1397,8 @@ paths:
         booking now: `SCHEDULED` and before the cutoff (else 409 `SHOW_NOT_BOOKABLE`).
         Prices are the show's snapshots, never taken from the request; `totalPaise` is their
         sum (fees come at payment). The database settles concurrent requests for the same
-        seat: one wins, the others get 409 `SEATS_UNAVAILABLE`.
+        seat: one wins, the others get 409 `SEATS_UNAVAILABLE`. A seat held by someone whose
+        hold has passed its `expiresAt` counts as available and can be held at once.
         Limits: at most `RESERVATION_MAX_SEATS` seats (D3: 10; more → 400). A customer may
         have at most `RESERVATION_MAX_ACTIVE_PER_SHOW` live holds for one show (D4: 1; else
         409 `SHOW_RESERVATION_EXISTS` with `details.reservationId`, the hold to resume) and
@@ -1483,8 +1486,8 @@ paths:
       description: |
         The caller's own reservation, in the same shape as the `POST` response. Another
         customer's reservation returns 404 `RESERVATION_NOT_FOUND`, exactly like an unknown id.
-        `status` is the stored state; an `ACTIVE` hold past `expiresAt` can no longer be paid
-        for, whatever it says.
+        A hold past `expiresAt` is reported `EXPIRED` at once, even before a background job has
+        recorded it; it can no longer be paid for.
       operationId: getReservation
       security:
         - bearerAuth: []

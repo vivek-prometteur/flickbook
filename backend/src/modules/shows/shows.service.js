@@ -519,8 +519,8 @@ export async function rebuildFutureShowSeats({ screenId, seats }, transaction) {
  * (AVAILABLE / RESERVED / BOOKED from show_seats; DISABLED for layout seats that are never
  * sold) and price snapshot in paise. Never says who holds or booked a seat. Read from
  * PostgreSQL, not cached. Same 404s as getPublicShow (unknown show, archived movie).
- * Sprint 5: a RESERVED seat whose ACTIVE reservation has passed expires_at must be reported
- * AVAILABLE here even before the sweeper runs (R2); see Sprint Plan S5 reservations.
+ * A RESERVED seat whose ACTIVE reservation has passed expires_at is reported AVAILABLE, even
+ * before the sweeper runs (S5-08, R2).
  * @param {string} showId
  * @param {{ now?: DateTime }} [options] Injected clock.
  */
@@ -576,7 +576,8 @@ export async function lockShowForReservation(showId, transaction, { now = DateTi
  * Locks the requested seats of a show FOR UPDATE in seat_id order and checks every one can be
  * held: each must be a sellable seat of this show (else 404 SEAT_NOT_FOUND, details.seatIds)
  * and AVAILABLE (else 409 SEATS_UNAVAILABLE, details.seatIds). All or nothing: one bad seat
- * fails the whole request. S5-08 will also accept a RESERVED seat whose hold has expired.
+ * fails the whole request. A seat RESERVED by a hold past its expiry counts as AVAILABLE and is
+ * taken over (S5-08; see showsRepository.markSeatsReserved).
  * @param {string} showId
  * @param {string[]} seatIds Distinct physical seat ids.
  * @param {import('sequelize').Transaction} transaction

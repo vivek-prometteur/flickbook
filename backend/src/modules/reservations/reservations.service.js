@@ -78,6 +78,14 @@ async function insertWithFreshReference(values, transaction) {
   throw new Error(`No free reservation reference after ${REFERENCE_ATTEMPTS} attempts`);
 }
 
+/**
+ * Status as the client should see it (S5-08, R2): an ACTIVE hold past expires_at (by the
+ * database clock, `pastExpiry`) is already EXPIRED, even before the sweeper writes it.
+ */
+function visibleStatus({ status, pastExpiry }) {
+  return status === ReservationStatus.ACTIVE && pastExpiry ? ReservationStatus.EXPIRED : status;
+}
+
 function toReservation(reservation, showId, seats) {
   const lines = seats
     .map(({ seatId, rowLabel, seatNumber, category, pricePaise }) => ({
@@ -92,7 +100,7 @@ function toReservation(reservation, showId, seats) {
     id: reservation.id,
     reference: reservation.reference,
     showId,
-    status: reservation.status,
+    status: visibleStatus(reservation),
     expiresAt: reservation.expiresAt.toISOString(),
     createdAt: reservation.createdAt.toISOString(),
     seats: lines,
@@ -117,7 +125,10 @@ function toReservation(reservation, showId, seats) {
  * lock_timeout, the first statement); a deadlock (40P01) or lock timeout (55P03) rolls the
  * transaction back and the whole of it runs again, at most DB_LOCK_RETRY_MAX times with jitter,
  * then 503 RESOURCE_BUSY. Business refusals (404/409) are never retried.
- * Not yet here: reclaiming expired holds (S5-08), expiry jobs and seat events (Sprint 6+).
+ * Request-time expiry (S5-08, R2): a seat still RESERVED by a hold past its expires_at counts as
+ * free and moves to the new hold; the old reservation row is not locked (lock order), and stays
+ * ACTIVE-but-expired until DELETE or the sweeper marks it EXPIRED.
+ * Not yet here: expiry jobs and seat events (Sprint 6+).
  * @param {{ userId: string, showId: string, seatIds: string[] }} params
  */
 export async function createReservation({ userId, showId, seatIds }) {
@@ -172,7 +183,7 @@ function reservationNotFound() {
 /**
  * The caller's own reservation (S5-07), in the same shape as createReservation returns. Another
  * user's reservation is 404 RESERVATION_NOT_FOUND, like an unknown id, so ids cannot be probed.
- * Status is the stored one; S5-08 reports an ACTIVE hold past expires_at as EXPIRED.
+ * An ACTIVE hold past expires_at is reported EXPIRED (S5-08); nothing is written.
  * Seat lines whose show seat was removed by a layout rebuild (only possible after the hold
  * ended, S5-01) are not listed.
  * @param {{ userId: string, reservationId: string }} params
