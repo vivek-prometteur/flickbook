@@ -87,6 +87,15 @@ export const envSchema = z.object({
   // Idempotency keys (S5-05, R3): how long a key and its stored response are kept.
   IDEMPOTENCY_KEY_TTL_HOURS: z.coerce.number().int().min(1).max(720).default(24),
 
+  // Background jobs (S6-01, R6). A failing job is retried QUEUE_JOB_ATTEMPTS times in all, with
+  // exponential waits starting at QUEUE_JOB_BACKOFF_MS; then it stays in the failed set (shown
+  // in the admin failed-job view) for QUEUE_FAILED_JOB_RETENTION_DAYS.
+  QUEUE_JOB_ATTEMPTS: z.coerce.number().int().min(1).max(20).default(5),
+  QUEUE_JOB_BACKOFF_MS: z.coerce.number().int().min(100).max(600000).default(2000),
+  QUEUE_FAILED_JOB_RETENTION_DAYS: z.coerce.number().int().min(1).max(90).default(14),
+  // Jobs one worker process runs at the same time, per queue.
+  WORKER_CONCURRENCY: z.coerce.number().int().min(1).max(50).default(5),
+
   SHUTDOWN_TIMEOUT_MS: z.coerce.number().int().positive().default(10000),
 });
 

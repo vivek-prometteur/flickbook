@@ -1590,6 +1590,60 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/ErrorResponse' }
 
+  /api/v1/admin/jobs/failed:
+    get:
+      tags: [Admin]
+      summary: List failed background jobs of one queue (ADMIN only)
+      description: |
+        Jobs that used all their attempts (`QUEUE_JOB_ATTEMPTS`, exponential backoff) or failed
+        without retry (no handler for the job name), newest first. Failed jobs are kept for
+        `QUEUE_FAILED_JOB_RETENTION_DAYS`. Read-only: retry and removal are not in v1. Job
+        `data` holds ids only, never personal data. If the queue Redis cannot be read within
+        3 s: 503 `QUEUE_UNAVAILABLE`.
+      operationId: listFailedJobs
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: queue
+          in: query
+          required: true
+          schema: { type: string, enum: [reservation-expiry, maintenance] }
+        - name: limit
+          in: query
+          schema: { type: integer, minimum: 1, maximum: 100, default: 50 }
+        - name: offset
+          in: query
+          schema: { type: integer, minimum: 0, maximum: 100000, default: 0 }
+      responses:
+        '200':
+          description: One page of failed jobs
+          headers:
+            X-Request-Id: { $ref: '#/components/headers/XRequestId' }
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    type: object
+                    required: [jobs, total, limit, offset]
+                    properties:
+                      jobs:
+                        type: array
+                        items: { $ref: '#/components/schemas/FailedJob' }
+                      total: { type: integer, description: Failed jobs in this queue }
+                      limit: { type: integer }
+                      offset: { type: integer }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '503':
+          description: QUEUE_UNAVAILABLE (queue Redis unreachable)
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+
 components:
   securitySchemes:
     bearerAuth:
@@ -1951,8 +2005,7 @@ components:
 
     ShowTime:
       type: object
-      required:
-        [id, screen, startTime, endTime, localStart, localEnd, bookingClosesAt, prices]
+      required: [id, screen, startTime, endTime, localStart, localEnd, bookingClosesAt, prices]
       properties:
         id: { type: string, format: uuid }
         screen:
@@ -2306,6 +2359,22 @@ components:
         - IDEMPOTENCY_KEY_REUSED # 422
         - IDEMPOTENCY_REQUEST_IN_PROGRESS # 409
         - RESOURCE_BUSY # 503
+        - QUEUE_UNAVAILABLE # 503
+
+    FailedJob:
+      type: object
+      required:
+        [id, queue, name, data, failedReason, attemptsMade, maxAttempts, createdAt, failedAt]
+      properties:
+        id: { type: string, description: 'BullMQ job id, e.g. "reservation:<uuid>"' }
+        queue: { type: string, enum: [reservation-expiry, maintenance] }
+        name: { type: string, description: Job name; picks the handler inside the queue }
+        data: { type: object, description: Job input (ids only, no personal data) }
+        failedReason: { type: string, description: Error message of the last attempt }
+        attemptsMade: { type: integer }
+        maxAttempts: { type: integer }
+        createdAt: { type: string, format: date-time }
+        failedAt: { type: [string, 'null'], format: date-time }
 
   responses:
     RateLimited:

@@ -1,25 +1,35 @@
 // Background worker process entry point. Shares src/ modules with the API but serves no HTTP.
-// BullMQ processors and Job Schedulers are registered here from Sprint 6 (S6-01).
+// Runs the BullMQ workers (S6-01); processors and Job Schedulers are added per Sprint 6 item.
 import { env } from './config/env.js';
 import { createLogger } from './config/logger.js';
 import { checkDatabase, closeDatabase } from './config/database.js';
 import { closeRedis, connectRedis } from './config/redis.js';
+import { closeQueues, QueueNames } from './shared/queue/queues.js';
+import { startWorkers } from './shared/queue/workers.js';
 import { registerGracefulShutdown } from './shared/utils/gracefulShutdown.js';
 
 const logger = createLogger({ service: 'worker' });
+
+// Queue → { jobName: handler }. Handlers are added by S6-03 (expiry), S6-04 (sweeper) and
+// S6-05 (show lifecycle); until then any job on these queues fails as "no handler".
+const handlers = {
+  [QueueNames.RESERVATION_EXPIRY]: {},
+  [QueueNames.MAINTENANCE]: {},
+};
 
 async function main() {
   await checkDatabase();
   await connectRedis(logger);
 
-  // Keeps the process alive until processors are added; cleared on shutdown.
-  const idle = setInterval(() => {}, 60_000);
+  const workers = startWorkers({ logger, handlers, concurrency: env.WORKER_CONCURRENCY });
 
   registerGracefulShutdown({
     logger,
     timeoutMs: env.SHUTDOWN_TIMEOUT_MS,
     steps: [
-      { name: 'idle-timer', run: () => clearInterval(idle) },
+      // First: stop taking jobs and let running ones finish while the DB is still open.
+      { name: 'workers', run: workers.close },
+      { name: 'queues', run: closeQueues },
       { name: 'database', run: closeDatabase },
       { name: 'redis', run: closeRedis },
     ],

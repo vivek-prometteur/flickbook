@@ -16,6 +16,11 @@ export function AdminHomePage() {
             Cities, theatres and screens
           </Link>
         </li>
+        <li>
+          <Link to="/admin/jobs/failed" className="underline">
+            Failed background jobs
+          </Link>
+        </li>
       </ul>
     </section>
   );

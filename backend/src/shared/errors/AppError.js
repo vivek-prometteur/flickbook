@@ -57,6 +57,8 @@ export const ErrorCodes = Object.freeze({
   IDEMPOTENCY_REQUEST_IN_PROGRESS: 'IDEMPOTENCY_REQUEST_IN_PROGRESS',
   // Lock contention (S5-06)
   RESOURCE_BUSY: 'RESOURCE_BUSY',
+  // Background jobs (S6-01)
+  QUEUE_UNAVAILABLE: 'QUEUE_UNAVAILABLE',
 });
 
 /** An expected error whose code, status and message are safe to send to the client. */

@@ -19,6 +19,7 @@ import { AdminTheatresPage } from '@/features/admin/locations/AdminTheatresPage'
 import { AdminScreensPage } from '@/features/admin/screens/AdminScreensPage';
 import { ScreenCreatePage } from '@/features/admin/screens/ScreenCreatePage';
 import { ScreenDetailPage } from '@/features/admin/screens/ScreenDetailPage';
+import { AdminFailedJobsPage } from '@/features/admin/jobs/AdminFailedJobsPage';
 import { Roles } from '@/features/auth/roles';
 
 // Route table, exported separately so tests can mount it in a memory router.
@@ -54,6 +55,7 @@ export const routes = [
           { path: 'admin/theatres/:theatreId/screens', element: <AdminScreensPage /> },
           { path: 'admin/theatres/:theatreId/screens/new', element: <ScreenCreatePage /> },
           { path: 'admin/screens/:screenId', element: <ScreenDetailPage /> },
+          { path: 'admin/jobs/failed', element: <AdminFailedJobsPage /> },
         ],
       },
       { path: '*', element: <NotFoundPage /> },

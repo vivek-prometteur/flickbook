@@ -24,6 +24,7 @@ export const ADMIN_MESSAGES = {
   SHOW_NOT_EDITABLE: 'Booking for this show has closed, so it can no longer be rescheduled.',
   LAYOUT_HAS_ACTIVE_SEATS:
     'An upcoming show has seats held or booked, so the layout cannot change now.',
+  QUEUE_UNAVAILABLE: 'The job queue cannot be reached right now. Try again shortly.',
   SHOW_PRICE_MISSING:
     'An upcoming show has no price for a seat category in the new layout. Cancel that show or wait until it starts.',
 };

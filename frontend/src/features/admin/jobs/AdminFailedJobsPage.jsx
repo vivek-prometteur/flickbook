@@ -1,0 +1,103 @@
+import { keepPreviousData, useQuery } from '@tanstack/react-query';
+import { useSearchParams } from 'react-router';
+import { Button } from '@/components/ui/button';
+import { errorMessage } from '@/lib/formErrors';
+import { ADMIN_MESSAGES } from '../messages';
+import { listFailedJobs, QUEUES } from './jobsApi';
+
+const PAGE_SIZE = 50;
+
+// ADMIN only (guarded by RequireAuth). Read-only list; minimal UI until the redesign.
+export function AdminFailedJobsPage() {
+  const [searchParams, setSearchParams] = useSearchParams();
+  const queue = QUEUES.includes(searchParams.get('queue')) ? searchParams.get('queue') : QUEUES[0];
+  const offset = Math.max(0, Number.parseInt(searchParams.get('offset') ?? '0', 10) || 0);
+
+  const query = useQuery({
+    queryKey: ['admin', 'failed-jobs', queue, offset],
+    queryFn: () => listFailedJobs({ queue, limit: PAGE_SIZE, offset }),
+    placeholderData: keepPreviousData,
+  });
+
+  const go = (next) => setSearchParams({ queue, offset: String(Math.max(0, next)) });
+  const total = query.data?.total ?? 0;
+
+  return (
+    <section className="space-y-4">
+      <h1 className="text-2xl font-bold tracking-tight">Failed jobs</h1>
+
+      <div className="flex items-center gap-2">
+        <label htmlFor="queue" className="text-sm font-medium">
+          Queue
+        </label>
+        <select
+          id="queue"
+          className="rounded-md border px-2 py-1"
+          value={queue}
+          onChange={(event) => setSearchParams({ queue: event.target.value })}
+        >
+          {QUEUES.map((name) => (
+            <option key={name} value={name}>
+              {name}
+            </option>
+          ))}
+        </select>
+        <Button variant="outline" size="sm" onClick={() => query.refetch()}>
+          Refresh
+        </Button>
+      </div>
+
+      {query.isPending && <p>Loading…</p>}
+      {query.isError && (
+        <p role="alert" className="text-destructive">
+          {errorMessage(query.error, ADMIN_MESSAGES)}
+        </p>
+      )}
+      {query.data && total === 0 && <p>No failed jobs in this queue.</p>}
+
+      {query.data?.jobs.length > 0 && (
+        <>
+          <p className="text-sm text-muted-foreground">
+            {offset + 1}–{offset + query.data.jobs.length} of {total}
+          </p>
+          <ul className="divide-y rounded-md border">
+            {query.data.jobs.map((job) => (
+              <li key={job.id} className="space-y-1 p-3 text-sm">
+                <p className="font-mono">
+                  {job.name} · {job.id}
+                </p>
+                <p className="text-destructive">{job.failedReason}</p>
+                <p className="text-muted-foreground">
+                  Attempts {job.attemptsMade}/{job.maxAttempts} · created{' '}
+                  {new Date(job.createdAt).toLocaleString('en-IN')}
+                  {job.failedAt && ` · failed ${new Date(job.failedAt).toLocaleString('en-IN')}`}
+                </p>
+                <pre className="overflow-x-auto rounded bg-muted p-2 text-xs">
+                  {JSON.stringify(job.data)}
+                </pre>
+              </li>
+            ))}
+          </ul>
+          <div className="flex gap-2">
+            <Button
+              variant="outline"
+              size="sm"
+              disabled={offset === 0}
+              onClick={() => go(offset - PAGE_SIZE)}
+            >
+              Newer
+            </Button>
+            <Button
+              variant="outline"
+              size="sm"
+              disabled={offset + PAGE_SIZE >= total}
+              onClick={() => go(offset + PAGE_SIZE)}
+            >
+              Older
+            </Button>
+          </div>
+        </>
+      )}
+    </section>
+  );
+}

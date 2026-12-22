@@ -1,0 +1,64 @@
+import { UnrecoverableError, Worker } from 'bullmq';
+import { QUEUE_PREFIX, queueConnection } from './queues.js';
+
+/**
+ * Starts one BullMQ Worker per queue in `handlers` (worker process only).
+ *
+ * `handlers` maps queue name → { [jobName]: async (job, { logger }) => result }. A job whose
+ * name has no handler fails at once without retries, so a typo or a job left over from an old
+ * deploy shows up in the failed-job view instead of retrying for nothing.
+ *
+ * Handlers must be idempotent: BullMQ delivers at least once (a stalled job is run again), and
+ * the same job may be retried after a partial failure. Database state decides what to do.
+ *
+ * @param {object} params
+ * @param {import('pino').Logger} params.logger
+ * @param {Record<string, Record<string, (job: import('bullmq').Job, ctx: { logger: import('pino').Logger }) => Promise<unknown>>>} params.handlers
+ * @param {number} params.concurrency Jobs one worker runs at the same time.
+ * @returns {{ workers: Worker[], close: () => Promise<void> }}
+ */
+export function startWorkers({ logger, handlers, concurrency }) {
+  const workers = Object.entries(handlers).map(([queueName, byJobName]) => {
+    const queueLogger = logger.child({ queue: queueName });
+
+    const worker = new Worker(
+      queueName,
+      async (job) => {
+        const handler = byJobName[job.name];
+        if (!handler) {
+          throw new UnrecoverableError(`No handler for job "${job.name}" on queue "${queueName}"`);
+        }
+        // Job data is never logged: later jobs may carry ids that link to people.
+        return handler(job, { logger: queueLogger.child({ jobId: job.id, jobName: job.name }) });
+      },
+      {
+        connection: queueConnection(),
+        prefix: QUEUE_PREFIX,
+        concurrency,
+      },
+    );
+
+    worker.on('failed', (job, error) => {
+      const attempts = job?.opts?.attempts ?? 1;
+      const final = !job || job.attemptsMade >= attempts || error instanceof UnrecoverableError;
+      queueLogger[final ? 'error' : 'warn'](
+        { err: error, jobId: job?.id, jobName: job?.name, attemptsMade: job?.attemptsMade },
+        final ? 'Job failed permanently' : 'Job failed; will retry',
+      );
+    });
+    worker.on('error', (error) => queueLogger.warn({ err: error }, 'Worker error'));
+    worker.on('stalled', (jobId) => queueLogger.warn({ jobId }, 'Job stalled; it will run again'));
+
+    return worker;
+  });
+
+  logger.info({ queues: Object.keys(handlers), concurrency }, 'Queue workers started');
+
+  return {
+    workers,
+    // Stops taking new jobs and waits for running ones (bounded by the shutdown timeout).
+    close: async () => {
+      await Promise.allSettled(workers.map((worker) => worker.close()));
+    },
+  };
+}

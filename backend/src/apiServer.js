@@ -5,6 +5,7 @@ import { logger } from './config/logger.js';
 import { checkDatabase, closeDatabase } from './config/database.js';
 import { closeRedis, connectRedis, pingRedis, redisCache, redisQueue } from './config/redis.js';
 import { createApp } from './app.js';
+import { closeQueues } from './shared/queue/queues.js';
 import { registerGracefulShutdown } from './shared/utils/gracefulShutdown.js';
 
 async function main() {
@@ -38,6 +39,7 @@ async function main() {
             server.closeIdleConnections();
           }),
       },
+      { name: 'queues', run: closeQueues },
       { name: 'database', run: closeDatabase },
       { name: 'redis', run: closeRedis },
     ],

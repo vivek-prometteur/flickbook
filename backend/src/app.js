@@ -18,6 +18,7 @@ import {
   publicShowsRoutes,
 } from './modules/shows/shows.routes.js';
 import { reservationsRoutes } from './modules/reservations/reservations.routes.js';
+import { adminJobsRoutes } from './modules/jobs/jobs.routes.js';
 
 /**
  * Builds the Express app. Dependencies are passed in so tests can supply their own.
@@ -78,6 +79,7 @@ export function createApp({ logger, corsOrigins, readinessChecks }) {
   app.use('/api/v1/admin/shows', adminShowsRoutes());
   app.use('/api/v1/shows', publicShowsRoutes());
   app.use('/api/v1/reservations', reservationsRoutes());
+  app.use('/api/v1/admin/jobs', adminJobsRoutes());
 
   app.use(notFoundHandler);
   app.use(errorHandler);
