@@ -5,6 +5,7 @@ import { AppError, ErrorCodes } from '../../shared/errors/AppError.js';
 import { setLockTimeout, withLockRetry } from '../../shared/utils/lockRetry.js';
 import * as showsService from '../shows/shows.service.js';
 import * as reservationsRepository from './reservations.repository.js';
+import { ReservationStatus, checkReservationTransition } from './reservation.model.js';
 
 export {
   ReservationStatus,
@@ -157,5 +158,75 @@ function holdSeats({ userId, showId, seatIds }) {
       transaction,
     );
     return toReservation(reservation, showId, seats);
+  });
+}
+
+function reservationNotFound() {
+  return new AppError({
+    code: ErrorCodes.RESERVATION_NOT_FOUND,
+    status: 404,
+    message: 'Reservation not found',
+  });
+}
+
+/**
+ * The caller's own reservation (S5-07), in the same shape as createReservation returns. Another
+ * user's reservation is 404 RESERVATION_NOT_FOUND, like an unknown id, so ids cannot be probed.
+ * Status is the stored one; S5-08 reports an ACTIVE hold past expires_at as EXPIRED.
+ * Seat lines whose show seat was removed by a layout rebuild (only possible after the hold
+ * ended, S5-01) are not listed.
+ * @param {{ userId: string, reservationId: string }} params
+ */
+export async function getReservation({ userId, reservationId }) {
+  const reservation = await reservationsRepository.findReservationOfUser(reservationId, userId);
+  if (!reservation) throw reservationNotFound();
+  const lines = await reservationsRepository.findReservationSeats(reservation.id);
+  const labels = await showsService.describeShowSeats(lines.map((line) => line.showSeatId));
+  const seats = lines
+    .filter((line) => labels.has(line.showSeatId))
+    .map((line) => ({ ...labels.get(line.showSeatId), pricePaise: line.pricePaise }));
+  return toReservation(reservation, reservation.showId, seats);
+}
+
+/**
+ * Releases the caller's hold (S5-07, spec §8 rule 4: owner only). Idempotent. One short
+ * transaction with the S5-06 lock timeout and retries; lock order user → reservation row → its
+ * seats (seat_id order), compatible with createReservation (user → show → seats):
+ * - ACTIVE before expires_at → CANCELLED, its seats back to AVAILABLE;
+ * - ACTIVE past expires_at → EXPIRED (R2: it already is, the sweeper just has not run), seats
+ *   released the same way;
+ * - CANCELLED or EXPIRED → nothing to do (the hold already ended and its seats were released);
+ * - CONFIRMED → 409 RESERVATION_STATE_CONFLICT (a booking is not cancelled here; 12.5.10 is out
+ *   of scope);
+ * - not the caller's, or unknown → 404 RESERVATION_NOT_FOUND.
+ * Seat-released events come with the outbox (Sprint 6); clients refetch the seat map.
+ * @param {{ userId: string, reservationId: string }} params
+ */
+export async function releaseReservation({ userId, reservationId }) {
+  await withLockRetry(() => releaseHold({ userId, reservationId }), {
+    label: 'reservations:release',
+    retries: env.DB_LOCK_RETRY_MAX,
+    baseDelayMs: env.DB_LOCK_RETRY_BASE_DELAY_MS,
+  });
+}
+
+/** One attempt of releaseReservation: a single transaction. */
+function releaseHold({ userId, reservationId }) {
+  return sequelize.transaction(async (transaction) => {
+    await setLockTimeout(transaction, env.DB_LOCK_TIMEOUT_MS);
+    await reservationsRepository.lockUserReservations(userId, transaction);
+    const reservation = await reservationsRepository.findReservationOfUser(reservationId, userId, {
+      transaction,
+      forUpdate: true,
+    });
+    if (!reservation) throw reservationNotFound();
+    if (reservation.status === ReservationStatus.EXPIRED) return;
+    const target =
+      reservation.status === ReservationStatus.ACTIVE && reservation.pastExpiry
+        ? ReservationStatus.EXPIRED
+        : ReservationStatus.CANCELLED;
+    if (!checkReservationTransition(reservation.status, target)) return;
+    await showsService.releaseSeatsOfReservation(reservation.id, transaction);
+    await reservationsRepository.updateReservationStatus(reservation.id, target, transaction);
   });
 }

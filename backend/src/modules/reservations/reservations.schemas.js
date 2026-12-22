@@ -1,6 +1,9 @@
 import { z } from 'zod';
 import { env } from '../../config/env.js';
 
+/** GET / DELETE /reservations/:reservationId path. */
+export const reservationIdParamsSchema = z.object({ reservationId: z.uuid() });
+
 /**
  * POST /reservations body: the show and the physical seat ids to hold, as the seat map
  * (GET /shows/:showId/seats) gives them. At most RESERVATION_MAX_SEATS (D3) seats, checked

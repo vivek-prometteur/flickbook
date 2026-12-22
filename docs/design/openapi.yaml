@@ -1471,6 +1471,79 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/ErrorResponse' }
 
+  /api/v1/reservations/{reservationId}:
+    parameters:
+      - name: reservationId
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+    get:
+      tags: [Reservations]
+      summary: Get one of your reservations (CUSTOMER only)
+      description: |
+        The caller's own reservation, in the same shape as the `POST` response. Another
+        customer's reservation returns 404 `RESERVATION_NOT_FOUND`, exactly like an unknown id.
+        `status` is the stored state; an `ACTIVE` hold past `expiresAt` can no longer be paid
+        for, whatever it says.
+      operationId: getReservation
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: The reservation
+          headers:
+            X-Request-Id: { $ref: '#/components/headers/XRequestId' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ReservationResponse' }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404':
+          description: RESERVATION_NOT_FOUND (unknown, or not yours)
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+    delete:
+      tags: [Reservations]
+      summary: Release one of your seat holds (CUSTOMER only)
+      description: |
+        Ends the hold and puts its seats back on sale. An `ACTIVE` hold becomes `CANCELLED`, or
+        `EXPIRED` if it is already past `expiresAt`. Idempotent: a hold that is already
+        `CANCELLED` or `EXPIRED` gives 204 and nothing changes, so retrying is safe without an
+        Idempotency-Key. A `CONFIRMED` reservation (already booked) cannot be released: 409
+        `RESERVATION_STATE_CONFLICT`. Another customer's reservation returns 404, like an
+        unknown id. Lock contention is handled like `POST` (503 `RESOURCE_BUSY` with
+        `Retry-After`; nothing changed).
+      operationId: releaseReservation
+      security:
+        - bearerAuth: []
+      responses:
+        '204':
+          description: Hold released (or had already ended)
+          headers:
+            X-Request-Id: { $ref: '#/components/headers/XRequestId' }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404':
+          description: RESERVATION_NOT_FOUND (unknown, or not yours)
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+        '409':
+          description: RESERVATION_STATE_CONFLICT (the reservation is CONFIRMED)
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+        '503':
+          description: RESOURCE_BUSY (lock contention; retry after Retry-After seconds)
+          headers:
+            Retry-After: { schema: { type: integer } }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+
 components:
   securitySchemes:
     bearerAuth:
@@ -1971,7 +2044,12 @@ components:
           type: array
           description: In row, then seat number order.
           items: { $ref: '#/components/schemas/ReservationSeat' }
-        totalPaise: { type: integer, minimum: 1, description: Sum of the seat prices. }
+        totalPaise:
+          type: integer
+          minimum: 0
+          description: |
+            Sum of the seat prices. Can only be 0 on an ended hold whose seats were removed by a
+            later layout change (those seat lines are not listed).
 
     ReservationResponse:
       type: object
@@ -2166,6 +2244,7 @@ components:
         - SEATS_UNAVAILABLE # 409
         - SHOW_RESERVATION_EXISTS # 409
         - RESERVATION_LIMIT_REACHED # 409
+        - RESERVATION_NOT_FOUND # 404
         - IDEMPOTENCY_KEY_INVALID # 400
         - IDEMPOTENCY_KEY_REUSED # 422
         - IDEMPOTENCY_REQUEST_IN_PROGRESS # 409

@@ -172,6 +172,65 @@ export async function markSeatsReserved(showSeatIds, reservationId, transaction)
   return rowCount;
 }
 
+/**
+ * Locks the show_seats a reservation still holds (RESERVED by it) FOR UPDATE in seat_id order,
+ * the same order a new hold locks them in.
+ * @param {string} reservationId
+ * @param {import('sequelize').Transaction} transaction
+ * @returns {Promise<Array<{ id: string }>>}
+ */
+export function lockShowSeatsHeldBy(reservationId, transaction) {
+  return sequelize.query(
+    `
+    SELECT id FROM show_seats
+    WHERE reservation_id = :reservationId AND status = 'RESERVED'
+    ORDER BY seat_id
+    FOR UPDATE
+    `,
+    { replacements: { reservationId }, type: QueryTypes.SELECT, transaction },
+  );
+}
+
+/**
+ * Puts locked seats RESERVED by a reservation back on sale (AVAILABLE, no reservation). The
+ * status and reservation conditions are guards: a seat that is BOOKED or held by another
+ * reservation is never touched.
+ * @param {string[]} showSeatIds
+ * @param {string} reservationId
+ * @param {import('sequelize').Transaction} transaction
+ * @returns {Promise<number>} Rows changed.
+ */
+export async function markSeatsAvailable(showSeatIds, reservationId, transaction) {
+  const [, rowCount] = await sequelize.query(
+    `
+    UPDATE show_seats
+    SET status = 'AVAILABLE', reservation_id = NULL, updated_at = now()
+    WHERE id IN (:showSeatIds) AND status = 'RESERVED' AND reservation_id = :reservationId
+    `,
+    { replacements: { showSeatIds, reservationId }, type: QueryTypes.UPDATE, transaction },
+  );
+  return rowCount;
+}
+
+/**
+ * Seat labels of show_seats rows, for showing a reservation's seat lines. No lock.
+ * @param {string[]} showSeatIds
+ * @returns {Promise<Array<{ showSeatId: string, seatId: string, rowLabel: string,
+ *   seatNumber: number, category: string }>>}
+ */
+export function findSeatLabels(showSeatIds) {
+  return sequelize.query(
+    `
+    SELECT ss.id AS "showSeatId", ss.seat_id AS "seatId",
+           st.row_label AS "rowLabel", st.seat_number AS "seatNumber", st.category
+    FROM show_seats ss
+    JOIN seats st ON st.id = ss.seat_id
+    WHERE ss.id IN (:showSeatIds)
+    `,
+    { replacements: { showSeatIds }, type: QueryTypes.SELECT },
+  );
+}
+
 /** @param {string} id */
 export function findShowById(id) {
   return Show.findByPk(id);

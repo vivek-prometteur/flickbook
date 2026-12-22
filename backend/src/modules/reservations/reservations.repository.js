@@ -56,6 +56,63 @@ export async function lockUserReservations(userId, transaction) {
 }
 
 /**
+ * One reservation of a user, with whether it is past expires_at by the database clock. Another
+ * user's reservation is not found, the same as an unknown id (owner only).
+ * @param {string} reservationId
+ * @param {string} userId
+ * @param {{ transaction?: import('sequelize').Transaction, forUpdate?: boolean }} [options]
+ *   forUpdate locks the row (needs a transaction).
+ * @returns {Promise<{ id: string, reference: string, showId: string, status: string,
+ *   expiresAt: Date, createdAt: Date, pastExpiry: boolean } | undefined>}
+ */
+export async function findReservationOfUser(
+  reservationId,
+  userId,
+  { transaction, forUpdate = false } = {},
+) {
+  const [row] = await sequelize.query(
+    `
+    SELECT id, reference, show_id AS "showId", status, expires_at AS "expiresAt",
+           created_at AS "createdAt", (expires_at <= now()) AS "pastExpiry"
+    FROM reservations
+    WHERE id = :reservationId AND user_id = :userId
+    ${forUpdate ? 'FOR UPDATE' : ''}
+    `,
+    { replacements: { reservationId, userId }, type: QueryTypes.SELECT, transaction },
+  );
+  return row;
+}
+
+/**
+ * A reservation's seat lines with their price snapshots.
+ * @param {string} reservationId
+ * @returns {Promise<Array<{ showSeatId: string, pricePaise: number }>>}
+ */
+export function findReservationSeats(reservationId) {
+  return sequelize.query(
+    `
+    SELECT show_seat_id AS "showSeatId", price_paise AS "pricePaise"
+    FROM reservation_seats
+    WHERE reservation_id = :reservationId
+    `,
+    { replacements: { reservationId }, type: QueryTypes.SELECT },
+  );
+}
+
+/**
+ * Writes a reservation's new status. The caller has locked the row and checked the transition.
+ * @param {string} reservationId
+ * @param {string} status
+ * @param {import('sequelize').Transaction} transaction
+ */
+export async function updateReservationStatus(reservationId, status, transaction) {
+  await sequelize.query(
+    `UPDATE reservations SET status = :status, updated_at = now() WHERE id = :reservationId`,
+    { replacements: { reservationId, status }, type: QueryTypes.UPDATE, transaction },
+  );
+}
+
+/**
  * The user's holds that still count: ACTIVE and not past expires_at at the transaction's clock
  * (an ACTIVE row past its expiry is already expired, R2, even before the sweeper runs).
  * @param {string} userId

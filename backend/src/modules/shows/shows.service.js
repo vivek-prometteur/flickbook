@@ -620,3 +620,36 @@ export async function claimSeatsForReservation(showSeatIds, reservationId, trans
     throw new Error(`Seat claim changed ${changed} of ${showSeatIds.length} locked seats`);
   }
 }
+
+/**
+ * Puts every seat a reservation still holds back on sale (S5-07): locks them FOR UPDATE in
+ * seat_id order, then sets them AVAILABLE with no reservation. Seats already released or BOOKED
+ * are left alone. Runs in the caller's transaction, after it has locked the reservation row.
+ * @param {string} reservationId
+ * @param {import('sequelize').Transaction} transaction
+ * @returns {Promise<number>} Seats released.
+ */
+export async function releaseSeatsOfReservation(reservationId, transaction) {
+  const rows = await showsRepository.lockShowSeatsHeldBy(reservationId, transaction);
+  if (rows.length === 0) return 0;
+  const showSeatIds = rows.map((row) => row.id);
+  const changed = await showsRepository.markSeatsAvailable(showSeatIds, reservationId, transaction);
+  // Cannot happen while the rows stay locked; if it does, roll back rather than release part.
+  if (changed !== showSeatIds.length) {
+    throw new Error(`Seat release changed ${changed} of ${showSeatIds.length} locked seats`);
+  }
+  return changed;
+}
+
+/**
+ * Seat labels (physical seat id, row, number, category) of show_seats rows, keyed by show seat
+ * id. Unknown ids are absent from the map.
+ * @param {string[]} showSeatIds
+ * @returns {Promise<Map<string, { seatId: string, rowLabel: string, seatNumber: number,
+ *   category: string }>>}
+ */
+export async function describeShowSeats(showSeatIds) {
+  if (showSeatIds.length === 0) return new Map();
+  const rows = await showsRepository.findSeatLabels(showSeatIds);
+  return new Map(rows.map(({ showSeatId, ...seat }) => [showSeatId, seat]));
+}

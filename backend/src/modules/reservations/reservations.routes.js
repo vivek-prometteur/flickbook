@@ -6,7 +6,7 @@ import { idempotency } from '../../middleware/idempotency.js';
 import { createRateLimiter } from '../../middleware/rateLimit.js';
 import { validate } from '../../middleware/validate.js';
 import { Roles } from '../users/users.service.js';
-import { createReservationBodySchema } from './reservations.schemas.js';
+import { createReservationBodySchema, reservationIdParamsSchema } from './reservations.schemas.js';
 import * as reservationsController from './reservations.controller.js';
 
 /**
@@ -15,6 +15,9 @@ import * as reservationsController from './reservations.controller.js';
  * validation, so a flood of bad requests is stopped too. It then needs an Idempotency-Key
  * (S5-05): a retry with the same key and body gets the first response back, never a second
  * hold.
+ * GET and DELETE /:reservationId (S5-07) see only the caller's own reservations (others 404).
+ * DELETE is idempotent by itself (releasing a released hold changes nothing), so it needs no
+ * Idempotency-Key.
  */
 export function reservationsRoutes() {
   const router = Router();
@@ -30,6 +33,16 @@ export function reservationsRoutes() {
     validate({ body: createReservationBodySchema }),
     idempotency('reservations:create'),
     reservationsController.create,
+  );
+  router.get(
+    '/:reservationId',
+    validate({ params: reservationIdParamsSchema }),
+    reservationsController.get,
+  );
+  router.delete(
+    '/:reservationId',
+    validate({ params: reservationIdParamsSchema }),
+    reservationsController.release,
   );
   return router;
 }
