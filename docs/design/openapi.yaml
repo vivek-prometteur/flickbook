@@ -414,9 +414,11 @@ paths:
       description: |
         Bookable shows only (SCHEDULED and before the booking cutoff, checked at request time),
         grouped by theatre (by name), shows by start. `date` is a calendar date on each
-        theatre's own clock (default: today in the catalogue timezone). Times are given in UTC
-        and on the theatre's clock. An unknown city or a day without shows gives an empty
-        `theatres` list. Not cached.
+        theatre's own clock. `dates` lists the next (up to 14) dates that have bookable shows
+        in this city, ascending; without `date` the first of them is used (today in the
+        catalogue timezone if there are none). Times are given in UTC and on the theatre's
+        clock. An unknown city or a day without shows gives an empty `theatres` list. Not
+        cached.
       operationId: listMovieShows
       parameters:
         - $ref: '#/components/parameters/MovieId'
@@ -441,11 +443,16 @@ paths:
                 properties:
                   data:
                     type: object
-                    required: [movieId, cityId, date, theatres]
+                    required: [movieId, cityId, date, dates, theatres]
                     properties:
                       movieId: { type: string, format: uuid }
                       cityId: { type: string, format: uuid }
                       date: { type: string, format: date }
+                      dates:
+                        type: array
+                        maxItems: 14
+                        description: Upcoming dates (theatre clock) with bookable shows, ascending.
+                        items: { type: string, format: date }
                       theatres:
                         type: array
                         items: { $ref: '#/components/schemas/TheatreShowtimes' }
@@ -1404,6 +1411,10 @@ paths:
         `IDEMPOTENCY_KEY_REUSED`. Responses below 500 are kept for
         `IDEMPOTENCY_KEY_TTL_HOURS` (24); a 5xx frees the key for a retry. Keys are per
         customer.
+        If the seats stay locked by other work for too long (each lock wait is capped at
+        `DB_LOCK_TIMEOUT_MS`, and a deadlock or lock timeout is retried internally up to 3
+        times), the answer is 503 `RESOURCE_BUSY` with `Retry-After`; nothing is held, and
+        retrying with the same Idempotency-Key is safe.
       operationId: createReservation
       security:
         - bearerAuth: []
@@ -1452,6 +1463,13 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/ErrorResponse' }
         '429': { $ref: '#/components/responses/RateLimited' }
+        '503':
+          description: RESOURCE_BUSY (lock contention; retry after Retry-After seconds)
+          headers:
+            Retry-After: { schema: { type: integer } }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
 
 components:
   securitySchemes:
@@ -2151,6 +2169,7 @@ components:
         - IDEMPOTENCY_KEY_INVALID # 400
         - IDEMPOTENCY_KEY_REUSED # 422
         - IDEMPOTENCY_REQUEST_IN_PROGRESS # 409
+        - RESOURCE_BUSY # 503
 
   responses:
     RateLimited:

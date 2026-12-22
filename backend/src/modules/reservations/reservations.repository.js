@@ -4,18 +4,20 @@ import { ReservationSeat } from './reservation.model.js';
 
 /**
  * Inserts an ACTIVE reservation that expires holdMinutes after the transaction's start
- * (database clock, so created_at and expires_at share one clock). Fails with
- * UniqueConstraintError on reservations_reference_uq if the reference is taken.
+ * (database clock, so created_at and expires_at share one clock). If the reference is already
+ * taken nothing is inserted and undefined is returned (the caller draws a new one); the
+ * transaction stays usable.
  * @param {{ reference: string, userId: string, showId: string, holdMinutes: number }} values
  * @param {import('sequelize').Transaction} transaction
  * @returns {Promise<{ id: string, reference: string, status: string, expiresAt: Date,
- *   createdAt: Date }>}
+ *   createdAt: Date } | undefined>}
  */
 export async function insertReservation({ reference, userId, showId, holdMinutes }, transaction) {
   const [row] = await sequelize.query(
     `
     INSERT INTO reservations (reference, user_id, show_id, expires_at)
     VALUES (:reference, :userId, :showId, now() + make_interval(mins => :holdMinutes))
+    ON CONFLICT (reference) DO NOTHING
     RETURNING id, reference, status, expires_at AS "expiresAt", created_at AS "createdAt"
     `,
     {

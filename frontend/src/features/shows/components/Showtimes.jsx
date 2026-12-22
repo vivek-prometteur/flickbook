@@ -2,13 +2,14 @@ import { useQuery } from '@tanstack/react-query';
 import { Link, useSearchParams } from 'react-router';
 import { errorMessage } from '@/lib/formErrors';
 import { listShowsForMovie } from '../api/showsApi';
-import { formatPaise, localDate, localTime } from '../format';
+import { formatPaise, localDate, localTime, shortDate } from '../format';
 
 const DATE_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
 
 /**
- * Showtimes of one movie in the city from ?city=, on ?date= (default: today, chosen by the
- * API). Times are on each theatre's clock. Each time links to its show page.
+ * Showtimes of one movie in the city from ?city=, on ?date=. The API lists the upcoming dates
+ * that have shows; they are offered as buttons, and without ?date= the API picks the first of
+ * them. Times are on each theatre's clock. Each time links to its show page.
  * @param {{ movieId: string }} props
  */
 export function Showtimes({ movieId }) {
@@ -43,16 +44,24 @@ export function Showtimes({ movieId }) {
 
   return (
     <section className="space-y-3">
-      <div className="flex flex-wrap items-center gap-3">
-        <h2 className="text-xl font-semibold">Showtimes</h2>
-        <input
-          type="date"
-          aria-label="Date"
-          value={date || query.data?.date || ''}
-          onChange={(event) => setDate(event.target.value)}
-          className="rounded border px-2 py-1 text-sm"
-        />
-      </div>
+      <h2 className="text-xl font-semibold">Showtimes</h2>
+      {query.isSuccess && query.data.dates.length > 0 && (
+        <div role="group" aria-label="Date" className="flex flex-wrap gap-2">
+          {query.data.dates.map((day) => (
+            <button
+              key={day}
+              type="button"
+              aria-pressed={day === query.data.date}
+              onClick={() => setDate(day)}
+              className={`rounded border px-3 py-1 text-sm ${
+                day === query.data.date ? 'bg-primary text-primary-foreground' : 'hover:bg-muted'
+              }`}
+            >
+              {shortDate(day)}
+            </button>
+          ))}
+        </div>
+      )}
 
       {query.isPending && <p>Loading…</p>}
       {query.isError && (
@@ -60,9 +69,12 @@ export function Showtimes({ movieId }) {
           {errorMessage(query.error)}
         </p>
       )}
-      {query.isSuccess && query.data.theatres.length === 0 && (
+      {query.isSuccess && query.data.dates.length === 0 && (
+        <p className="text-sm text-muted-foreground">No upcoming shows in this city.</p>
+      )}
+      {query.isSuccess && query.data.dates.length > 0 && query.data.theatres.length === 0 && (
         <p className="text-sm text-muted-foreground">
-          No shows on {localDate(query.data.date)} in this city.
+          No shows on {localDate(query.data.date)}; pick one of the dates above.
         </p>
       )}
       {query.isSuccess &&

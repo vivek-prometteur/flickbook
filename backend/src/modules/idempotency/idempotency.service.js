@@ -74,6 +74,7 @@ export async function begin({ scope, userId, key, body }) {
       code: ErrorCodes.IDEMPOTENCY_REQUEST_IN_PROGRESS,
       status: 409,
       message: 'A request with this Idempotency-Key is still being processed; retry shortly',
+      retryAfterSeconds: 1,
     });
   }
   throw new Error('Idempotency key could not be claimed');

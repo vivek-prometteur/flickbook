@@ -54,6 +54,8 @@ export const ErrorCodes = Object.freeze({
   IDEMPOTENCY_KEY_INVALID: 'IDEMPOTENCY_KEY_INVALID',
   IDEMPOTENCY_KEY_REUSED: 'IDEMPOTENCY_KEY_REUSED',
   IDEMPOTENCY_REQUEST_IN_PROGRESS: 'IDEMPOTENCY_REQUEST_IN_PROGRESS',
+  // Lock contention (S5-06)
+  RESOURCE_BUSY: 'RESOURCE_BUSY',
 });
 
 /** An expected error whose code, status and message are safe to send to the client. */
@@ -65,13 +67,15 @@ export class AppError extends Error {
    * @param {string} params.message Client-safe message.
    * @param {unknown} [params.details] Client-safe structured details (e.g. field errors).
    * @param {unknown} [params.cause] Underlying error, logged but never sent.
+   * @param {number} [params.retryAfterSeconds] Sent as the Retry-After header.
    */
-  constructor({ code, status, message, details, cause }) {
+  constructor({ code, status, message, details, cause, retryAfterSeconds }) {
     super(message, { cause });
     this.name = 'AppError';
     this.code = code;
     this.status = status;
     this.details = details;
+    this.retryAfterSeconds = retryAfterSeconds;
   }
 
   static notFound(message = 'Resource not found') {

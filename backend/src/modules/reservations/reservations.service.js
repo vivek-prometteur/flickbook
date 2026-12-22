@@ -2,6 +2,7 @@ import { randomInt } from 'node:crypto';
 import { env } from '../../config/env.js';
 import { sequelize } from '../../config/database.js';
 import { AppError, ErrorCodes } from '../../shared/errors/AppError.js';
+import { setLockTimeout, withLockRetry } from '../../shared/utils/lockRetry.js';
 import * as showsService from '../shows/shows.service.js';
 import * as reservationsRepository from './reservations.repository.js';
 
@@ -58,6 +59,24 @@ function checkActiveLimits(live, showId) {
   }
 }
 
+const REFERENCE_ATTEMPTS = 3;
+
+/**
+ * Inserts the reservation with a fresh random reference, drawing a new one if it is already
+ * taken (ON CONFLICT DO NOTHING, so a collision never aborts the transaction). 32^8 values make
+ * even one collision very unlikely; three in a row means something is wrong.
+ */
+async function insertWithFreshReference(values, transaction) {
+  for (let i = 0; i < REFERENCE_ATTEMPTS; i += 1) {
+    const row = await reservationsRepository.insertReservation(
+      { ...values, reference: newReservationReference() },
+      transaction,
+    );
+    if (row) return row;
+  }
+  throw new Error(`No free reservation reference after ${REFERENCE_ATTEMPTS} attempts`);
+}
+
 function toReservation(reservation, showId, seats) {
   const lines = seats
     .map(({ seatId, rowLabel, seatNumber, category, pricePaise }) => ({
@@ -91,13 +110,27 @@ function toReservation(reservation, showId, seats) {
  *    lines with the price snapshot (R10), and mark the seats RESERVED by it.
  * Prices come from show_seats, never from the client. Concurrent requests for the same seat
  * queue on its row lock; the first to commit wins, the others then see RESERVED → 409.
- * D3 (seat count) is checked by the request schema and the rate limit by the route (S5-04).
- * Not yet here: idempotency (S5-05), lock_timeout and retries (S5-06),
- * reclaiming expired holds (S5-08), expiry jobs and seat events (Sprint 6+).
+ * D3 (seat count) is checked by the request schema, the rate limit by the route (S5-04) and
+ * retries of the same request by the idempotency middleware (S5-05).
+ * Lock handling (S5-06): every lock wait is capped by DB_LOCK_TIMEOUT_MS (SET LOCAL
+ * lock_timeout, the first statement); a deadlock (40P01) or lock timeout (55P03) rolls the
+ * transaction back and the whole of it runs again, at most DB_LOCK_RETRY_MAX times with jitter,
+ * then 503 RESOURCE_BUSY. Business refusals (404/409) are never retried.
+ * Not yet here: reclaiming expired holds (S5-08), expiry jobs and seat events (Sprint 6+).
  * @param {{ userId: string, showId: string, seatIds: string[] }} params
  */
 export async function createReservation({ userId, showId, seatIds }) {
+  return withLockRetry(() => holdSeats({ userId, showId, seatIds }), {
+    label: 'reservations:create',
+    retries: env.DB_LOCK_RETRY_MAX,
+    baseDelayMs: env.DB_LOCK_RETRY_BASE_DELAY_MS,
+  });
+}
+
+/** One attempt of createReservation: a single transaction. */
+function holdSeats({ userId, showId, seatIds }) {
   return sequelize.transaction(async (transaction) => {
+    await setLockTimeout(transaction, env.DB_LOCK_TIMEOUT_MS);
     await reservationsRepository.lockUserReservations(userId, transaction);
     checkActiveLimits(
       await reservationsRepository.findLiveReservationsOfUser(userId, transaction),
@@ -105,13 +138,8 @@ export async function createReservation({ userId, showId, seatIds }) {
     );
     await showsService.lockShowForReservation(showId, transaction);
     const seats = await showsService.lockSeatsForReservation(showId, seatIds, transaction);
-    const reservation = await reservationsRepository.insertReservation(
-      {
-        reference: newReservationReference(),
-        userId,
-        showId,
-        holdMinutes: env.RESERVATION_HOLD_MINUTES,
-      },
+    const reservation = await insertWithFreshReference(
+      { userId, showId, holdMinutes: env.RESERVATION_HOLD_MINUTES },
       transaction,
     );
     await reservationsRepository.insertReservationSeats(

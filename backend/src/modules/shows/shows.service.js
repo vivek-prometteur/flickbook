@@ -373,23 +373,35 @@ function toListedShow(row) {
   };
 }
 
+/** Most upcoming show dates listed by listShowsForMovie (two weeks of daily shows). */
+const SHOWTIME_DATES_LIMIT = 14;
+
 /**
  * Customer showtimes (S4-08): a movie's bookable shows in one city on one date, grouped by
  * theatre (by name), shows by start. Only bookable shows (SCHEDULED, before the D2 cutoff, at
- * request time). `date` is a calendar date on each theatre's own clock; default is today in
- * CATALOGUE_TIMEZONE. Unknown or archived movie → 404 MOVIE_NOT_FOUND; an unknown city or a
- * day with no shows gives an empty list. Not cached: the answer changes as cutoffs pass.
+ * request time). `date` is a calendar date on each theatre's own clock. `dates` lists the
+ * next SHOWTIME_DATES_LIMIT local dates that have bookable shows, so the client can offer them;
+ * without `date` the first of them is used (today in CATALOGUE_TIMEZONE if there are none).
+ * Unknown or archived movie → 404 MOVIE_NOT_FOUND; an unknown city or a day with no shows gives
+ * an empty list. Not cached: the answer changes as cutoffs pass.
  * @param {{ movieId: string, cityId: string, date?: string }} params
  * @param {{ now?: DateTime }} [options] Injected clock.
  */
 export async function listShowsForMovie({ movieId, cityId, date }, { now = DateTime.now() } = {}) {
   await orNotFound(moviesService.getPublicMovie(movieId), movieNotFound);
-  const day = date ?? moviesService.catalogueToday(now);
+  const startsAfter = bookableStartsAfter(now);
+  const dates = await showsRepository.findBookableDatesForMovie({
+    movieId,
+    cityId,
+    startsAfter,
+    limit: SHOWTIME_DATES_LIMIT,
+  });
+  const day = date ?? dates[0] ?? moviesService.catalogueToday(now);
   const rows = await showsRepository.findBookableShowsForMovie({
     movieId,
     cityId,
     date: day,
-    startsAfter: bookableStartsAfter(now),
+    startsAfter,
   });
 
   const theatres = [];
@@ -407,7 +419,7 @@ export async function listShowsForMovie({ movieId, cityId, date }, { now = DateT
     }
     group.shows.push(toListedShow(row));
   }
-  return { movieId, cityId, date: day, theatres };
+  return { movieId, cityId, date: day, dates, theatres };
 }
 
 /**

@@ -215,6 +215,32 @@ const PRICES_JSON = `(
 )`;
 
 /**
+ * The local dates (each theatre's clock, 'YYYY-MM-DD', ascending) on which a movie has at least
+ * one bookable show in a city, at most `limit` of them. Uses shows_movie_start_idx
+ * (movie_id, start_time WHERE SCHEDULED) for the start_time > startsAfter range.
+ * @param {{ movieId: string, cityId: string, startsAfter: Date, limit: number }} params
+ * @returns {Promise<string[]>}
+ */
+export async function findBookableDatesForMovie({ movieId, cityId, startsAfter, limit }) {
+  const rows = await sequelize.query(
+    `
+    SELECT DISTINCT to_char(s.start_time AT TIME ZONE t.timezone, 'YYYY-MM-DD') AS day
+    FROM shows s
+    JOIN screens sc ON sc.id = s.screen_id
+    JOIN theatres t ON t.id = sc.theatre_id
+    WHERE s.movie_id = :movieId
+      AND s.status = 'SCHEDULED'
+      AND s.start_time > :startsAfter
+      AND t.city_id = :cityId
+    ORDER BY day
+    LIMIT :limit
+    `,
+    { replacements: { movieId, cityId, startsAfter, limit }, type: QueryTypes.SELECT },
+  );
+  return rows.map((row) => row.day);
+}
+
+/**
  * A movie's bookable shows in one city on one local date, theatre by name then start time.
  * "On date" = the start's calendar date on its theatre's clock; the UTC window around it only
  * lets shows_movie_start_idx narrow the rows first (zones run from UTC-12 to UTC+14).

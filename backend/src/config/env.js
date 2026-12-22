@@ -77,6 +77,13 @@ export const envSchema = z.object({
   RESERVATION_RATE_LIMIT: z.coerce.number().int().positive().default(20),
   RESERVATION_RATE_LIMIT_WINDOW_SECONDS: z.coerce.number().int().positive().default(600),
 
+  // Row-lock handling (S5-06, CLAUDE.md §4.2): longest wait for one lock in a seat-claiming
+  // transaction, then up to DB_LOCK_RETRY_MAX whole-transaction retries (40P01/55P03 only) with
+  // random waits of 0..base*2^n ms.
+  DB_LOCK_TIMEOUT_MS: z.coerce.number().int().min(50).max(30000).default(2000),
+  DB_LOCK_RETRY_MAX: z.coerce.number().int().min(0).max(3).default(3),
+  DB_LOCK_RETRY_BASE_DELAY_MS: z.coerce.number().int().min(1).max(1000).default(50),
+
   // Idempotency keys (S5-05, R3): how long a key and its stored response are kept.
   IDEMPOTENCY_KEY_TTL_HOURS: z.coerce.number().int().min(1).max(720).default(24),
 

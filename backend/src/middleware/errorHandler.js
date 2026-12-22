@@ -46,6 +46,9 @@ export function errorHandler(error, req, res, next) {
     (req.log ?? console).error({ err: appError.cause ?? appError }, 'Request failed');
   }
 
+  if (appError.retryAfterSeconds !== undefined) {
+    res.set('Retry-After', String(appError.retryAfterSeconds));
+  }
   res.status(appError.status).json({
     error: {
       code: appError.code,
