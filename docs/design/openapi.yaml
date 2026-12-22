@@ -1995,6 +1995,7 @@ components:
         - SHOW_NOT_EDITABLE # 409
         - LAYOUT_HAS_ACTIVE_SEATS # 409
         - SHOW_PRICE_MISSING # 409
+        - RESERVATION_STATE_CONFLICT # 409
 
   responses:
     RateLimited:
