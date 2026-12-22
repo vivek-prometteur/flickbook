@@ -36,3 +36,37 @@ export async function insertReservation({ reference, userId, showId, holdMinutes
 export async function insertReservationSeats(rows, transaction) {
   await ReservationSeat.bulkCreate(rows, { transaction, returning: false });
 }
+
+/**
+ * Takes a transaction-scoped advisory lock for the user's reservations, so two hold requests of
+ * the same user run one after the other and the D4 count cannot be passed twice. Different
+ * users never wait for each other. Taken first in the reservation transaction (before the show
+ * and seat locks); released at commit or rollback.
+ * @param {string} userId
+ * @param {import('sequelize').Transaction} transaction
+ */
+export async function lockUserReservations(userId, transaction) {
+  await sequelize.query(`SELECT pg_advisory_xact_lock(hashtextextended(:key, 0))`, {
+    replacements: { key: `reservations:user:${userId}` },
+    type: QueryTypes.SELECT,
+    transaction,
+  });
+}
+
+/**
+ * The user's holds that still count: ACTIVE and not past expires_at at the transaction's clock
+ * (an ACTIVE row past its expiry is already expired, R2, even before the sweeper runs).
+ * @param {string} userId
+ * @param {import('sequelize').Transaction} transaction
+ * @returns {Promise<Array<{ id: string, showId: string }>>}
+ */
+export function findLiveReservationsOfUser(userId, transaction) {
+  return sequelize.query(
+    `
+    SELECT id, show_id AS "showId" FROM reservations
+    WHERE user_id = :userId AND status = 'ACTIVE' AND expires_at > now()
+    ORDER BY created_at
+    `,
+    { replacements: { userId }, type: QueryTypes.SELECT, transaction },
+  );
+}

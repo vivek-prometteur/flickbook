@@ -24,8 +24,9 @@ function accountKey(email) {
  * @param {string} options.name Unique per limiter; becomes the Redis prefix `rl:<name>:`.
  * @param {number} options.limit Requests allowed per window.
  * @param {number} options.windowSeconds
- * @param {'ip' | 'account'} options.keyBy 'account' reads the validated body's email, so put
- *   the limiter after validate().
+ * @param {'ip' | 'account' | 'user'} options.keyBy 'account' reads the validated body's email,
+ *   so put the limiter after validate(); 'user' reads the access token's user id, so put it
+ *   after authenticate.
  * @param {boolean} [options.countFailuresOnly] Count only responses with status >= 400 (a
  *   successful login does not use up the account's allowance).
  * @returns {import('express').RequestHandler}
@@ -57,6 +58,18 @@ export function createRateLimiter({
           );
         }
         return accountKey(email);
+      },
+    }),
+    ...(keyBy === 'user' && {
+      keyGenerator: (req) => {
+        const userId = req.auth?.userId;
+        // Wiring bug: without authenticate first, every request would share one key.
+        if (typeof userId !== 'string' || userId === '') {
+          throw new Error(
+            `Rate limiter "${name}" needs req.auth.userId; put it after authenticate`,
+          );
+        }
+        return userId;
       },
     }),
     store: new RedisStore({

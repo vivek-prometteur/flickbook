@@ -1389,6 +1389,13 @@ paths:
         Prices are the show's snapshots, never taken from the request; `totalPaise` is their
         sum (fees come at payment). The database settles concurrent requests for the same
         seat: one wins, the others get 409 `SEATS_UNAVAILABLE`.
+        Limits: at most `RESERVATION_MAX_SEATS` seats (D3: 10; more → 400). A customer may
+        have at most `RESERVATION_MAX_ACTIVE_PER_SHOW` live holds for one show (D4: 1; else
+        409 `SHOW_RESERVATION_EXISTS` with `details.reservationId`, the hold to resume) and
+        `RESERVATION_MAX_ACTIVE_TOTAL` overall (D4: 2; else 409 `RESERVATION_LIMIT_REACHED`
+        with `details.max`). A hold past `expiresAt` no longer counts. Attempts are rate limited
+        per customer (`RESERVATION_RATE_LIMIT` per `RESERVATION_RATE_LIMIT_WINDOW_SECONDS`,
+        default 20 per 10 minutes; else 429).
       operationId: createReservation
       security:
         - bearerAuth: []
@@ -1417,10 +1424,13 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/ErrorResponse' }
         '409':
-          description: SHOW_NOT_BOOKABLE or SEATS_UNAVAILABLE (`details.seatIds`)
+          description: >-
+            SHOW_NOT_BOOKABLE, SEATS_UNAVAILABLE (`details.seatIds`), SHOW_RESERVATION_EXISTS
+            (`details.reservationId`) or RESERVATION_LIMIT_REACHED (`details.max`)
           content:
             application/json:
               schema: { $ref: '#/components/schemas/ErrorResponse' }
+        '429': { $ref: '#/components/responses/RateLimited' }
 
 components:
   securitySchemes:
@@ -1873,9 +1883,10 @@ components:
         seatIds:
           type: array
           minItems: 1
+          maxItems: 10
           uniqueItems: true
           items: { type: string, format: uuid }
-          description: Physical seat ids from the seat map.
+          description: Physical seat ids from the seat map; at most RESERVATION_MAX_SEATS (D3).
 
     ReservationStatus:
       type: string
@@ -2101,6 +2112,8 @@ components:
         - SHOW_NOT_BOOKABLE # 409
         - SEAT_NOT_FOUND # 404
         - SEATS_UNAVAILABLE # 409
+        - SHOW_RESERVATION_EXISTS # 409
+        - RESERVATION_LIMIT_REACHED # 409
 
   responses:
     RateLimited:

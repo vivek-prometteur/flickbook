@@ -67,6 +67,15 @@ export const envSchema = z.object({
 
   // Reservations (S5). D1: a seat hold lasts this many minutes, no extension.
   RESERVATION_HOLD_MINUTES: z.coerce.number().int().min(1).max(60).default(8),
+  // D3: seats in one reservation. D4: holds a user may have ACTIVE (not past expires_at) at
+  // once, per show and overall.
+  RESERVATION_MAX_SEATS: z.coerce.number().int().min(1).max(50).default(10),
+  RESERVATION_MAX_ACTIVE_PER_SHOW: z.coerce.number().int().min(1).max(10).default(1),
+  RESERVATION_MAX_ACTIVE_TOTAL: z.coerce.number().int().min(1).max(20).default(2),
+  // Abuse guard on POST /reservations (R17, spec 12.7): attempts per user per window, every
+  // attempt counted (successes and refusals).
+  RESERVATION_RATE_LIMIT: z.coerce.number().int().positive().default(20),
+  RESERVATION_RATE_LIMIT_WINDOW_SECONDS: z.coerce.number().int().positive().default(600),
 
   SHUTDOWN_TIMEOUT_MS: z.coerce.number().int().positive().default(10000),
 });
