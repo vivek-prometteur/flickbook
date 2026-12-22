@@ -1396,9 +1396,19 @@ paths:
         with `details.max`). A hold past `expiresAt` no longer counts. Attempts are rate limited
         per customer (`RESERVATION_RATE_LIMIT` per `RESERVATION_RATE_LIMIT_WINDOW_SECONDS`,
         default 20 per 10 minutes; else 429).
+        Idempotent (R3): send a new `Idempotency-Key` (UUID) for each new hold attempt and
+        the same key when retrying it. A retry with the same key and body gets the first
+        response back (same status and body, header `Idempotent-Replayed: true`) and never
+        holds again; while the first is still running → 409
+        `IDEMPOTENCY_REQUEST_IN_PROGRESS`; same key with a different body → 422
+        `IDEMPOTENCY_KEY_REUSED`. Responses below 500 are kept for
+        `IDEMPOTENCY_KEY_TTL_HOURS` (24); a 5xx frees the key for a retry. Keys are per
+        customer.
       operationId: createReservation
       security:
         - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
       requestBody:
         required: true
         content:
@@ -1409,13 +1419,18 @@ paths:
               seatIds: [9b2e4c1a-0f6d-4e7b-8c3a-5d1e2f3a4b5c, a1c3e5f7-2b4d-4f6a-8c0e-1d3f5a7b9c2e]
       responses:
         '201':
-          description: Seats held
+          description: Seats held (or the replay of an earlier identical request)
           headers:
             X-Request-Id: { $ref: '#/components/headers/XRequestId' }
+            Idempotent-Replayed: { $ref: '#/components/headers/IdempotentReplayed' }
           content:
             application/json:
               schema: { $ref: '#/components/schemas/ReservationResponse' }
-        '400': { $ref: '#/components/responses/ValidationError' }
+        '400':
+          description: VALIDATION_ERROR, or IDEMPOTENCY_KEY_INVALID (header missing or malformed)
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
         '401': { $ref: '#/components/responses/Unauthenticated' }
         '403': { $ref: '#/components/responses/Forbidden' }
         '404':
@@ -1426,7 +1441,13 @@ paths:
         '409':
           description: >-
             SHOW_NOT_BOOKABLE, SEATS_UNAVAILABLE (`details.seatIds`), SHOW_RESERVATION_EXISTS
-            (`details.reservationId`) or RESERVATION_LIMIT_REACHED (`details.max`)
+            (`details.reservationId`), RESERVATION_LIMIT_REACHED (`details.max`) or
+            IDEMPOTENCY_REQUEST_IN_PROGRESS. A replayed refusal carries Idempotent-Replayed.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+        '422':
+          description: IDEMPOTENCY_KEY_REUSED
           content:
             application/json:
               schema: { $ref: '#/components/schemas/ErrorResponse' }
@@ -1454,6 +1475,9 @@ components:
         (`fb_csrf` is readable by the web app, which echoes it in `X-CSRF-Token`.)
       schema: { type: string }
 
+    IdempotentReplayed:
+      description: Present (value `true`) when the response is a replay for a reused Idempotency-Key.
+      schema: { type: string, enum: ['true'] }
     XRequestId:
       description: Correlation ID for this request; also present in the server logs.
       schema: { type: string }
@@ -1473,6 +1497,16 @@ components:
         Value of the `fb_csrf` cookie. Required whenever the `fb_refresh` cookie is sent;
         missing or wrong gives 403 CSRF_FAILED.
       schema: { type: string }
+
+    IdempotencyKey:
+      name: Idempotency-Key
+      in: header
+      required: true
+      description: |
+        A new random value (UUID v4 recommended) for each new request; the same value when
+        retrying that request. 1–255 visible ASCII characters; missing or malformed gives 400
+        IDEMPOTENCY_KEY_INVALID.
+      schema: { type: string, minLength: 1, maxLength: 255 }
 
   schemas:
     ReadinessResponse:
@@ -2114,6 +2148,9 @@ components:
         - SEATS_UNAVAILABLE # 409
         - SHOW_RESERVATION_EXISTS # 409
         - RESERVATION_LIMIT_REACHED # 409
+        - IDEMPOTENCY_KEY_INVALID # 400
+        - IDEMPOTENCY_KEY_REUSED # 422
+        - IDEMPOTENCY_REQUEST_IN_PROGRESS # 409
 
   responses:
     RateLimited:

@@ -77,6 +77,9 @@ export const envSchema = z.object({
   RESERVATION_RATE_LIMIT: z.coerce.number().int().positive().default(20),
   RESERVATION_RATE_LIMIT_WINDOW_SECONDS: z.coerce.number().int().positive().default(600),
 
+  // Idempotency keys (S5-05, R3): how long a key and its stored response are kept.
+  IDEMPOTENCY_KEY_TTL_HOURS: z.coerce.number().int().min(1).max(720).default(24),
+
   SHUTDOWN_TIMEOUT_MS: z.coerce.number().int().positive().default(10000),
 });
 

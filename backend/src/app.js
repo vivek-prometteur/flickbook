@@ -55,7 +55,7 @@ export function createApp({ logger, corsOrigins, readinessChecks }) {
     cors({
       origin: corsOrigins,
       credentials: true,
-      exposedHeaders: ['X-Request-Id'],
+      exposedHeaders: ['X-Request-Id', 'Idempotent-Replayed'],
     }),
   );
   // Raw-body parsing for the Razorpay webhook will be mounted before this line (S7-06).
