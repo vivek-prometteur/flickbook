@@ -21,6 +21,9 @@ const testEnv = {
   AUTH_REGISTER_IP_LIMIT: '10000',
   AUTH_REGISTER_ACCOUNT_LIMIT: '10000',
   AUTH_REFRESH_IP_LIMIT: '10000',
+  // The concurrency suite (S5-09) runs 50 transactions at once; with the default pool of 10 they
+  // would queue for a connection instead of contending for the row lock.
+  DB_POOL_MAX: '60',
 };
 
 export default defineConfig({
