@@ -66,7 +66,9 @@ export const ShowSeatStatus = Object.freeze({
 
 /**
  * One seat of one show (migration 20261217500000): the inventory row Sprint 5 locks and claims.
- * price_paise is the snapshot from show_pricing.
+ * price_paise is the snapshot from show_pricing. reservationId (migration 20261222100000) names
+ * the reservation holding (RESERVED) or confirmed for (BOOKED) the seat; null when AVAILABLE.
+ * Status + reservationId together are the authoritative seat claim (R2).
  */
 export class ShowSeat extends Model {}
 
@@ -81,6 +83,7 @@ ShowSeat.init(
       allowNull: false,
       defaultValue: ShowSeatStatus.AVAILABLE,
     },
+    reservationId: { type: DataTypes.UUID, allowNull: true },
   },
   { sequelize, tableName: 'show_seats', modelName: 'ShowSeat' },
 );
