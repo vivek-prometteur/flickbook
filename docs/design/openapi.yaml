@@ -1675,6 +1675,73 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/ErrorResponse' }
 
+  /api/v1/payments/verify:
+    post:
+      tags: [Payments]
+      summary: Report what Razorpay Checkout returned (CUSTOMER only)
+      description: |
+        Called by the browser after Razorpay Checkout's success handler. A hint for the server,
+        never proof: it **never creates a booking** and never changes the reservation.
+        The payment must be yours (else 404 `PAYMENT_NOT_FOUND`, like an unknown id). The server
+        checks `razorpaySignature` = HMAC-SHA256(`<the payment's stored order id>|<razorpayPaymentId>`,
+        key secret) in constant time, and `razorpayOrderId` must equal the stored order id; any
+        mismatch → 400 `PAYMENT_SIGNATURE_INVALID`, nothing written.
+        With a valid signature the server reads the payment from Razorpay itself (no database
+        transaction open meanwhile) and records the outcome: captured for exactly the payment's
+        amount and currency on its order → `SUCCEEDED`; failed → `FAILED`; another amount,
+        currency or order, or already refunded → `REQUIRES_RECONCILIATION`; authorized / created
+        → unchanged (`PENDING`; the capture arrives later). Stale or duplicate reports never move
+        a payment backwards. An already `SUCCEEDED` payment is returned without a gateway call.
+        Gateway timeout / 5xx → 503 `PAYMENT_GATEWAY_UNAVAILABLE`, refusal → 502
+        `PAYMENT_GATEWAY_ERROR`; the payment is unchanged in both cases. Clients keep polling
+        `GET /payments/{paymentId}` either way.
+        Idempotent by nature (no Idempotency-Key). Rate limited per customer
+        (`PAYMENT_VERIFY_RATE_LIMIT` per `PAYMENT_VERIFY_RATE_LIMIT_WINDOW_SECONDS`, default 30 per
+        10 minutes; else 429).
+      operationId: verifyPayment
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/VerifyPaymentRequest' }
+      responses:
+        '200':
+          description: The payment as stored after the check
+          headers:
+            X-Request-Id: { $ref: '#/components/headers/XRequestId' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/PaymentResponse' }
+        '400':
+          description: VALIDATION_ERROR or PAYMENT_SIGNATURE_INVALID
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404':
+          description: PAYMENT_NOT_FOUND (unknown, or not yours)
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+        '502':
+          description: PAYMENT_GATEWAY_ERROR (the gateway refused the lookup)
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+        '503':
+          description: >-
+            PAYMENT_GATEWAY_UNAVAILABLE (gateway unreachable, slow or not configured) or
+            RESOURCE_BUSY; retry after Retry-After seconds
+          headers:
+            Retry-After: { schema: { type: integer } }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+
   /api/v1/payments/{paymentId}:
     get:
       tags: [Payments]
@@ -1682,7 +1749,8 @@ paths:
       description: |
         The payment as the server recorded it. Clients poll this after Razorpay Checkout and show
         only this status: `SUCCEEDED` is set by the server after a verified gateway confirmation,
-        never by the browser. While `PENDING`, keep polling. Another customer's payment returns
+        never by the browser (`POST /payments/verify` and, from S7-06, the webhook). While
+        `PENDING`, keep polling. Another customer's payment returns
         404 `PAYMENT_NOT_FOUND`, exactly like an unknown id.
       operationId: getPayment
       security:
@@ -2343,6 +2411,18 @@ components:
             payment: { $ref: '#/components/schemas/Payment' }
             checkout: { $ref: '#/components/schemas/PaymentCheckout' }
 
+    VerifyPaymentRequest:
+      type: object
+      description: >-
+        `paymentId` is ours; the other three are Razorpay Checkout's `razorpay_order_id`,
+        `razorpay_payment_id` and `razorpay_signature`.
+      required: [paymentId, razorpayOrderId, razorpayPaymentId, razorpaySignature]
+      properties:
+        paymentId: { type: string, format: uuid }
+        razorpayOrderId: { type: string, pattern: '^order_[A-Za-z0-9]{1,40}$' }
+        razorpayPaymentId: { type: string, pattern: '^pay_[A-Za-z0-9]{1,40}$' }
+        razorpaySignature: { type: string, pattern: '^[0-9a-fA-F]{64}$' }
+
     PaymentResponse:
       type: object
       required: [data]
@@ -2555,6 +2635,7 @@ components:
         - PAYMENT_GATEWAY_ERROR # 502
         - PAYMENT_GATEWAY_UNAVAILABLE # 503
         - PAYMENT_NOT_FOUND # 404
+        - PAYMENT_SIGNATURE_INVALID # 400
         - IDEMPOTENCY_KEY_INVALID # 400
         - IDEMPOTENCY_KEY_REUSED # 422
         - IDEMPOTENCY_REQUEST_IN_PROGRESS # 409

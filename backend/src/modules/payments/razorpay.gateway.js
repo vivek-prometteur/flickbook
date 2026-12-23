@@ -8,6 +8,7 @@
 //   happened at Razorpay → never FAILED, the caller records REQUIRES_RECONCILIATION (§4.7);
 // - GatewayError kind NOT_CONFIGURED: no keys; nothing was sent.
 // Keys and responses are never logged here.
+import { createHmac, timingSafeEqual } from 'node:crypto';
 import Razorpay from 'razorpay';
 import { env } from '../../config/env.js';
 
@@ -112,6 +113,48 @@ export async function createOrder({ amountPaise, currency, receipt, notes }) {
       amountPaise: order.amount,
       currency: order.currency,
       status: order.status,
+    };
+  } catch (error) {
+    throw toGatewayError(error);
+  }
+}
+
+/**
+ * Checks the signature Razorpay Checkout returns to the browser after a payment (S7-05; Razorpay
+ * docs: HMAC-SHA256 of `<order_id>|<payment_id>` with the key secret, hex). The caller passes
+ * OUR stored order id, never the one the browser sent. Compared in constant time; a value of
+ * another length or not hex is simply invalid. Proves only that Razorpay issued this payment id
+ * for this order, not that money was captured.
+ * @param {{ orderId: string, paymentId: string, signature: string }} params
+ * @returns {boolean}
+ */
+export function verifyCheckoutSignature({ orderId, paymentId, signature }) {
+  if (!isGatewayConfigured()) throw new GatewayError(GatewayErrorKind.NOT_CONFIGURED);
+  const expected = createHmac('sha256', env.RAZORPAY_KEY_SECRET)
+    .update(`${orderId}|${paymentId}`)
+    .digest();
+  if (typeof signature !== 'string' || !/^[0-9a-f]{64}$/i.test(signature)) return false;
+  return timingSafeEqual(expected, Buffer.from(signature, 'hex'));
+}
+
+/**
+ * Reads one payment from Razorpay (authoritative status and amount).
+ * @param {string} paymentId Razorpay payment id (pay_…).
+ * @returns {Promise<{ paymentId: string, orderId: string | null, status: string,
+ *   amountPaise: number, currency: string }>} status: created | authorized | captured |
+ *   refunded | failed (Razorpay payment states).
+ * @throws {GatewayError}
+ */
+export async function fetchPayment(paymentId) {
+  const razorpay = getClient();
+  try {
+    const payment = await withDeadline(razorpay.payments.fetch(paymentId));
+    return {
+      paymentId: payment.id,
+      orderId: payment.order_id ?? null,
+      status: payment.status,
+      amountPaise: payment.amount,
+      currency: payment.currency,
     };
   } catch (error) {
     throw toGatewayError(error);

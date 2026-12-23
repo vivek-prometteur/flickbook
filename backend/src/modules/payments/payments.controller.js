@@ -8,6 +8,14 @@ export async function createOrder(req, res) {
   res.status(created ? 201 : 200).json({ data: { payment, checkout } });
 }
 
+export async function verify(req, res) {
+  const payment = await paymentsService.verifyPayment({
+    userId: req.auth.userId,
+    ...req.valid.body,
+  });
+  res.json({ data: { payment } });
+}
+
 export async function get(req, res) {
   const payment = await paymentsService.getPayment({
     userId: req.auth.userId,

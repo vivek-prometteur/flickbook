@@ -84,7 +84,7 @@ export function usePayment(reservation) {
       razorpayPaymentId: response.razorpay_payment_id,
       razorpaySignature: response.razorpay_signature,
     }).catch(() => {
-      // Only a hint; the payment status from the server decides (S7-05 not built yet).
+      // Only a hint; the payment status from the server decides (polling below).
     });
   }
 

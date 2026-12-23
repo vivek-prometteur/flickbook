@@ -133,6 +133,9 @@ export const envSchema = z.object({
   // POST /payments/orders attempts per user per window (protects the gateway quota).
   PAYMENT_ORDER_RATE_LIMIT: z.coerce.number().int().positive().default(20),
   PAYMENT_ORDER_RATE_LIMIT_WINDOW_SECONDS: z.coerce.number().int().positive().default(600),
+  // POST /payments/verify calls per user per window (each valid one reads the gateway).
+  PAYMENT_VERIFY_RATE_LIMIT: z.coerce.number().int().positive().default(30),
+  PAYMENT_VERIFY_RATE_LIMIT_WINDOW_SECONDS: z.coerce.number().int().positive().default(600),
 
   SHUTDOWN_TIMEOUT_MS: z.coerce.number().int().positive().default(10000),
 });

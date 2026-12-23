@@ -73,22 +73,32 @@ export async function lockPaymentById(paymentId, transaction) {
 }
 
 /**
- * Writes a locked payment's new status and, when given, its gateway order id. The caller has
- * checked the transition.
+ * Writes a locked payment's new status and, when given, its gateway order id and captured
+ * gateway payment id. The caller has checked the transition.
  * @param {string} paymentId
- * @param {{ status: string, gatewayOrderId?: string }} changes
+ * @param {{ status: string, gatewayOrderId?: string, gatewayPaymentId?: string }} changes
  * @param {import('sequelize').Transaction} transaction
  */
-export async function updatePayment(paymentId, { status, gatewayOrderId }, transaction) {
+export async function updatePayment(
+  paymentId,
+  { status, gatewayOrderId, gatewayPaymentId },
+  transaction,
+) {
   const [row] = await sequelize.query(
     `UPDATE payments
      SET status = :status,
          gateway_order_id = COALESCE(:gatewayOrderId, gateway_order_id),
+         gateway_payment_id = COALESCE(:gatewayPaymentId, gateway_payment_id),
          updated_at = now()
      WHERE id = :paymentId
      RETURNING ${PAYMENT_COLUMNS}`,
     {
-      replacements: { paymentId, status, gatewayOrderId: gatewayOrderId ?? null },
+      replacements: {
+        paymentId,
+        status,
+        gatewayOrderId: gatewayOrderId ?? null,
+        gatewayPaymentId: gatewayPaymentId ?? null,
+      },
       type: QueryTypes.SELECT,
       transaction,
     },

@@ -158,6 +158,171 @@ export async function getPayment({ userId, paymentId }) {
   return toPayment(row);
 }
 
+/**
+ * What Razorpay's own record of a payment means for ours (S7-05). Only a capture of exactly our
+ * amount and currency on our order is SUCCEEDED; anything unexpected is never guessed
+ * (CLAUDE.md §4.7): REQUIRES_RECONCILIATION. `to` null = nothing to change yet (authorized or
+ * created: the capture or failure comes later, by webhook or reconciliation).
+ * @returns {{ to: string | null, eventType: string }}
+ */
+function outcomeOfGatewayPayment(payment, gatewayPayment) {
+  if (gatewayPayment.orderId !== payment.gatewayOrderId) {
+    return { to: PaymentStatus.REQUIRES_RECONCILIATION, eventType: 'verify.order_mismatch' };
+  }
+  switch (gatewayPayment.status) {
+    case 'captured':
+      if (
+        gatewayPayment.amountPaise !== payment.amountPaise ||
+        gatewayPayment.currency !== payment.currency
+      ) {
+        return { to: PaymentStatus.REQUIRES_RECONCILIATION, eventType: 'verify.amount_mismatch' };
+      }
+      return { to: PaymentStatus.SUCCEEDED, eventType: 'verify.captured' };
+    case 'failed':
+      return { to: PaymentStatus.FAILED, eventType: 'verify.failed' };
+    case 'refunded':
+      // Captured and refunded without a refund of ours: a person must look at it.
+      return { to: PaymentStatus.REQUIRES_RECONCILIATION, eventType: 'verify.refunded' };
+    default:
+      return { to: null, eventType: `verify.${String(gatewayPayment.status).slice(0, 40)}` };
+  }
+}
+
+/**
+ * The browser's report after Razorpay Checkout (S7-05; spec §9.1, CLAUDE.md §4.3, §4.7).
+ * Only a hint: it never creates a booking and never touches the reservation. Steps:
+ * 1. The payment must be the caller's (else 404 PAYMENT_NOT_FOUND, like GET).
+ * 2. Signature: HMAC-SHA256(`<our stored order id>|<razorpayPaymentId>`) compared in constant
+ *    time; the order id the browser sent must equal ours. Any mismatch → 400
+ *    PAYMENT_SIGNATURE_INVALID, nothing written, signature never logged.
+ * 3. Already SUCCEEDED → returned as is (no gateway call).
+ * 4. No transaction: fetch the payment from Razorpay (the signature proves only that Razorpay
+ *    issued the id). Timeout / 5xx → 503 PAYMENT_GATEWAY_UNAVAILABLE, refusal → 502, and in both
+ *    cases nothing changes (the webhook or reconciliation will settle it).
+ * 5. One short transaction: lock the payment, apply the outcome through the state machine
+ *    (stale or duplicate → unchanged), append a VERIFY history row.
+ * A SUCCEEDED payment whose reservation has ended is refunded in Sprint 8 (D5, R7), not here.
+ * @param {{ userId: string, paymentId: string, razorpayOrderId: string,
+ *   razorpayPaymentId: string, razorpaySignature: string }} params
+ * @returns {Promise<object>} the payment as stored afterwards
+ */
+export async function verifyPayment({
+  userId,
+  paymentId,
+  razorpayOrderId,
+  razorpayPaymentId,
+  razorpaySignature,
+}) {
+  if (!gateway.isGatewayConfigured()) throw gatewayUnavailable();
+
+  const payment = await paymentsRepository.findPaymentOfUser(paymentId, userId);
+  if (!payment) {
+    throw new AppError({
+      code: ErrorCodes.PAYMENT_NOT_FOUND,
+      status: 404,
+      message: 'Payment not found',
+    });
+  }
+
+  const signatureValid =
+    payment.gatewayOrderId !== null &&
+    razorpayOrderId === payment.gatewayOrderId &&
+    gateway.verifyCheckoutSignature({
+      orderId: payment.gatewayOrderId,
+      paymentId: razorpayPaymentId,
+      signature: razorpaySignature,
+    });
+  if (!signatureValid) {
+    logger.warn({ paymentId }, 'Payment verification with an invalid signature');
+    throw new AppError({
+      code: ErrorCodes.PAYMENT_SIGNATURE_INVALID,
+      status: 400,
+      message: 'The payment confirmation could not be verified',
+    });
+  }
+
+  if (payment.status === PaymentStatus.SUCCEEDED) return toPayment(payment);
+
+  let gatewayPayment;
+  try {
+    gatewayPayment = await gateway.fetchPayment(razorpayPaymentId);
+  } catch (error) {
+    if (!(error instanceof gateway.GatewayError)) throw error;
+    logger.warn(
+      { paymentId, kind: error.kind, httpStatus: error.httpStatus, gatewayCode: error.gatewayCode },
+      'Razorpay payment fetch failed during verification',
+    );
+    if (error.kind === gateway.GatewayErrorKind.REFUSED) {
+      throw new AppError({
+        code: ErrorCodes.PAYMENT_GATEWAY_ERROR,
+        status: 502,
+        message: 'The payment could not be checked with the gateway',
+        cause: error,
+      });
+    }
+    throw gatewayUnavailable(error);
+  }
+
+  const outcome = outcomeOfGatewayPayment(payment, gatewayPayment);
+  if (outcome.eventType === 'verify.amount_mismatch') {
+    logger.error({ paymentId }, 'Captured Razorpay payment does not match the payment amount');
+  }
+  const row = await recordVerifyOutcome(paymentId, { ...outcome, gatewayPayment });
+  return toPayment(row);
+}
+
+/** Step 5 of verifyPayment: one short transaction. */
+function recordVerifyOutcome(paymentId, { to, eventType, gatewayPayment }) {
+  return withLockRetry(
+    () =>
+      sequelize.transaction(async (transaction) => {
+        await setLockTimeout(transaction, env.DB_LOCK_TIMEOUT_MS);
+        const current = await paymentsRepository.lockPaymentById(paymentId, transaction);
+        const decision = to ? decidePaymentTransition(current.status, to) : null;
+        const applied = decision === TransitionDecision.APPLY;
+        if (
+          to === PaymentStatus.SUCCEEDED &&
+          current.status === PaymentStatus.SUCCEEDED &&
+          current.gatewayPaymentId !== gatewayPayment.paymentId
+        ) {
+          // Two captures on one order: money moved twice. Left for reconciliation (Sprint 8+).
+          logger.error({ paymentId }, 'Second captured Razorpay payment on a succeeded payment');
+        }
+        const row = applied
+          ? await paymentsRepository.updatePayment(
+              paymentId,
+              {
+                status: to,
+                gatewayPaymentId:
+                  to === PaymentStatus.SUCCEEDED ? gatewayPayment.paymentId : undefined,
+              },
+              transaction,
+            )
+          : current;
+        await paymentsRepository.insertPaymentEvent(
+          {
+            paymentId,
+            source: PaymentEventSource.VERIFY,
+            eventType,
+            fromStatus: current.status,
+            toStatus: applied ? to : null,
+            gatewayPaymentId: gatewayPayment.paymentId,
+            amountPaise: gatewayPayment.amountPaise,
+            currency: gatewayPayment.currency,
+            details: {
+              gatewayStatus: gatewayPayment.status,
+              gatewayOrderId: gatewayPayment.orderId,
+              decision: decision ?? 'NONE',
+            },
+          },
+          transaction,
+        );
+        return row;
+      }),
+    lockRetryOptions('payments:record-verify'),
+  );
+}
+
 /** Step 1 of createPaymentOrder: a single transaction. */
 function openPayment({ userId, reservationId }) {
   return sequelize.transaction(async (transaction) => {
