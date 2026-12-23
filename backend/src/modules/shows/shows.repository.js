@@ -201,6 +201,33 @@ export async function markSeatsReserved(showSeatIds, reservationId, transaction)
 }
 
 /**
+ * Marks up to `limit` SCHEDULED shows whose end_time has passed (database clock) COMPLETED,
+ * oldest end first, in one statement (S6-05). Rows another transaction holds are skipped (SKIP
+ * LOCKED), never waited for; the next run takes them. `version` goes up, as on every change to
+ * a show. Uses `shows_scheduled_end_idx`.
+ * @param {number} limit
+ * @param {import('sequelize').Transaction} transaction
+ * @returns {Promise<number>} Shows completed.
+ */
+export async function completeEndedShows(limit, transaction) {
+  const [, rowCount] = await sequelize.query(
+    `
+    UPDATE shows SET status = 'COMPLETED', version = version + 1, updated_at = now()
+    WHERE id IN (
+      SELECT id FROM shows
+      WHERE status = 'SCHEDULED' AND end_time <= now()
+      ORDER BY end_time, id
+      LIMIT :limit
+      FOR UPDATE SKIP LOCKED
+    )
+    AND status = 'SCHEDULED'
+    `,
+    { replacements: { limit }, type: QueryTypes.UPDATE, transaction },
+  );
+  return rowCount;
+}
+
+/**
  * Locks the show_seats the given reservations still hold (RESERVED by one of them) FOR UPDATE,
  * ordered by show, then seat_id: inside one show that is the order a new hold locks them in, and
  * across shows it is one fixed order, so a batch (the S6-04 sweeper) cannot lock in a cycle.

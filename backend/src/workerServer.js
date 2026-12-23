@@ -10,6 +10,7 @@ import {
   reservationExpiryHandlers,
   reservationMaintenanceHandlers,
 } from './modules/reservations/reservations.jobs.js';
+import { registerShowLifecycle, showMaintenanceHandlers } from './modules/shows/shows.jobs.js';
 import { startWorkers } from './shared/queue/workers.js';
 import { registerGracefulShutdown } from './shared/utils/gracefulShutdown.js';
 import { withTimeout } from './shared/utils/withTimeout.js';
@@ -19,10 +20,10 @@ const logger = createLogger({ service: 'worker' });
 // Longest the worker waits at start to register its Job Schedulers on the queue Redis.
 const SCHEDULER_REGISTER_TIMEOUT_MS = 10000;
 
-// Queue → { jobName: handler }. The show lifecycle handler joins MAINTENANCE in S6-05.
+// Queue → { jobName: handler }.
 const handlers = {
   [QueueNames.RESERVATION_EXPIRY]: reservationExpiryHandlers,
-  [QueueNames.MAINTENANCE]: { ...reservationMaintenanceHandlers },
+  [QueueNames.MAINTENANCE]: { ...reservationMaintenanceHandlers, ...showMaintenanceHandlers },
 };
 
 async function main() {
@@ -31,9 +32,9 @@ async function main() {
 
   // Fail fast: a worker that cannot reach the queue Redis cannot run any job either.
   await withTimeout(
-    registerReservationSweeper(),
+    Promise.all([registerReservationSweeper(), registerShowLifecycle()]),
     SCHEDULER_REGISTER_TIMEOUT_MS,
-    'reservation sweeper registration',
+    'job scheduler registration',
   );
 
   const workers = startWorkers({ logger, handlers, concurrency: env.WORKER_CONCURRENCY });

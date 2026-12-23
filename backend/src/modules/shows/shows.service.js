@@ -31,13 +31,14 @@ import { env } from '../../config/env.js';
 import { sequelize } from '../../config/database.js';
 import { AppError, ErrorCodes } from '../../shared/errors/AppError.js';
 import { bookableStartsAfter, bookingClosesAt } from '../../shared/utils/bookingCutoff.js';
+import { setLockTimeout, withLockRetry } from '../../shared/utils/lockRetry.js';
 import * as audit from '../audit/audit.service.js';
 import * as moviesService from '../movies/movies.service.js';
 import * as screensService from '../screens/screens.service.js';
 import * as theatresService from '../theatres/theatres.service.js';
 import * as showsRepository from './shows.repository.js';
 
-import { ShowSeatStatus, ShowStatus } from './show.model.js';
+import { ShowSeatStatus, ShowStatus, canTransitionShow } from './show.model.js';
 
 export { ShowStatus, canTransitionShow } from './show.model.js';
 export { bookingClosesAt } from '../../shared/utils/bookingCutoff.js';
@@ -692,4 +693,46 @@ export async function describeShowSeats(showSeatIds) {
   if (showSeatIds.length === 0) return new Map();
   const rows = await showsRepository.findSeatLabels(showSeatIds);
   return new Map(rows.map(({ showSeatId, ...seat }) => [showSeatId, seat]));
+}
+
+// Shows completed per transaction by completeEndedShows; a full batch means look again.
+const COMPLETION_BATCH_SIZE = 500;
+const COMPLETION_MAX_BATCHES = 20;
+
+/**
+ * Show lifecycle job (S6-05; spec §9 "Show lifecycle rule", §11.1): every SCHEDULED show whose
+ * end_time has passed (database clock) becomes COMPLETED; it is never deleted. Batches of 500,
+ * each one short transaction with the S5-06 lock timeout and retries, at most 20 per run (the
+ * next run continues). A show locked by someone else is skipped (SKIP LOCKED) and taken next
+ * time; in practice nothing else locks an ended show (reschedule, reservations and the layout
+ * rebuild only touch shows that have not started). Idempotent: a COMPLETED show is not selected
+ * again. CANCELLED shows stay CANCELLED (final). show_seats are not touched: a seat left
+ * RESERVED by an expired hold is released by the reservation sweeper (S6-04), and BOOKED seats
+ * stay as the record of the booking. Not audited: a routine system change (CLAUDE.md §4.10 audits
+ * admin overrides, cancellations and reschedules).
+ * @returns {Promise<{ completed: number, batches: number }>}
+ */
+export async function completeEndedShows() {
+  if (!canTransitionShow(ShowStatus.SCHEDULED, ShowStatus.COMPLETED)) {
+    throw new Error('Show state machine does not allow SCHEDULED → COMPLETED');
+  }
+  const totals = { completed: 0, batches: 0 };
+  while (totals.batches < COMPLETION_MAX_BATCHES) {
+    const completed = await withLockRetry(
+      () =>
+        sequelize.transaction(async (transaction) => {
+          await setLockTimeout(transaction, env.DB_LOCK_TIMEOUT_MS);
+          return showsRepository.completeEndedShows(COMPLETION_BATCH_SIZE, transaction);
+        }),
+      {
+        label: 'shows:complete',
+        retries: env.DB_LOCK_RETRY_MAX,
+        baseDelayMs: env.DB_LOCK_RETRY_BASE_DELAY_MS,
+      },
+    );
+    totals.batches += 1;
+    totals.completed += completed;
+    if (completed < COMPLETION_BATCH_SIZE) break;
+  }
+  return totals;
 }

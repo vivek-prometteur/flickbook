@@ -104,6 +104,8 @@ export const envSchema = z.object({
   RESERVATION_SWEEP_EVERY_MS: z.coerce.number().int().min(10000).max(3600000).default(60000),
   RESERVATION_SWEEP_BATCH_SIZE: z.coerce.number().int().min(1).max(500).default(500),
   RESERVATION_SWEEP_MAX_BATCHES: z.coerce.number().int().min(1).max(100).default(20),
+  // Show lifecycle job (S6-05): how often ended SCHEDULED shows are marked COMPLETED.
+  SHOW_LIFECYCLE_EVERY_MS: z.coerce.number().int().min(10000).max(3600000).default(300000),
 
   SHUTDOWN_TIMEOUT_MS: z.coerce.number().int().positive().default(10000),
 });

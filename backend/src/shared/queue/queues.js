@@ -21,11 +21,14 @@ export const JobNames = Object.freeze({
   EXPIRE_RESERVATION: 'expire-reservation',
   // MAINTENANCE: no data, from the Job Scheduler SchedulerIds.RESERVATION_SWEEPER (S6-04).
   SWEEP_EXPIRED_RESERVATIONS: 'sweep-expired-reservations',
+  // MAINTENANCE: no data, from the Job Scheduler SchedulerIds.SHOW_LIFECYCLE (S6-05).
+  COMPLETE_ENDED_SHOWS: 'complete-ended-shows',
 });
 
 // Job Scheduler ids (BullMQ upserts by id, so registering again on every worker start keeps one).
 export const SchedulerIds = Object.freeze({
   RESERVATION_SWEEPER: 'reservation-sweeper',
+  SHOW_LIFECYCLE: 'show-lifecycle',
 });
 
 /**
