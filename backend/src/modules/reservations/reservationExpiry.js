@@ -21,6 +21,12 @@ export const EXPIRY_JOB_GRACE_MS = 1000;
  * request still succeeds; until the job runs, request-time expiry (S5-08) already treats the
  * hold as expired after expires_at, and the sweeper (S6-04) releases its seats (S6-06).
  * Never throws.
+ *
+ * Measured in S6-06 (tests/integration/reservations.redisDown.test.js): after a drop on a live
+ * connection the add fails at once (no offline queue). If this process has never reached the
+ * queue Redis, the add waits for the first connection: our timeout returns, but BullMQ may still
+ * send the job once Redis is back. That late job is harmless: one job id per reservation, and
+ * the processor decides from the database (S6-03).
  * @param {{ id: string, expiresAt: string | Date }} reservation
  */
 export async function scheduleReservationExpiry({ id, expiresAt }) {

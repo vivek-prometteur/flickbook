@@ -3,8 +3,6 @@
 // reservations service directly, so auth, rate limit and idempotency (their own layers) do not
 // interfere. Every test seeds its own show and customers; all of it is deleted afterwards.
 // Run it after any change to reservations, payments, bookings or refunds.
-import { randomUUID } from 'node:crypto';
-import { QueryTypes } from 'sequelize';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { closeDatabase, sequelize } from '../../src/config/database.js';
 import { createMigrator } from '../../src/database/migrator.js';
@@ -12,185 +10,24 @@ import {
   createReservation,
   releaseReservation,
 } from '../../src/modules/reservations/reservations.service.js';
+import { closeQueues } from '../../src/shared/queue/queues.js';
 import {
-  closeQueues,
-  getQueue,
-  QueueNames,
-  reservationExpiryJobId,
-} from '../../src/shared/queue/queues.js';
-
-const silentLogger = { info() {}, warn() {}, error() {}, debug() {} };
-const tag = `cc${Date.now().toString(36)}`;
-const created = { users: [], movies: [], cities: [] };
-
-async function sql(query, replacements = {}) {
-  return sequelize.query(query, { replacements, type: QueryTypes.SELECT });
-}
-
-/** Inserts n customers (they never log in here; the hash is a placeholder). */
-async function customers(n) {
-  const rows = [];
-  for (let i = 0; i < n; i += 1) {
-    const [row] = await sql(
-      `INSERT INTO users (email, password_hash, full_name)
-       VALUES (:email, 'x', 'Concurrency test') RETURNING id`,
-      { email: `${tag}-${randomUUID()}@example.com` },
-    );
-    rows.push(row.id);
-  }
-  created.users.push(...rows);
-  return rows;
-}
-
-/**
- * A bookable show (SCHEDULED, starts in 2 days) on its own city/theatre/screen, with `seats`
- * STANDARD seats in row A, all AVAILABLE at 20000 paise.
- * @returns {Promise<{ showId: string, seatIds: string[] }>} seatIds in seat-number order.
- */
-async function bookableShow(seats) {
-  const [city] = await sql(`INSERT INTO cities (name, state) VALUES (:name, 'Test') RETURNING id`, {
-    name: `${tag}-${randomUUID()}`,
-  });
-  created.cities.push(city.id);
-  const [theatre] = await sql(
-    `INSERT INTO theatres (city_id, name, address, timezone)
-     VALUES (:cityId, 'T', 'Addr', 'Asia/Kolkata') RETURNING id`,
-    { cityId: city.id },
-  );
-  const [screen] = await sql(
-    `INSERT INTO screens (theatre_id, name) VALUES (:theatreId, 'Audi') RETURNING id`,
-    { theatreId: theatre.id },
-  );
-  const seatRows = await sql(
-    `INSERT INTO seats (screen_id, layout_version, row_label, seat_number, grid_row, grid_col,
-                        category)
-     SELECT :screenId, 1, 'A', n, 1, n, 'STANDARD' FROM generate_series(1, :seats) AS n
-     RETURNING id, seat_number AS "seatNumber"`,
-    { screenId: screen.id, seats },
-  );
-  const [movie] = await sql(
-    `INSERT INTO movies (title, language, duration_minutes, release_date, certification)
-     VALUES (:title, 'en', 120, '2026-01-01', 'UA') RETURNING id`,
-    { title: `${tag}-${randomUUID()}` },
-  );
-  created.movies.push(movie.id);
-  const [show] = await sql(
-    `INSERT INTO shows (movie_id, screen_id, start_time, end_time, blocked_until)
-     VALUES (:movieId, :screenId, now() + interval '2 days',
-             now() + interval '2 days 2 hours', now() + interval '2 days 2 hours 20 minutes')
-     RETURNING id`,
-    { movieId: movie.id, screenId: screen.id },
-  );
-  await sql(
-    `INSERT INTO show_pricing (show_id, category, price_paise)
-     VALUES (:showId, 'STANDARD', 20000) RETURNING show_id`,
-    { showId: show.id },
-  );
-  await sql(
-    `INSERT INTO show_seats (show_id, seat_id, price_paise)
-     SELECT :showId, id, 20000 FROM seats WHERE screen_id = :screenId RETURNING id`,
-    { showId: show.id, screenId: screen.id },
-  );
-  seatRows.sort((a, b) => a.seatNumber - b.seatNumber);
-  return { showId: show.id, seatIds: seatRows.map((row) => row.id) };
-}
-
-/** show_seats state of one show, keyed by physical seat id. */
-async function seatState(showId) {
-  const rows = await sql(
-    `SELECT seat_id AS "seatId", status, reservation_id AS "reservationId"
-     FROM show_seats WHERE show_id = :showId`,
-    { showId },
-  );
-  return new Map(rows.map((row) => [row.seatId, row]));
-}
-
-async function reservationsOf(showId) {
-  return sql(
-    `SELECT r.id, r.status, array_agg(ss.seat_id ORDER BY ss.seat_id) AS "seatIds"
-     FROM reservations r
-     JOIN reservation_seats rs ON rs.reservation_id = r.id
-     JOIN show_seats ss ON ss.id = rs.show_seat_id
-     WHERE r.show_id = :showId
-     GROUP BY r.id`,
-    { showId },
-  );
-}
-
-/** Pushes a hold past its expiry (created_at moves too: CHECK expires_at > created_at). */
-async function expire(reservationId) {
-  await sql(
-    `UPDATE reservations
-     SET created_at = created_at - interval '20 minutes',
-         expires_at = created_at - interval '12 minutes'
-     WHERE id = :reservationId RETURNING id`,
-    { reservationId },
-  );
-}
-
-/** Splits allSettled results; anything but a 409 refusal is reported as unexpected. */
-function outcome(results, allowedCodes = ['SEATS_UNAVAILABLE']) {
-  const won = results.filter((r) => r.status === 'fulfilled').map((r) => r.value);
-  const refused = results.filter(
-    (r) => r.status === 'rejected' && allowedCodes.includes(r.reason?.code),
-  );
-  const unexpected = results
-    .filter((r) => r.status === 'rejected' && !allowedCodes.includes(r.reason?.code))
-    .map((r) => r.reason?.code ?? r.reason?.message);
-  return { won, refused, unexpected };
-}
+  bookableShow,
+  cleanupSeeded,
+  customers,
+  expire,
+  outcome,
+  reservationsOf,
+  seatState,
+  silentLogger,
+} from './helpers/reservationFixtures.js';
 
 beforeAll(async () => {
   await createMigrator(sequelize, silentLogger).up();
 });
 
 afterAll(async () => {
-  // Children first; reservations and users are RESTRICT-referenced.
-  const params = { users: created.users, movies: created.movies, cities: created.cities };
-  if (created.users.length > 0) {
-    // Expiry jobs scheduled by createReservation (S6-02), on the test queue Redis (DB 1).
-    const reservations = await sql(`SELECT id FROM reservations WHERE user_id IN (:users)`, params);
-    const expiryQueue = getQueue(QueueNames.RESERVATION_EXPIRY);
-    await Promise.all(reservations.map(({ id }) => expiryQueue.remove(reservationExpiryJobId(id))));
-    await sequelize.query(
-      `DELETE FROM reservation_seats WHERE reservation_id IN
-         (SELECT id FROM reservations WHERE user_id IN (:users))`,
-      { replacements: params },
-    );
-    await sequelize.query(
-      `UPDATE show_seats SET status = 'AVAILABLE', reservation_id = NULL
-       WHERE reservation_id IN (SELECT id FROM reservations WHERE user_id IN (:users))`,
-      { replacements: params },
-    );
-    await sequelize.query(`DELETE FROM reservations WHERE user_id IN (:users)`, {
-      replacements: params,
-    });
-  }
-  if (created.movies.length > 0) {
-    await sequelize.query(
-      `DELETE FROM show_seats WHERE show_id IN (SELECT id FROM shows WHERE movie_id IN (:movies))`,
-      { replacements: params },
-    );
-    await sequelize.query(`DELETE FROM shows WHERE movie_id IN (:movies)`, {
-      replacements: params,
-    });
-    await sequelize.query(`DELETE FROM movies WHERE id IN (:movies)`, { replacements: params });
-  }
-  if (created.cities.length > 0) {
-    const theatres = `SELECT id FROM theatres WHERE city_id IN (:cities)`;
-    const screens = `SELECT id FROM screens WHERE theatre_id IN (${theatres})`;
-    await sequelize.query(`DELETE FROM seats WHERE screen_id IN (${screens})`, {
-      replacements: params,
-    });
-    await sequelize.query(`DELETE FROM screens WHERE id IN (${screens})`, { replacements: params });
-    await sequelize.query(`DELETE FROM theatres WHERE city_id IN (:cities)`, {
-      replacements: params,
-    });
-    await sequelize.query(`DELETE FROM cities WHERE id IN (:cities)`, { replacements: params });
-  }
-  if (created.users.length > 0) {
-    await sequelize.query(`DELETE FROM users WHERE id IN (:users)`, { replacements: params });
-  }
+  await cleanupSeeded();
   await closeQueues();
   await closeDatabase();
 });
