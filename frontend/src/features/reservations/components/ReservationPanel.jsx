@@ -4,6 +4,8 @@ import { errorMessage } from '@/lib/formErrors';
 import { useAuth } from '@/features/auth/hooks/useAuth';
 import { Roles } from '@/features/auth/roles';
 import { formatPaise } from '@/features/shows/format';
+import { PaymentSection } from '@/features/payments/components/PaymentSection';
+import { usePayment } from '@/features/payments/hooks/usePayment';
 import { formatCountdown } from '../hooks/useCountdown';
 import { reservationMessages } from '../messages';
 
@@ -27,13 +29,15 @@ function ErrorLine({ error }) {
 /**
  * Under the seat map (S6-07): what is picked and the button to hold it, or the live hold with
  * its countdown and a release button, or what happened to a hold that ended.
- * Minimal UI until the full redesign; payment comes in Sprint 7.
+ * Minimal UI until the full redesign. Payment (S7-04) lives here, above the early returns, so a
+ * payment being confirmed stays on screen even if the hold's timer runs out meanwhile.
  * @param {{ seats: object[], booking: ReturnType<typeof import('../hooks/useShowReservation').useShowReservation> }} props
  */
 export function ReservationPanel({ seats, booking }) {
   const { status, user } = useAuth();
   const location = useLocation();
   const { reservation, reservationQuery, reserve, releaseMutation } = booking;
+  const payment = usePayment(reservation);
 
   if (status === 'loading') return null;
   if (status === 'anonymous') {
@@ -78,10 +82,17 @@ export function ReservationPanel({ seats, booking }) {
           <span className="font-mono font-semibold">{formatCountdown(booking.msLeft)}</span>{' '}
           <span className="text-muted-foreground">(reference {reservation.reference})</span>
         </p>
-        <p className="text-xs text-muted-foreground">Payment is coming soon.</p>
-        <Button variant="outline" onClick={booking.release} disabled={releaseMutation.isPending}>
-          {releaseMutation.isPending ? 'Releasing…' : 'Release seats'}
-        </Button>
+        <PaymentSection payment={payment} canPay />
+        {/* Releasing while a payment is under way would only lead to a refund. */}
+        {payment.phase !== 'confirming' && (
+          <Button
+            variant="outline"
+            onClick={booking.release}
+            disabled={releaseMutation.isPending || payment.busy}
+          >
+            {releaseMutation.isPending ? 'Releasing…' : 'Release seats'}
+          </Button>
+        )}
         <ErrorLine error={releaseMutation.error} />
       </div>
     );
@@ -94,6 +105,7 @@ export function ReservationPanel({ seats, booking }) {
         : ENDED_TEXT[reservation.status];
     return (
       <div className="space-y-2 rounded border p-3">
+        {payment.phase === 'confirming' && <PaymentSection payment={payment} canPay={false} />}
         <p role="status" className="font-medium">
           {text}
         </p>

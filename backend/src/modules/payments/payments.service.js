@@ -140,6 +140,24 @@ export async function createPaymentOrder({ userId, reservationId }) {
   return { created: true, payment: toPayment(row), checkout: toCheckout(row) };
 }
 
+/**
+ * The caller's payment as stored (S7-04: the checkout page polls it). Another user's payment
+ * or an unknown id → 404 PAYMENT_NOT_FOUND. Nothing is written; success is only what the server
+ * recorded from a verified gateway confirmation (S7-05/S7-06).
+ * @param {{ userId: string, paymentId: string }} params
+ */
+export async function getPayment({ userId, paymentId }) {
+  const row = await paymentsRepository.findPaymentOfUser(paymentId, userId);
+  if (!row) {
+    throw new AppError({
+      code: ErrorCodes.PAYMENT_NOT_FOUND,
+      status: 404,
+      message: 'Payment not found',
+    });
+  }
+  return toPayment(row);
+}
+
 /** Step 1 of createPaymentOrder: a single transaction. */
 function openPayment({ userId, reservationId }) {
   return sequelize.transaction(async (transaction) => {

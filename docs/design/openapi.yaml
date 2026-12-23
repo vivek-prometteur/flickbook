@@ -1675,6 +1675,40 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/ErrorResponse' }
 
+  /api/v1/payments/{paymentId}:
+    get:
+      tags: [Payments]
+      summary: Get one of your payments (CUSTOMER only)
+      description: |
+        The payment as the server recorded it. Clients poll this after Razorpay Checkout and show
+        only this status: `SUCCEEDED` is set by the server after a verified gateway confirmation,
+        never by the browser. While `PENDING`, keep polling. Another customer's payment returns
+        404 `PAYMENT_NOT_FOUND`, exactly like an unknown id.
+      operationId: getPayment
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: paymentId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        '200':
+          description: The payment
+          headers:
+            X-Request-Id: { $ref: '#/components/headers/XRequestId' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/PaymentResponse' }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404':
+          description: PAYMENT_NOT_FOUND (unknown, or not yours)
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+
   /api/v1/admin/jobs/failed:
     get:
       tags: [Admin]
@@ -2309,6 +2343,16 @@ components:
             payment: { $ref: '#/components/schemas/Payment' }
             checkout: { $ref: '#/components/schemas/PaymentCheckout' }
 
+    PaymentResponse:
+      type: object
+      required: [data]
+      properties:
+        data:
+          type: object
+          required: [payment]
+          properties:
+            payment: { $ref: '#/components/schemas/Payment' }
+
     RescheduleShowRequest:
       type: object
       required: [version, localStart, reason]
@@ -2510,6 +2554,7 @@ components:
         - PAYMENT_IN_PROGRESS # 409
         - PAYMENT_GATEWAY_ERROR # 502
         - PAYMENT_GATEWAY_UNAVAILABLE # 503
+        - PAYMENT_NOT_FOUND # 404
         - IDEMPOTENCY_KEY_INVALID # 400
         - IDEMPOTENCY_KEY_REUSED # 422
         - IDEMPOTENCY_REQUEST_IN_PROGRESS # 409

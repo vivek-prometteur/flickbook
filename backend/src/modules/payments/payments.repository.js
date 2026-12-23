@@ -25,6 +25,24 @@ export async function findOpenPaymentOfReservation(reservationId, transaction) {
 }
 
 /**
+ * One payment, only if its reservation belongs to the user (owner only; another user's payment
+ * is not found, like an unknown id). Read-only join of reservations, the same kind as the
+ * shows module's join of movies.
+ * @param {string} paymentId
+ * @param {string} userId
+ */
+export async function findPaymentOfUser(paymentId, userId) {
+  const [row] = await sequelize.query(
+    `SELECT ${PAYMENT_COLUMNS} FROM payments
+     WHERE id = :paymentId
+       AND EXISTS (SELECT 1 FROM reservations r
+                   WHERE r.id = payments.reservation_id AND r.user_id = :userId)`,
+    { replacements: { paymentId, userId }, type: QueryTypes.SELECT },
+  );
+  return row;
+}
+
+/**
  * Inserts a CREATED payment. amount = subtotal + fee + tax (CHECK payments_money_chk).
  * @param {{ reservationId: string, subtotalPaise: number, feePaise: number, taxPaise: number,
  *   amountPaise: number, currency: string }} values
