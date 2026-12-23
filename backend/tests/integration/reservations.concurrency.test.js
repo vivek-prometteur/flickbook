@@ -8,7 +8,9 @@ import { closeDatabase, sequelize } from '../../src/config/database.js';
 import { createMigrator } from '../../src/database/migrator.js';
 import {
   createReservation,
+  expireReservation,
   releaseReservation,
+  sweepExpiredReservations,
 } from '../../src/modules/reservations/reservations.service.js';
 import { closeQueues } from '../../src/shared/queue/queues.js';
 import {
@@ -20,6 +22,7 @@ import {
   reservationsOf,
   seatState,
   silentLogger,
+  sql,
 } from './helpers/reservationFixtures.js';
 
 beforeAll(async () => {
@@ -202,5 +205,79 @@ describe('reservation concurrency (real PostgreSQL)', () => {
     expect(unexpected).toEqual([]);
     expect(won).toHaveLength(2); // RESERVATION_MAX_ACTIVE_TOTAL (D4 default)
     expect(new Set(won.map((reservation) => reservation.showId)).size).toBe(2);
+  });
+
+  // S6-08: the expiry job (S6-03) and the sweeper (S6-04) racing the owner and each other.
+  const statusOf = async (reservationId) =>
+    (await sql(`SELECT status FROM reservations WHERE id = :reservationId`, { reservationId }))[0]
+      .status;
+
+  it('cancel racing expiry jobs and the sweeper at expiry → one terminal state, one writer', async () => {
+    const users = await customers(20);
+    for (const userId of users) {
+      const { showId, seatIds } = await bookableShow(2);
+      const held = await createReservation({ userId, showId, seatIds });
+      // Expires 40 ms from now (database clock), so each racer may land before or after it.
+      await sql(
+        `UPDATE reservations SET expires_at = now() + interval '40 milliseconds'
+         WHERE id = :id RETURNING id`,
+        { id: held.id },
+      );
+      await new Promise((resolve) => setTimeout(resolve, 35));
+
+      const [release, jobA, jobB, sweep] = await Promise.allSettled([
+        releaseReservation({ userId, reservationId: held.id }),
+        expireReservation(held.id),
+        expireReservation(held.id),
+        sweepExpiredReservations(),
+      ]);
+
+      for (const r of [release, jobA, jobB, sweep]) expect(r.status).toBe('fulfilled');
+      const status = await statusOf(held.id);
+      expect(['CANCELLED', 'EXPIRED']).toContain(status);
+      // At most one of the jobs and the sweeper wrote EXPIRED; none of them if the cancel won.
+      const expiryWrites =
+        [jobA, jobB].filter((r) => r.value.outcome === 'EXPIRED').length + sweep.value.expired;
+      expect(expiryWrites).toBeLessThanOrEqual(status === 'EXPIRED' ? 1 : 0);
+      for (const r of [jobA, jobB]) {
+        expect(['EXPIRED', 'NOT_ACTIVE', 'NOT_DUE']).toContain(r.value.outcome);
+      }
+      for (const seat of (await seatState(showId)).values()) {
+        expect(seat).toMatchObject({ status: 'AVAILABLE', reservationId: null });
+      }
+    }
+  });
+
+  it('duplicate expiry jobs + sweeper + a new hold on the seat → expired once, new hold kept', async () => {
+    const users = await customers(20);
+    for (let round = 0; round < 10; round += 1) {
+      const { showId, seatIds } = await bookableShow(2);
+      const [owner, taker] = users.slice(round * 2, round * 2 + 2);
+      const old = await createReservation({ userId: owner, showId, seatIds });
+      await expire(old.id);
+
+      const [take, sweep, ...jobs] = await Promise.allSettled([
+        createReservation({ userId: taker, showId, seatIds: [seatIds[0]] }),
+        sweepExpiredReservations(),
+        ...Array.from({ length: 5 }, () => expireReservation(old.id)),
+      ]);
+
+      expect(take.status).toBe('fulfilled');
+      expect(sweep.status).toBe('fulfilled');
+      for (const job of jobs) expect(job.status).toBe('fulfilled');
+      const outcomes = jobs.map((job) => job.value.outcome);
+      for (const o of outcomes) expect(['EXPIRED', 'NOT_ACTIVE']).toContain(o);
+      // Exactly one writer expired the hold: one job or the sweeper.
+      expect(outcomes.filter((o) => o === 'EXPIRED').length + sweep.value.expired).toBe(1);
+      expect(await statusOf(old.id)).toBe('EXPIRED');
+
+      const state = await seatState(showId);
+      expect(state.get(seatIds[0])).toMatchObject({
+        status: 'RESERVED',
+        reservationId: take.value.id,
+      });
+      expect(state.get(seatIds[1])).toMatchObject({ status: 'AVAILABLE', reservationId: null });
+      expect(await statusOf(take.value.id)).toBe('ACTIVE');
+    }
   });
 });
