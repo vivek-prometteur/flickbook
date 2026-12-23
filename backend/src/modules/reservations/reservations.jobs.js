@@ -1,8 +1,13 @@
 import { DelayedError, UnrecoverableError } from 'bullmq';
 import { z } from 'zod';
-import { JobNames } from '../../shared/queue/queues.js';
+import { env } from '../../config/env.js';
+import { getQueue, JobNames, QueueNames, SchedulerIds } from '../../shared/queue/queues.js';
 import { EXPIRY_JOB_GRACE_MS } from './reservationExpiry.js';
-import { ExpiryOutcome, expireReservation } from './reservations.service.js';
+import {
+  ExpiryOutcome,
+  expireReservation,
+  sweepExpiredReservations,
+} from './reservations.service.js';
 
 const expiryJobDataSchema = z.object({ reservationId: z.uuid() });
 
@@ -40,3 +45,43 @@ async function expireReservationJob(job, { logger, token }) {
 export const reservationExpiryHandlers = Object.freeze({
   [JobNames.EXPIRE_RESERVATION]: expireReservationJob,
 });
+
+/**
+ * `sweep-expired-reservations` processor (S6-04), run on queue `maintenance` by the Job
+ * Scheduler below. Errors are thrown, so the run shows in the failed-job view; it is not
+ * retried, because the next run (RESERVATION_SWEEP_EVERY_MS later) does the same work.
+ * @param {import('bullmq').Job} _job
+ * @param {{ logger: import('pino').Logger }} ctx
+ */
+async function sweepExpiredReservationsJob(_job, { logger }) {
+  const result = await sweepExpiredReservations();
+  // Quiet when there was nothing to do: this runs every minute.
+  if (result.expired > 0) logger.info(result, 'Reservation sweep expired holds');
+  return result;
+}
+
+/** Handlers of queue `maintenance` owned by reservations, by job name. */
+export const reservationMaintenanceHandlers = Object.freeze({
+  [JobNames.SWEEP_EXPIRED_RESERVATIONS]: sweepExpiredReservationsJob,
+});
+
+/**
+ * Creates or updates the sweeper's Job Scheduler (S6-04; BullMQ Job Schedulers, no node-cron).
+ * Called on every worker start: the upsert is keyed by SchedulerIds.RESERVATION_SWEEPER, so
+ * several workers or restarts keep exactly one schedule, and a changed interval replaces the
+ * old one. BullMQ keeps one pending job per scheduler, so a slow run cannot pile up others.
+ */
+export async function registerReservationSweeper() {
+  await getQueue(QueueNames.MAINTENANCE).upsertJobScheduler(
+    SchedulerIds.RESERVATION_SWEEPER,
+    { every: env.RESERVATION_SWEEP_EVERY_MS },
+    {
+      name: JobNames.SWEEP_EXPIRED_RESERVATIONS,
+      data: {},
+      opts: {
+        attempts: 1,
+        removeOnComplete: { count: 100 },
+      },
+    },
+  );
+}

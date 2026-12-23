@@ -290,6 +290,59 @@ function expireHold(reservationId) {
   });
 }
 
+/**
+ * Expiry sweeper (S6-04, R6): the backstop for expiry jobs that were never enqueued (Redis
+ * down, S6-06), lost or failed. Expires every ACTIVE hold past expires_at, in batches of at
+ * most RESERVATION_SWEEP_BATCH_SIZE (≤ 500), each its own short transaction with the S5-06 lock
+ * timeout and retries:
+ * 1. lock the batch's reservation rows FOR UPDATE SKIP LOCKED (oldest expiry first); a row
+ *    someone else holds is skipped, not waited for (they end it, or the next sweep does);
+ * 2. release only the seats still RESERVED by those holds (show, then seat_id order);
+ * 3. set them all EXPIRED (ACTIVE → EXPIRED, state machine).
+ * Same lock order as expireReservation (reservation rows → seats), so it never deadlocks with
+ * it, a DELETE or a new hold. Idempotent: a hold already ended is not selected. Stops after a
+ * short batch or RESERVATION_SWEEP_MAX_BATCHES (the next run, a minute later, continues).
+ * Seat-released events come with the outbox (Sprint 8).
+ * @returns {Promise<{ expired: number, seatsReleased: number, batches: number }>}
+ */
+export async function sweepExpiredReservations() {
+  const batchSize = env.RESERVATION_SWEEP_BATCH_SIZE;
+  const totals = { expired: 0, seatsReleased: 0, batches: 0 };
+  checkReservationTransition(ReservationStatus.ACTIVE, ReservationStatus.EXPIRED);
+  while (totals.batches < env.RESERVATION_SWEEP_MAX_BATCHES) {
+    const batch = await withLockRetry(() => sweepBatch(batchSize), {
+      label: 'reservations:sweep',
+      retries: env.DB_LOCK_RETRY_MAX,
+      baseDelayMs: env.DB_LOCK_RETRY_BASE_DELAY_MS,
+    });
+    totals.batches += 1;
+    totals.expired += batch.expired;
+    totals.seatsReleased += batch.seatsReleased;
+    if (batch.selected < batchSize) break;
+  }
+  return totals;
+}
+
+/** One batch of sweepExpiredReservations: a single transaction. */
+function sweepBatch(limit) {
+  return sequelize.transaction(async (transaction) => {
+    await setLockTimeout(transaction, env.DB_LOCK_TIMEOUT_MS);
+    const ids = await reservationsRepository.lockDueReservations(limit, transaction);
+    if (ids.length === 0) return { selected: 0, expired: 0, seatsReleased: 0 };
+    const seatsReleased = await showsService.releaseSeatsOfReservations(ids, transaction);
+    const expired = await reservationsRepository.updateActiveReservationsStatus(
+      ids,
+      ReservationStatus.EXPIRED,
+      transaction,
+    );
+    // Cannot happen while the rows stay locked; if it does, roll back rather than expire part.
+    if (expired !== ids.length) {
+      throw new Error(`Sweep expired ${expired} of ${ids.length} locked reservations`);
+    }
+    return { selected: ids.length, expired, seatsReleased };
+  });
+}
+
 /** One attempt of releaseReservation: a single transaction. */
 function releaseHold({ userId, reservationId }) {
   return sequelize.transaction(async (transaction) => {

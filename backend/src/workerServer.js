@@ -5,22 +5,36 @@ import { createLogger } from './config/logger.js';
 import { checkDatabase, closeDatabase } from './config/database.js';
 import { closeRedis, connectRedis } from './config/redis.js';
 import { closeQueues, QueueNames } from './shared/queue/queues.js';
-import { reservationExpiryHandlers } from './modules/reservations/reservations.jobs.js';
+import {
+  registerReservationSweeper,
+  reservationExpiryHandlers,
+  reservationMaintenanceHandlers,
+} from './modules/reservations/reservations.jobs.js';
 import { startWorkers } from './shared/queue/workers.js';
 import { registerGracefulShutdown } from './shared/utils/gracefulShutdown.js';
+import { withTimeout } from './shared/utils/withTimeout.js';
 
 const logger = createLogger({ service: 'worker' });
 
-// Queue → { jobName: handler }. Maintenance handlers come with S6-04 (sweeper) and S6-05 (show
-// lifecycle); until then a job there fails as "no handler".
+// Longest the worker waits at start to register its Job Schedulers on the queue Redis.
+const SCHEDULER_REGISTER_TIMEOUT_MS = 10000;
+
+// Queue → { jobName: handler }. The show lifecycle handler joins MAINTENANCE in S6-05.
 const handlers = {
   [QueueNames.RESERVATION_EXPIRY]: reservationExpiryHandlers,
-  [QueueNames.MAINTENANCE]: {},
+  [QueueNames.MAINTENANCE]: { ...reservationMaintenanceHandlers },
 };
 
 async function main() {
   await checkDatabase();
   await connectRedis(logger);
+
+  // Fail fast: a worker that cannot reach the queue Redis cannot run any job either.
+  await withTimeout(
+    registerReservationSweeper(),
+    SCHEDULER_REGISTER_TIMEOUT_MS,
+    'reservation sweeper registration',
+  );
 
   const workers = startWorkers({ logger, handlers, concurrency: env.WORKER_CONCURRENCY });
 

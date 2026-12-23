@@ -201,41 +201,42 @@ export async function markSeatsReserved(showSeatIds, reservationId, transaction)
 }
 
 /**
- * Locks the show_seats a reservation still holds (RESERVED by it) FOR UPDATE in seat_id order,
- * the same order a new hold locks them in.
- * @param {string} reservationId
+ * Locks the show_seats the given reservations still hold (RESERVED by one of them) FOR UPDATE,
+ * ordered by show, then seat_id: inside one show that is the order a new hold locks them in, and
+ * across shows it is one fixed order, so a batch (the S6-04 sweeper) cannot lock in a cycle.
+ * @param {string[]} reservationIds At least one.
  * @param {import('sequelize').Transaction} transaction
  * @returns {Promise<Array<{ id: string }>>}
  */
-export function lockShowSeatsHeldBy(reservationId, transaction) {
+export function lockShowSeatsHeldBy(reservationIds, transaction) {
   return sequelize.query(
     `
     SELECT id FROM show_seats
-    WHERE reservation_id = :reservationId AND status = 'RESERVED'
-    ORDER BY seat_id
+    WHERE reservation_id IN (:reservationIds) AND status = 'RESERVED'
+    ORDER BY show_id, seat_id
     FOR UPDATE
     `,
-    { replacements: { reservationId }, type: QueryTypes.SELECT, transaction },
+    { replacements: { reservationIds }, type: QueryTypes.SELECT, transaction },
   );
 }
 
 /**
- * Puts locked seats RESERVED by a reservation back on sale (AVAILABLE, no reservation). The
- * status and reservation conditions are guards: a seat that is BOOKED or held by another
- * reservation is never touched.
+ * Puts locked seats RESERVED by the given reservations back on sale (AVAILABLE, no
+ * reservation). The status and reservation conditions are guards: a seat that is BOOKED or held
+ * by any other reservation is never touched.
  * @param {string[]} showSeatIds
- * @param {string} reservationId
+ * @param {string[]} reservationIds
  * @param {import('sequelize').Transaction} transaction
  * @returns {Promise<number>} Rows changed.
  */
-export async function markSeatsAvailable(showSeatIds, reservationId, transaction) {
+export async function markSeatsAvailable(showSeatIds, reservationIds, transaction) {
   const [, rowCount] = await sequelize.query(
     `
     UPDATE show_seats
     SET status = 'AVAILABLE', reservation_id = NULL, updated_at = now()
-    WHERE id IN (:showSeatIds) AND status = 'RESERVED' AND reservation_id = :reservationId
+    WHERE id IN (:showSeatIds) AND status = 'RESERVED' AND reservation_id IN (:reservationIds)
     `,
-    { replacements: { showSeatIds, reservationId }, type: QueryTypes.UPDATE, transaction },
+    { replacements: { showSeatIds, reservationIds }, type: QueryTypes.UPDATE, transaction },
   );
   return rowCount;
 }

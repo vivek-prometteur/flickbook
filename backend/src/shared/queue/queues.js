@@ -19,6 +19,13 @@ export const QueueNames = Object.freeze({
 export const JobNames = Object.freeze({
   // RESERVATION_EXPIRY: { reservationId }, jobId reservationExpiryJobId(id), due at expires_at.
   EXPIRE_RESERVATION: 'expire-reservation',
+  // MAINTENANCE: no data, from the Job Scheduler SchedulerIds.RESERVATION_SWEEPER (S6-04).
+  SWEEP_EXPIRED_RESERVATIONS: 'sweep-expired-reservations',
+});
+
+// Job Scheduler ids (BullMQ upserts by id, so registering again on every worker start keeps one).
+export const SchedulerIds = Object.freeze({
+  RESERVATION_SWEEPER: 'reservation-sweeper',
 });
 
 /**

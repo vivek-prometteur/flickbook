@@ -652,11 +652,28 @@ export async function claimSeatsForReservation(showSeatIds, reservationId, trans
  * @param {import('sequelize').Transaction} transaction
  * @returns {Promise<number>} Seats released.
  */
-export async function releaseSeatsOfReservation(reservationId, transaction) {
-  const rows = await showsRepository.lockShowSeatsHeldBy(reservationId, transaction);
+export function releaseSeatsOfReservation(reservationId, transaction) {
+  return releaseSeatsOfReservations([reservationId], transaction);
+}
+
+/**
+ * releaseSeatsOfReservation for many reservations at once (S6-04 sweeper): every seat still
+ * RESERVED by one of them is locked FOR UPDATE (show, then seat_id order) and put back on sale.
+ * A seat a newer hold took over (S5-08) carries that hold's id and is not touched.
+ * @param {string[]} reservationIds
+ * @param {import('sequelize').Transaction} transaction
+ * @returns {Promise<number>} Seats released.
+ */
+export async function releaseSeatsOfReservations(reservationIds, transaction) {
+  if (reservationIds.length === 0) return 0;
+  const rows = await showsRepository.lockShowSeatsHeldBy(reservationIds, transaction);
   if (rows.length === 0) return 0;
   const showSeatIds = rows.map((row) => row.id);
-  const changed = await showsRepository.markSeatsAvailable(showSeatIds, reservationId, transaction);
+  const changed = await showsRepository.markSeatsAvailable(
+    showSeatIds,
+    reservationIds,
+    transaction,
+  );
   // Cannot happen while the rows stay locked; if it does, roll back rather than release part.
   if (changed !== showSeatIds.length) {
     throw new Error(`Seat release changed ${changed} of ${showSeatIds.length} locked seats`);

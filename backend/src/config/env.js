@@ -98,6 +98,12 @@ export const envSchema = z.object({
   QUEUE_ENQUEUE_TIMEOUT_MS: z.coerce.number().int().min(50).max(10000).default(1000),
   // Jobs one worker process runs at the same time, per queue.
   WORKER_CONCURRENCY: z.coerce.number().int().min(1).max(50).default(5),
+  // Expiry sweeper (S6-04): runs every RESERVATION_SWEEP_EVERY_MS, expires at most
+  // RESERVATION_SWEEP_BATCH_SIZE holds per transaction (≤ 500, sprint plan) and at most
+  // RESERVATION_SWEEP_MAX_BATCHES batches per run; the next run continues.
+  RESERVATION_SWEEP_EVERY_MS: z.coerce.number().int().min(10000).max(3600000).default(60000),
+  RESERVATION_SWEEP_BATCH_SIZE: z.coerce.number().int().min(1).max(500).default(500),
+  RESERVATION_SWEEP_MAX_BATCHES: z.coerce.number().int().min(1).max(100).default(20),
 
   SHUTDOWN_TIMEOUT_MS: z.coerce.number().int().positive().default(10000),
 });

@@ -107,6 +107,48 @@ export async function lockReservationById(reservationId, transaction) {
 }
 
 /**
+ * Locks up to `limit` ACTIVE reservations past expires_at (database clock), oldest expiry first,
+ * FOR UPDATE SKIP LOCKED (S6-04 sweeper): a row another transaction holds (a DELETE, an expiry
+ * job, another sweeper) is skipped, never waited for; whoever has it ends the hold, or the next
+ * sweep picks it up. Uses `reservations_status_expires_idx`.
+ * @param {number} limit
+ * @param {import('sequelize').Transaction} transaction
+ * @returns {Promise<string[]>} Locked reservation ids.
+ */
+export async function lockDueReservations(limit, transaction) {
+  const rows = await sequelize.query(
+    `
+    SELECT id FROM reservations
+    WHERE status = 'ACTIVE' AND expires_at <= now()
+    ORDER BY expires_at, id
+    LIMIT :limit
+    FOR UPDATE SKIP LOCKED
+    `,
+    { replacements: { limit }, type: QueryTypes.SELECT, transaction },
+  );
+  return rows.map((row) => row.id);
+}
+
+/**
+ * Sets locked ACTIVE reservations to a new status at once. The caller has locked the rows and
+ * checked the transition; the ACTIVE condition is a guard.
+ * @param {string[]} reservationIds
+ * @param {string} status
+ * @param {import('sequelize').Transaction} transaction
+ * @returns {Promise<number>} Rows changed.
+ */
+export async function updateActiveReservationsStatus(reservationIds, status, transaction) {
+  const [, rowCount] = await sequelize.query(
+    `
+    UPDATE reservations SET status = :status, updated_at = now()
+    WHERE id IN (:reservationIds) AND status = 'ACTIVE'
+    `,
+    { replacements: { reservationIds, status }, type: QueryTypes.UPDATE, transaction },
+  );
+  return rowCount;
+}
+
+/**
  * A reservation's seat lines with their price snapshots.
  * @param {string} reservationId
  * @returns {Promise<Array<{ showSeatId: string, pricePaise: number }>>}
