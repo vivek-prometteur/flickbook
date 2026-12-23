@@ -3,6 +3,10 @@ import { Link, useLocation, useParams } from 'react-router';
 import { NotFoundPage } from '@/components/common/NotFoundPage';
 import { getErrorCode } from '@/lib/axios';
 import { errorMessage } from '@/lib/formErrors';
+import { useAuth } from '@/features/auth/hooks/useAuth';
+import { Roles } from '@/features/auth/roles';
+import { ReservationPanel } from '@/features/reservations/components/ReservationPanel';
+import { useShowReservation } from '@/features/reservations/hooks/useShowReservation';
 import { getSeatMap, getShow } from '../api/showsApi';
 import { ShowSeatMap } from '../components/ShowSeatMap';
 import { localDate, localTime } from '../format';
@@ -11,10 +15,15 @@ const NOT_FOUND_CODES = ['SHOW_NOT_FOUND', 'VALIDATION_ERROR'];
 // A 404 (unknown show, archived movie) or 400 (malformed id) will not change on retry.
 const retry = (count, error) => !NOT_FOUND_CODES.includes(getErrorCode(error)) && count < 2;
 
-/** Show details and its read-only seat map (S4-10). Booking arrives in Sprint 5. */
+/**
+ * Show details and its seat map (S4-10). Customers pick seats and hold them here (S6-07): the
+ * map is the only source of availability; the hold and its countdown come from the server.
+ */
 export function ShowPage() {
   const { showId } = useParams();
   const { search } = useLocation(); // ?city=, kept for the way back
+  const { status, user } = useAuth();
+  const booking = useShowReservation(showId);
   const show = useQuery({
     queryKey: ['shows', 'detail', showId],
     queryFn: () => getShow(showId),
@@ -37,6 +46,14 @@ export function ShowPage() {
   }
 
   const { movie, theatre, screen } = show.data;
+  const canPick =
+    status === 'authenticated' &&
+    user.role === Roles.CUSTOMER &&
+    show.data.bookable &&
+    booking.reservationId === null;
+  const mySeatIds = booking.isActive
+    ? new Set(booking.reservation.seats.map((seat) => seat.seatId))
+    : undefined;
 
   return (
     <article className="space-y-6">
@@ -69,8 +86,19 @@ export function ShowPage() {
             {errorMessage(seatMap.error)}
           </p>
         )}
-        {seatMap.isSuccess && <ShowSeatMap seats={seatMap.data.seats} />}
-        <p className="text-xs text-muted-foreground">Seat selection and booking coming soon.</p>
+        {seatMap.isSuccess && (
+          <>
+            <ShowSeatMap
+              seats={seatMap.data.seats}
+              selectedSeatIds={booking.selectedSeatIds}
+              mySeatIds={mySeatIds}
+              onToggleSeat={canPick ? booking.toggleSeat : undefined}
+            />
+            {(show.data.bookable || booking.reservationId) && (
+              <ReservationPanel seats={seatMap.data.seats} booking={booking} />
+            )}
+          </>
+        )}
       </section>
     </article>
   );

@@ -1,0 +1,139 @@
+import { Link, useLocation } from 'react-router';
+import { Button } from '@/components/ui/button';
+import { errorMessage } from '@/lib/formErrors';
+import { useAuth } from '@/features/auth/hooks/useAuth';
+import { Roles } from '@/features/auth/roles';
+import { formatPaise } from '@/features/shows/format';
+import { formatCountdown } from '../hooks/useCountdown';
+import { reservationMessages } from '../messages';
+
+const seatName = (seat) => `${seat.rowLabel}${seat.seatNumber}`;
+
+const ENDED_TEXT = {
+  EXPIRED: 'Your hold has expired and the seats are back on sale.',
+  CANCELLED: 'Your hold was released.',
+  CONFIRMED: 'These seats are booked.',
+};
+
+function ErrorLine({ error }) {
+  if (!error) return null;
+  return (
+    <p role="alert" className="text-sm text-destructive">
+      {errorMessage(error, reservationMessages)}
+    </p>
+  );
+}
+
+/**
+ * Under the seat map (S6-07): what is picked and the button to hold it, or the live hold with
+ * its countdown and a release button, or what happened to a hold that ended.
+ * Minimal UI until the full redesign; payment comes in Sprint 7.
+ * @param {{ seats: object[], booking: ReturnType<typeof import('../hooks/useShowReservation').useShowReservation> }} props
+ */
+export function ReservationPanel({ seats, booking }) {
+  const { status, user } = useAuth();
+  const location = useLocation();
+  const { reservation, reservationQuery, reserve, releaseMutation } = booking;
+
+  if (status === 'loading') return null;
+  if (status === 'anonymous') {
+    const redirect = encodeURIComponent(`${location.pathname}${location.search}`);
+    return (
+      <p className="text-sm">
+        <Link to={`/login?redirect=${redirect}`} className="font-medium underline">
+          Sign in
+        </Link>{' '}
+        to pick seats.
+      </p>
+    );
+  }
+  if (user.role !== Roles.CUSTOMER) {
+    return <p className="text-sm text-muted-foreground">Only customer accounts can book seats.</p>;
+  }
+
+  // A hold we know the id of but have not loaded yet (resumed after SHOW_RESERVATION_EXISTS).
+  if (booking.reservationId && !reservation) {
+    if (reservationQuery.isError) {
+      return (
+        <div className="space-y-2">
+          <ErrorLine error={reservationQuery.error} />
+          <Button variant="outline" onClick={booking.startOver}>
+            Pick seats again
+          </Button>
+        </div>
+      );
+    }
+    return <p className="text-sm">Loading your hold…</p>;
+  }
+
+  if (booking.isActive) {
+    return (
+      <div className="space-y-2 rounded border p-3">
+        <p className="font-medium">
+          Held for you: {reservation.seats.map(seatName).join(', ')} ·{' '}
+          {formatPaise(reservation.totalPaise)}
+        </p>
+        <p className="text-sm" aria-live="polite">
+          Time left:{' '}
+          <span className="font-mono font-semibold">{formatCountdown(booking.msLeft)}</span>{' '}
+          <span className="text-muted-foreground">(reference {reservation.reference})</span>
+        </p>
+        <p className="text-xs text-muted-foreground">Payment is coming soon.</p>
+        <Button variant="outline" onClick={booking.release} disabled={releaseMutation.isPending}>
+          {releaseMutation.isPending ? 'Releasing…' : 'Release seats'}
+        </Button>
+        <ErrorLine error={releaseMutation.error} />
+      </div>
+    );
+  }
+
+  if (booking.hasEnded) {
+    const text =
+      reservation.status === 'ACTIVE'
+        ? 'Your hold has run out. Checking with the server…'
+        : ENDED_TEXT[reservation.status];
+    return (
+      <div className="space-y-2 rounded border p-3">
+        <p role="status" className="font-medium">
+          {text}
+        </p>
+        {reservation.status !== 'ACTIVE' && (
+          <Button variant="outline" onClick={booking.startOver}>
+            Pick seats again
+          </Button>
+        )}
+      </div>
+    );
+  }
+
+  // Only picks the latest seat map still shows as available (it may have changed since).
+  const picked = seats.filter(
+    (seat) => seat.status === 'AVAILABLE' && booking.selectedSeatIds.has(seat.seatId),
+  );
+  const total = picked.reduce((sum, seat) => sum + (seat.pricePaise ?? 0), 0);
+  return (
+    <div className="space-y-2">
+      {picked.length === 0 ? (
+        <p className="text-sm text-muted-foreground">Tap available seats to pick them.</p>
+      ) : (
+        <p className="text-sm">
+          Selected: {picked.map(seatName).join(', ')} · {formatPaise(total)}
+        </p>
+      )}
+      <div className="flex gap-2">
+        <Button
+          onClick={() => booking.hold(picked.map((seat) => seat.seatId))}
+          disabled={picked.length === 0 || reserve.isPending}
+        >
+          {reserve.isPending ? 'Holding…' : 'Hold seats'}
+        </Button>
+        {picked.length > 0 && (
+          <Button variant="outline" onClick={booking.clearSelection} disabled={reserve.isPending}>
+            Clear
+          </Button>
+        )}
+      </div>
+      <ErrorLine error={reserve.error} />
+    </div>
+  );
+}

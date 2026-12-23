@@ -13,6 +13,9 @@ info:
       Clients branch on `code`, never on `message`.
     - Every response carries `X-Request-Id`. A client may send its own (8–64 chars of
       `A-Z a-z 0-9 . _ -`); otherwise the server generates a UUID.
+    - Every response carries `X-Server-Time`: the server's clock in epoch milliseconds when it
+      received the request. Clients use it to correct their own clock, e.g. to count a
+      reservation down to `expiresAt`.
     - Money is integer paise; timestamps are ISO-8601 UTC.
 servers:
   - url: http://localhost:4000
@@ -2137,7 +2140,9 @@ components:
         expiresAt:
           type: string
           format: date-time
-          description: Server time (UTC) the hold ends; count down from this, not the device clock.
+          description: |
+            Server time (UTC) the hold ends. Count down from this with the device clock corrected
+            by the `X-Server-Time` response header, never the device clock alone.
         createdAt: { type: string, format: date-time }
         seats:
           type: array

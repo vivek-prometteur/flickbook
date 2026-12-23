@@ -1,4 +1,5 @@
 import axios from 'axios';
+import { recordServerTime } from './serverClock';
 
 /**
  * The single HTTP client. Feature API functions import this; never create other instances.
@@ -131,8 +132,27 @@ api.interceptors.request.use((config) => {
   if (accessToken && !config.headers.has('Authorization')) {
     config.headers.set('Authorization', `Bearer ${accessToken}`);
   }
+  config.sentAt = Date.now(); // for the server clock offset
   return config;
 });
+
+// Server clock (S6-07): every response, success or error, carries X-Server-Time.
+function trackServerTime(response) {
+  if (response?.config?.sentAt) {
+    recordServerTime(response.headers?.['x-server-time'], response.config.sentAt, Date.now());
+  }
+}
+
+api.interceptors.response.use(
+  (response) => {
+    trackServerTime(response);
+    return response;
+  },
+  (error) => {
+    trackServerTime(error?.response);
+    throw error;
+  },
+);
 
 api.interceptors.response.use(undefined, async (error) => {
   const config = error?.config;
