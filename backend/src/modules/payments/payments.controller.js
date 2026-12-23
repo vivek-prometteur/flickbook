@@ -1,0 +1,9 @@
+import * as paymentsService from './payments.service.js';
+
+export async function createOrder(req, res) {
+  const { created, payment, checkout } = await paymentsService.createPaymentOrder({
+    userId: req.auth.userId,
+    reservationId: req.valid.body.reservationId,
+  });
+  res.status(created ? 201 : 200).json({ data: { payment, checkout } });
+}

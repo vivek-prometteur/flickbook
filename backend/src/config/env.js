@@ -107,7 +107,52 @@ export const envSchema = z.object({
   // Show lifecycle job (S6-05): how often ended SCHEDULED shows are marked COMPLETED.
   SHOW_LIFECYCLE_EVERY_MS: z.coerce.number().int().min(10000).max(3600000).default(300000),
 
+  // Payments (S7). Razorpay TEST keys only: a live key is refused (real-money payments are out
+  // of scope before a security/compliance review, CLAUDE.md §2). Optional outside production:
+  // without them POST /payments/orders answers 503 and writes nothing.
+  RAZORPAY_KEY_ID: z
+    .string()
+    .trim()
+    .optional()
+    .transform((value) => value || undefined)
+    .refine(
+      (value) => value === undefined || value.startsWith('rzp_test_'),
+      'RAZORPAY_KEY_ID must be a test key (rzp_test_…); live keys are not allowed in v1',
+    ),
+  RAZORPAY_KEY_SECRET: z
+    .string()
+    .trim()
+    .optional()
+    .transform((value) => value || undefined),
+  // Longest wait for one Razorpay API call; after it the outcome is unknown (never FAILED).
+  RAZORPAY_TIMEOUT_MS: z.coerce.number().int().min(1000).max(30000).default(10000),
+  // D9: flat convenience fee per ticket, in paise (₹30, owner-approved 2026-12-23). GST deferred.
+  CONVENIENCE_FEE_PAISE_PER_TICKET: z.coerce.number().int().min(0).max(100000).default(3000),
+  // D6: a payment can start only while at least this many seconds of the hold are left.
+  PAYMENT_MIN_HOLD_SECONDS: z.coerce.number().int().min(0).max(600).default(60),
+  // POST /payments/orders attempts per user per window (protects the gateway quota).
+  PAYMENT_ORDER_RATE_LIMIT: z.coerce.number().int().positive().default(20),
+  PAYMENT_ORDER_RATE_LIMIT_WINDOW_SECONDS: z.coerce.number().int().positive().default(600),
+
   SHUTDOWN_TIMEOUT_MS: z.coerce.number().int().positive().default(10000),
+});
+
+/** Rules across variables, checked after envSchema. */
+const configSchema = envSchema.superRefine((config, ctx) => {
+  if (Boolean(config.RAZORPAY_KEY_ID) !== Boolean(config.RAZORPAY_KEY_SECRET)) {
+    ctx.addIssue({
+      code: 'custom',
+      path: ['RAZORPAY_KEY_SECRET'],
+      message: 'Set RAZORPAY_KEY_ID and RAZORPAY_KEY_SECRET together',
+    });
+  }
+  if (config.NODE_ENV === 'production' && !config.RAZORPAY_KEY_ID) {
+    ctx.addIssue({
+      code: 'custom',
+      path: ['RAZORPAY_KEY_ID'],
+      message: 'Razorpay keys are required in production',
+    });
+  }
 });
 
 /**
@@ -115,7 +160,7 @@ export const envSchema = z.object({
  * @param {Record<string, string | undefined>} source
  */
 export function parseEnv(source) {
-  const result = envSchema.safeParse(source);
+  const result = configSchema.safeParse(source);
   if (!result.success) {
     throw new Error(`Invalid environment configuration:\n${z.prettifyError(result.error)}`);
   }

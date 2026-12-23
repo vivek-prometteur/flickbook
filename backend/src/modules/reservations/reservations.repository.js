@@ -63,7 +63,7 @@ export async function lockUserReservations(userId, transaction) {
  * @param {{ transaction?: import('sequelize').Transaction, forUpdate?: boolean }} [options]
  *   forUpdate locks the row (needs a transaction).
  * @returns {Promise<{ id: string, reference: string, showId: string, status: string,
- *   expiresAt: Date, createdAt: Date, pastExpiry: boolean } | undefined>}
+ *   expiresAt: Date, createdAt: Date, pastExpiry: boolean, msUntilExpiry: number } | undefined>}
  */
 export async function findReservationOfUser(
   reservationId,
@@ -73,7 +73,9 @@ export async function findReservationOfUser(
   const [row] = await sequelize.query(
     `
     SELECT id, reference, show_id AS "showId", status, expires_at AS "expiresAt",
-           created_at AS "createdAt", (expires_at <= now()) AS "pastExpiry"
+           created_at AS "createdAt", (expires_at <= now()) AS "pastExpiry",
+           GREATEST(0, floor(EXTRACT(EPOCH FROM (expires_at - now())) * 1000))::int
+             AS "msUntilExpiry"
     FROM reservations
     WHERE id = :reservationId AND user_id = :userId
     ${forUpdate ? 'FOR UPDATE' : ''}
@@ -151,16 +153,17 @@ export async function updateActiveReservationsStatus(reservationIds, status, tra
 /**
  * A reservation's seat lines with their price snapshots.
  * @param {string} reservationId
+ * @param {import('sequelize').Transaction} [transaction]
  * @returns {Promise<Array<{ showSeatId: string, pricePaise: number }>>}
  */
-export function findReservationSeats(reservationId) {
+export function findReservationSeats(reservationId, transaction) {
   return sequelize.query(
     `
     SELECT show_seat_id AS "showSeatId", price_paise AS "pricePaise"
     FROM reservation_seats
     WHERE reservation_id = :reservationId
     `,
-    { replacements: { reservationId }, type: QueryTypes.SELECT },
+    { replacements: { reservationId }, type: QueryTypes.SELECT, transaction },
   );
 }
 

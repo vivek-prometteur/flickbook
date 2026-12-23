@@ -18,6 +18,7 @@ import {
   publicShowsRoutes,
 } from './modules/shows/shows.routes.js';
 import { reservationsRoutes } from './modules/reservations/reservations.routes.js';
+import { paymentsRoutes } from './modules/payments/payments.routes.js';
 import { adminJobsRoutes } from './modules/jobs/jobs.routes.js';
 
 /**
@@ -79,6 +80,7 @@ export function createApp({ logger, corsOrigins, readinessChecks }) {
   app.use('/api/v1/admin/shows', adminShowsRoutes());
   app.use('/api/v1/shows', publicShowsRoutes());
   app.use('/api/v1/reservations', reservationsRoutes());
+  app.use('/api/v1/payments', paymentsRoutes());
   app.use('/api/v1/admin/jobs', adminJobsRoutes());
 
   app.use(notFoundHandler);

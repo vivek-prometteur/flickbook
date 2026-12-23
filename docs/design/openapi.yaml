@@ -30,6 +30,7 @@ tags:
   - name: Theatres
   - name: Screens
   - name: Shows
+  - name: Payments
 
 paths:
   /health/live:
@@ -1593,6 +1594,87 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/ErrorResponse' }
 
+  /api/v1/payments/orders:
+    post:
+      tags: [Payments]
+      summary: Start paying for one of your reservations (CUSTOMER only)
+      description: |
+        Creates a Razorpay order for the caller's reservation and returns what the browser needs
+        to open Razorpay Checkout. The amount is computed by the server only: the sum of the
+        reservation's seat price snapshots (`subtotalPaise`) plus the convenience fee
+        (`CONVENIENCE_FEE_PAISE_PER_TICKET` per seat, D9: ₹30) plus tax (0, GST deferred),
+        in INR paise. Nothing about the amount is read from the request.
+        Idempotent per reservation, with no Idempotency-Key: while the reservation has an open
+        payment, the same request returns it (200) instead of creating another order; if that
+        payment's order is still being created → 409 `PAYMENT_IN_PROGRESS` with `Retry-After`.
+        The reservation must be yours (else 404 `RESERVATION_NOT_FOUND`), `ACTIVE` and not past
+        `expiresAt` (else 409 `RESERVATION_NOT_ACTIVE`), and a new payment needs at least
+        `PAYMENT_MIN_HOLD_SECONDS` of the hold left (D6: 60 s; else 409
+        `RESERVATION_EXPIRING_SOON`, `details.msUntilExpiry`).
+        Gateway failures: a definite refusal → 502 `PAYMENT_GATEWAY_ERROR` (the attempt is
+        `FAILED`); a timeout, network error or gateway 5xx → 503 `PAYMENT_GATEWAY_UNAVAILABLE`
+        with `Retry-After` (the attempt is `REQUIRES_RECONCILIATION`, never assumed failed); a
+        retry then opens a new attempt. Also 503 when payments are not configured.
+        Creating the order is not payment: success is decided only by the server after a
+        verified gateway confirmation (S7-05/S7-06), never by the browser.
+        Rate limited per customer (`PAYMENT_ORDER_RATE_LIMIT` per
+        `PAYMENT_ORDER_RATE_LIMIT_WINDOW_SECONDS`, default 20 per 10 minutes; else 429).
+      operationId: createPaymentOrder
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/CreatePaymentOrderRequest' }
+            example:
+              reservationId: 5d2f3a1b-8c4e-4f6a-9b0d-1e2f3a4b5c6d
+      responses:
+        '200':
+          description: The reservation's open payment, created by an earlier request
+          headers:
+            X-Request-Id: { $ref: '#/components/headers/XRequestId' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/PaymentOrderResponse' }
+        '201':
+          description: A new payment attempt with its Razorpay order (status PENDING)
+          headers:
+            X-Request-Id: { $ref: '#/components/headers/XRequestId' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/PaymentOrderResponse' }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404':
+          description: RESERVATION_NOT_FOUND (unknown, or not yours)
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+        '409':
+          description: >-
+            RESERVATION_NOT_ACTIVE (`details.status`), RESERVATION_EXPIRING_SOON
+            (`details.msUntilExpiry`) or PAYMENT_IN_PROGRESS (`details.paymentId`, Retry-After)
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+        '502':
+          description: PAYMENT_GATEWAY_ERROR (the gateway refused the order)
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+        '503':
+          description: >-
+            PAYMENT_GATEWAY_UNAVAILABLE (gateway unreachable, slow or not configured) or
+            RESOURCE_BUSY; retry after Retry-After seconds
+          headers:
+            Retry-After: { schema: { type: integer } }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+
   /api/v1/admin/jobs/failed:
     get:
       tags: [Admin]
@@ -2165,6 +2247,68 @@ components:
           properties:
             reservation: { $ref: '#/components/schemas/Reservation' }
 
+    CreatePaymentOrderRequest:
+      type: object
+      required: [reservationId]
+      properties:
+        reservationId: { type: string, format: uuid }
+
+    PaymentStatus:
+      type: string
+      enum: [CREATED, PENDING, SUCCEEDED, FAILED, CANCELLED, REQUIRES_RECONCILIATION]
+
+    Payment:
+      type: object
+      required:
+        [
+          id,
+          reservationId,
+          status,
+          subtotalPaise,
+          feePaise,
+          taxPaise,
+          amountPaise,
+          currency,
+          gatewayOrderId,
+          createdAt,
+        ]
+      properties:
+        id: { type: string, format: uuid }
+        reservationId: { type: string, format: uuid }
+        status: { $ref: '#/components/schemas/PaymentStatus' }
+        subtotalPaise: { type: integer, minimum: 1, description: Sum of the seat prices. }
+        feePaise: { type: integer, minimum: 0, description: Convenience fee (D9). }
+        taxPaise: { type: integer, minimum: 0, description: 0 while GST is deferred. }
+        amountPaise:
+          type: integer
+          minimum: 1
+          description: subtotalPaise + feePaise + taxPaise; the amount charged.
+        currency: { type: string, enum: [INR] }
+        gatewayOrderId: { type: [string, 'null'], example: order_L0nS83FfCHaWqV }
+        createdAt: { type: string, format: date-time }
+
+    PaymentCheckout:
+      type: object
+      description: Public data for Razorpay Checkout; never contains a secret.
+      required: [gateway, keyId, orderId, amountPaise, currency]
+      properties:
+        gateway: { type: string, enum: [RAZORPAY] }
+        keyId: { type: string, example: rzp_test_1DP5mmOlF5G5ag }
+        orderId: { type: string, example: order_L0nS83FfCHaWqV }
+        amountPaise: { type: integer, minimum: 1 }
+        currency: { type: string, enum: [INR] }
+
+    PaymentOrderResponse:
+      type: object
+      required: [data]
+      properties:
+        data:
+          type: object
+          required: [payment, checkout]
+          properties:
+            payment: { $ref: '#/components/schemas/Payment' }
+            checkout: { $ref: '#/components/schemas/PaymentCheckout' }
+
     RescheduleShowRequest:
       type: object
       required: [version, localStart, reason]
@@ -2361,6 +2505,11 @@ components:
         - RESERVATION_LIMIT_REACHED # 409
         - RESERVATION_NOT_FOUND # 404
         - PAYMENT_STATE_CONFLICT # 409
+        - RESERVATION_NOT_ACTIVE # 409
+        - RESERVATION_EXPIRING_SOON # 409
+        - PAYMENT_IN_PROGRESS # 409
+        - PAYMENT_GATEWAY_ERROR # 502
+        - PAYMENT_GATEWAY_UNAVAILABLE # 503
         - IDEMPOTENCY_KEY_INVALID # 400
         - IDEMPOTENCY_KEY_REUSED # 422
         - IDEMPOTENCY_REQUEST_IN_PROGRESS # 409

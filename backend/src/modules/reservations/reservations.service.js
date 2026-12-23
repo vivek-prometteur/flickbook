@@ -206,6 +206,34 @@ export async function getReservation({ userId, reservationId }) {
 }
 
 /**
+ * For the payments module (S7-03): locks the caller's reservation row FOR UPDATE inside the
+ * caller's transaction and returns what a payment needs. Owner only: another user's reservation
+ * or an unknown id → 404 RESERVATION_NOT_FOUND. Nothing is written.
+ * Lock order: the reservation row is the first lock of a payment transaction (before any
+ * payments row), the same row DELETE, expiry and the sweeper lock first, so they serialize.
+ * @param {{ userId: string, reservationId: string }} params
+ * @param {import('sequelize').Transaction} transaction
+ * @returns {Promise<{ id: string, status: string, msUntilExpiry: number, seatCount: number,
+ *   subtotalPaise: number }>} status as the client sees it (ACTIVE past expiry → EXPIRED);
+ *   subtotal from the seat lines' price snapshots (R10).
+ */
+export async function lockReservationForPayment({ userId, reservationId }, transaction) {
+  const reservation = await reservationsRepository.findReservationOfUser(reservationId, userId, {
+    transaction,
+    forUpdate: true,
+  });
+  if (!reservation) throw reservationNotFound();
+  const lines = await reservationsRepository.findReservationSeats(reservation.id, transaction);
+  return {
+    id: reservation.id,
+    status: visibleStatus(reservation),
+    msUntilExpiry: reservation.msUntilExpiry,
+    seatCount: lines.length,
+    subtotalPaise: lines.reduce((sum, line) => sum + line.pricePaise, 0),
+  };
+}
+
+/**
  * Releases the caller's hold (S5-07, spec §8 rule 4: owner only). Idempotent. One short
  * transaction with the S5-06 lock timeout and retries; lock order user → reservation row → its
  * seats (seat_id order), compatible with createReservation (user → show → seats):

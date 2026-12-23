@@ -58,7 +58,7 @@ All recommended defaults were **approved by the project owner on 2026-12-14** (s
 | D6 | Min hold time left to start payment | 60 s | APPROVED | S7 |
 | D7 | Customer cancellation window | Until 4 h before show; whole booking only | APPROVED | S9 |
 | D8 | Refund on customer cancel | Subtotal refunded; fee kept | APPROVED | S9 |
-| D9 | Fees and taxes | Flat per-ticket convenience fee (config); GST deferred | APPROVED | S7 |
+| D9 | Fees and taxes | Flat per-ticket convenience fee (config), ₹30 per ticket (amount owner-approved 2026-12-23); GST deferred | APPROVED | S7 |
 | D10 | Refund on admin show cancel | 100% incl. fee, automatic | APPROVED | S9 |
 | D11 | Partial refunds | Not in v1 | APPROVED | S9 |
 | D12 | Who scans tickets | `THEATRE_STAFF` role scoped to a theatre | APPROVED | S11 |
