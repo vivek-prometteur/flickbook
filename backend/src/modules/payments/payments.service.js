@@ -12,6 +12,7 @@ import {
   decidePaymentTransition,
 } from './payment.model.js';
 import { outcomeOfGatewayPayment } from './gatewayOutcome.js';
+import { alertPaymentMismatch } from './payments.alerts.js';
 import * as paymentsRepository from './payments.repository.js';
 import * as gateway from './razorpay.gateway.js';
 
@@ -114,7 +115,22 @@ export async function createPaymentOrder({ userId, reservationId }) {
       amountPaise: order.amountPaise,
       currency: order.currency,
     });
-    logger.error({ paymentId: payment.id }, 'Razorpay order amount/currency mismatch');
+    alertPaymentMismatch({
+      paymentId: payment.id,
+      source: PaymentEventSource.API,
+      eventType: 'order.amount_mismatch',
+      status: PaymentStatus.REQUIRES_RECONCILIATION,
+      expected: {
+        orderId: order.orderId,
+        amountPaise: payment.amountPaise,
+        currency: payment.currency,
+      },
+      received: {
+        orderId: order.orderId,
+        amountPaise: order.amountPaise,
+        currency: order.currency,
+      },
+    });
     throw new AppError({
       code: ErrorCodes.PAYMENT_GATEWAY_ERROR,
       status: 502,
@@ -234,19 +250,19 @@ export async function verifyPayment({
   }
 
   // Step 5: one short transaction.
-  const row = await withLockRetry(
+  const { row, mismatchAlert } = await withLockRetry(
     () =>
       sequelize.transaction(async (transaction) => {
         await setLockTimeout(transaction, env.DB_LOCK_TIMEOUT_MS);
         const current = await paymentsRepository.lockPaymentById(paymentId, transaction);
-        const result = await applyGatewayPayment(
+        return applyGatewayPayment(
           { current, gatewayPayment, source: PaymentEventSource.VERIFY },
           transaction,
         );
-        return result.row;
       }),
     lockRetryOptions('payments:record-verify'),
   );
+  if (mismatchAlert) alertPaymentMismatch(mismatchAlert);
   return toPayment(row);
 }
 
@@ -256,11 +272,19 @@ export async function verifyPayment({
  * the change through the state machine (stale, duplicate or backwards → unchanged), the gateway
  * payment id stored on SUCCEEDED, and one history row (with the webhook row when given; the
  * database allows one per webhook and payment).
+ *
+ * Amount/currency/order guard (S7-07): a mismatch never becomes SUCCEEDED. It is returned as
+ * `mismatchAlert`, which the caller passes to alertPaymentMismatch AFTER its commit (a rollback
+ * or lock retry must not alert); only the first report of that mismatch for that Razorpay
+ * payment has one, so verify, order.paid and payment.captured together alert once.
+ * A failed attempt never moves REQUIRES_RECONCILIATION to FAILED here: one attempt says nothing
+ * about the money already in question. Reconciliation, which sees the whole order, decides.
  * @param {{ current: object, gatewayPayment: { paymentId: string, orderId: string | null,
  *   status: string, amountPaise: number, currency: string }, source: string,
  *   webhookEventId?: string }} params
  * @param {import('sequelize').Transaction} transaction
- * @returns {Promise<{ row: object, applied: boolean, eventType: string }>}
+ * @returns {Promise<{ row: object, applied: boolean, eventType: string,
+ *   mismatchAlert: object | null }>}
  */
 export async function applyGatewayPayment(
   { current, gatewayPayment, source, webhookEventId },
@@ -268,14 +292,17 @@ export async function applyGatewayPayment(
 ) {
   const prefix = source === PaymentEventSource.WEBHOOK ? 'webhook' : 'verify';
   const { to, eventType, mismatch } = outcomeOfGatewayPayment(current, gatewayPayment, prefix);
-  if (mismatch) {
-    // S7-07 turns this into an alert.
-    logger.error(
-      { paymentId: current.id, eventType },
-      'Razorpay payment does not match our payment (order, amount or currency)',
-    );
+  // Read before this report's own history row is written; the payment row lock serializes reports.
+  const firstMismatch =
+    mismatch &&
+    !(await paymentsRepository.hasMismatchEvent(
+      { paymentId: current.id, gatewayPaymentId: gatewayPayment.paymentId, eventType },
+      transaction,
+    ));
+  let decision = to ? decidePaymentTransition(current.status, to) : null;
+  if (current.status === PaymentStatus.REQUIRES_RECONCILIATION && to === PaymentStatus.FAILED) {
+    decision = TransitionDecision.IGNORE;
   }
-  const decision = to ? decidePaymentTransition(current.status, to) : null;
   const applied = decision === TransitionDecision.APPLY;
   if (
     to === PaymentStatus.SUCCEEDED &&
@@ -314,7 +341,26 @@ export async function applyGatewayPayment(
     },
     transaction,
   );
-  return { row, applied, eventType };
+  const mismatchAlert = firstMismatch
+    ? {
+        paymentId: current.id,
+        source,
+        eventType,
+        status: row.status,
+        gatewayPaymentId: gatewayPayment.paymentId,
+        expected: {
+          orderId: current.gatewayOrderId,
+          amountPaise: current.amountPaise,
+          currency: current.currency,
+        },
+        received: {
+          orderId: gatewayPayment.orderId,
+          amountPaise: gatewayPayment.amountPaise,
+          currency: gatewayPayment.currency,
+        },
+      }
+    : null;
+  return { row, applied, eventType, mismatchAlert };
 }
 
 /** Step 1 of createPaymentOrder: a single transaction. */

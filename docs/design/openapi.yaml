@@ -1691,7 +1691,9 @@ paths:
         amount and currency on its order → `SUCCEEDED`; failed → `FAILED`; another amount,
         currency or order, or already refunded → `REQUIRES_RECONCILIATION`; authorized / created
         → unchanged (`PENDING`; the capture arrives later). Stale or duplicate reports never move
-        a payment backwards. An already `SUCCEEDED` payment is returned without a gateway call.
+        a payment backwards, and a failed attempt never takes a payment out of
+        `REQUIRES_RECONCILIATION`. A mismatch alerts operations once per Razorpay payment.
+        An already `SUCCEEDED` payment is returned without a gateway call.
         Gateway timeout / 5xx → 503 `PAYMENT_GATEWAY_UNAVAILABLE`, refusal → 502
         `PAYMENT_GATEWAY_ERROR`; the payment is unchanged in both cases. Clients keep polling
         `GET /payments/{paymentId}` either way.
@@ -1759,7 +1761,8 @@ paths:
         the payment entity is applied to the payment of its order with the same rules as
         `POST /payments/verify` (captured for exactly the amount and currency → `SUCCEEDED`,
         failed → `FAILED`, mismatch or refunded → `REQUIRES_RECONCILIATION`, authorized →
-        unchanged). Out-of-order and duplicate events never move a payment backwards. Other
+        unchanged). Out-of-order and duplicate events never move a payment backwards, and a failed
+        attempt never takes a payment out of `REQUIRES_RECONCILIATION`. Other
         events and unknown orders are kept and ignored. Never creates a booking (Sprint 8).
         Not configured → 503 (Razorpay retries).
       operationId: receiveRazorpayWebhook

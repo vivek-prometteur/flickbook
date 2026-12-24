@@ -18,6 +18,7 @@ import { getQueue, JobNames, QueueNames, webhookJobId } from '../../shared/queue
 import { setLockTimeout, withLockRetry } from '../../shared/utils/lockRetry.js';
 import { withTimeout } from '../../shared/utils/withTimeout.js';
 import { PaymentEventSource, WebhookEventIdSource, WebhookEventStatus } from './payment.model.js';
+import { alertPaymentMismatch } from './payments.alerts.js';
 import * as paymentsRepository from './payments.repository.js';
 import { applyGatewayPayment } from './payments.service.js';
 import * as gateway from './razorpay.gateway.js';
@@ -185,10 +186,13 @@ function paymentEntityOf(payload) {
  * @returns {Promise<{ outcome: string, paymentId?: string, applied?: boolean, eventType?: string }>}
  */
 export async function processWebhookEvent(webhookEventId, { skipLocked = false } = {}) {
+  let mismatchAlert = null;
+  let result;
   try {
-    return await withLockRetry(
+    result = await withLockRetry(
       () =>
         sequelize.transaction(async (transaction) => {
+          mismatchAlert = null; // a retried attempt starts over
           await setLockTimeout(transaction, env.DB_LOCK_TIMEOUT_MS);
           const event = await paymentsRepository.lockWebhookEvent(webhookEventId, transaction, {
             skipLocked,
@@ -220,7 +224,7 @@ export async function processWebhookEvent(webhookEventId, { skipLocked = false }
           );
           if (!current) return ignore('order not found');
 
-          const result = await applyGatewayPayment(
+          const change = await applyGatewayPayment(
             { current, gatewayPayment, source: PaymentEventSource.WEBHOOK, webhookEventId },
             transaction,
           );
@@ -229,11 +233,12 @@ export async function processWebhookEvent(webhookEventId, { skipLocked = false }
             { status: WebhookEventStatus.PROCESSED },
             transaction,
           );
+          mismatchAlert = change.mismatchAlert;
           return {
             outcome: WebhookOutcome.PROCESSED,
             paymentId: current.id,
-            applied: result.applied,
-            eventType: result.eventType,
+            applied: change.applied,
+            eventType: change.eventType,
           };
         }),
       {
@@ -248,6 +253,8 @@ export async function processWebhookEvent(webhookEventId, { skipLocked = false }
       .catch(() => {});
     throw error;
   }
+  if (mismatchAlert) alertPaymentMismatch(mismatchAlert); // S7-07, after the commit
+  return result;
 }
 
 /**

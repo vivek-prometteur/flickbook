@@ -214,6 +214,29 @@ export async function updatePayment(
 }
 
 /**
+ * True when this mismatch of this Razorpay payment is already in the payment's history, whoever
+ * reported it: 'verify.amount_mismatch' and 'webhook.amount_mismatch' count as the same (S7-07).
+ * The caller holds the payment row lock.
+ * @param {{ paymentId: string, gatewayPaymentId: string, eventType: string }} params
+ * @param {import('sequelize').Transaction} transaction
+ */
+export async function hasMismatchEvent({ paymentId, gatewayPaymentId, eventType }, transaction) {
+  const [row] = await sequelize.query(
+    `SELECT EXISTS (
+       SELECT 1 FROM payment_events
+       WHERE payment_id = :paymentId AND gateway_payment_id = :gatewayPaymentId
+         AND split_part(event_type, '.', 2) = split_part(:eventType, '.', 2)
+     ) AS "found"`,
+    {
+      replacements: { paymentId, gatewayPaymentId, eventType },
+      type: QueryTypes.SELECT,
+      transaction,
+    },
+  );
+  return row.found;
+}
+
+/**
  * Appends one payment history row (append-only table; no PII in details).
  * @param {{ paymentId: string, source: string, eventType: string, fromStatus?: string | null,
  *   toStatus?: string | null, gatewayPaymentId?: string, amountPaise?: number,
