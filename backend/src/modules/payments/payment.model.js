@@ -118,7 +118,8 @@ export const WebhookEventIdSource = Object.freeze({
 
 /**
  * Schema mapping for payments (migration 20261223200000): one payment attempt (gateway order)
- * for one reservation, amounts in paise. Constraints live in the database.
+ * for one reservation, amounts in paise. bookingId (migration 20261224100000, R1) is null until
+ * this payment confirms a booking. Constraints live in the database.
  */
 export class Payment extends Model {}
 
@@ -126,6 +127,7 @@ Payment.init(
   {
     id: { type: DataTypes.UUID, primaryKey: true, defaultValue: DataTypes.UUIDV4 },
     reservationId: { type: DataTypes.UUID, allowNull: false },
+    bookingId: { type: DataTypes.UUID, allowNull: true },
     gateway: {
       type: DataTypes.STRING(20),
       allowNull: false,
