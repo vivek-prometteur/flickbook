@@ -4,7 +4,12 @@
 import { randomUUID } from 'node:crypto';
 import { QueryTypes } from 'sequelize';
 import { sequelize } from '../../../src/config/database.js';
-import { getQueue, QueueNames, reservationExpiryJobId } from '../../../src/shared/queue/queues.js';
+import {
+  getQueue,
+  QueueNames,
+  reservationExpiryJobId,
+  webhookJobId,
+} from '../../../src/shared/queue/queues.js';
 
 export const silentLogger = { info() {}, warn() {}, error() {}, debug() {} };
 export const tag = `cc${Date.now().toString(36)}`;
@@ -130,7 +135,8 @@ export function outcome(results, allowedCodes = ['SEATS_UNAVAILABLE']) {
 /**
  * Deletes everything seeded through these helpers, children first (reservations and users are
  * RESTRICT-referenced), and the expiry jobs its reservations scheduled. Needs the queue Redis
- * reachable for the job removal.
+ * reachable for the job removal. Also their payments, and the webhooks (with their jobs) whose
+ * payload carries this run's `tag` (S7-08).
  */
 export async function cleanupSeeded() {
   // Children first; reservations and users are RESTRICT-referenced.
@@ -140,6 +146,22 @@ export async function cleanupSeeded() {
     const reservations = await sql(`SELECT id FROM reservations WHERE user_id IN (:users)`, params);
     const expiryQueue = getQueue(QueueNames.RESERVATION_EXPIRY);
     await Promise.all(reservations.map(({ id }) => expiryQueue.remove(reservationExpiryJobId(id))));
+    const payments = `SELECT p.id FROM payments p JOIN reservations r ON r.id = p.reservation_id
+                      WHERE r.user_id IN (:users)`;
+    await sequelize.query(`DELETE FROM payment_events WHERE payment_id IN (${payments})`, {
+      replacements: params,
+    });
+    await sequelize.query(`DELETE FROM payments WHERE id IN (${payments})`, {
+      replacements: params,
+    });
+    const webhooks = await sql(
+      `DELETE FROM webhook_events WHERE strpos(payload::text, :tag) > 0 RETURNING id`,
+      { tag },
+    );
+    if (webhooks.length > 0) {
+      const webhookQueue = getQueue(QueueNames.PAYMENT_WEBHOOKS);
+      await Promise.all(webhooks.map(({ id }) => webhookQueue.remove(webhookJobId(id))));
+    }
     await sequelize.query(
       `DELETE FROM reservation_seats WHERE reservation_id IN
          (SELECT id FROM reservations WHERE user_id IN (:users))`,

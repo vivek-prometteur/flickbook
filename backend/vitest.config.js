@@ -14,6 +14,10 @@ const testEnv = {
   CORS_ORIGINS: 'http://localhost:5173',
   JWT_ACCESS_SECRET: 'test-only-secret-test-only-secret-0000',
   CSRF_SECRET: 'test-only-csrf-secret-test-only-csrf-0000',
+  // Fake Razorpay values: payment tests sign with them and stub the calls to Razorpay.
+  RAZORPAY_KEY_ID: 'rzp_test_vitest',
+  RAZORPAY_KEY_SECRET: 'test-only-razorpay-key-secret',
+  RAZORPAY_WEBHOOK_SECRET: 'test-only-razorpay-webhook-secret',
   // High enough that suites logging in many times from one IP are never limited; rate-limit
   // tests set their own low limits.
   AUTH_LOGIN_IP_LIMIT: '10000',
