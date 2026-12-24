@@ -1,4 +1,15 @@
 import * as paymentsService from './payments.service.js';
+import * as paymentWebhooks from './payments.webhooks.js';
+
+/** Razorpay webhook (S7-06): req.body is the raw Buffer (express.raw on this route only). */
+export async function receiveWebhook(req, res) {
+  const { duplicate } = await paymentWebhooks.receiveWebhook({
+    rawBody: req.body,
+    signature: req.get('x-razorpay-signature'),
+    eventIdHeader: req.get('x-razorpay-event-id'),
+  });
+  res.json({ data: { received: true, duplicate } });
+}
 
 export async function createOrder(req, res) {
   const { created, payment, checkout } = await paymentsService.createPaymentOrder({

@@ -11,6 +11,11 @@ import {
   reservationMaintenanceHandlers,
 } from './modules/reservations/reservations.jobs.js';
 import { registerShowLifecycle, showMaintenanceHandlers } from './modules/shows/shows.jobs.js';
+import {
+  paymentMaintenanceHandlers,
+  paymentWebhookHandlers,
+  registerWebhookRedrive,
+} from './modules/payments/payments.jobs.js';
 import { startWorkers } from './shared/queue/workers.js';
 import { registerGracefulShutdown } from './shared/utils/gracefulShutdown.js';
 import { withTimeout } from './shared/utils/withTimeout.js';
@@ -23,7 +28,12 @@ const SCHEDULER_REGISTER_TIMEOUT_MS = 10000;
 // Queue → { jobName: handler }.
 const handlers = {
   [QueueNames.RESERVATION_EXPIRY]: reservationExpiryHandlers,
-  [QueueNames.MAINTENANCE]: { ...reservationMaintenanceHandlers, ...showMaintenanceHandlers },
+  [QueueNames.MAINTENANCE]: {
+    ...reservationMaintenanceHandlers,
+    ...showMaintenanceHandlers,
+    ...paymentMaintenanceHandlers,
+  },
+  [QueueNames.PAYMENT_WEBHOOKS]: paymentWebhookHandlers,
 };
 
 async function main() {
@@ -32,7 +42,7 @@ async function main() {
 
   // Fail fast: a worker that cannot reach the queue Redis cannot run any job either.
   await withTimeout(
-    Promise.all([registerReservationSweeper(), registerShowLifecycle()]),
+    Promise.all([registerReservationSweeper(), registerShowLifecycle(), registerWebhookRedrive()]),
     SCHEDULER_REGISTER_TIMEOUT_MS,
     'job scheduler registration',
   );

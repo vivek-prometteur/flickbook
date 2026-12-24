@@ -137,6 +137,41 @@ export function verifyCheckoutSignature({ orderId, paymentId, signature }) {
   return timingSafeEqual(expected, Buffer.from(signature, 'hex'));
 }
 
+/** True when the webhook secret is configured (S7-06). */
+export function isWebhookConfigured() {
+  return Boolean(env.RAZORPAY_WEBHOOK_SECRET);
+}
+
+/**
+ * Checks a webhook's `X-Razorpay-Signature` (S7-06; Razorpay docs: HMAC-SHA256 of the raw
+ * request body with the webhook secret, hex). Must be given the exact bytes received, never a
+ * re-serialized body. Compared in constant time; a missing, short or non-hex value is invalid.
+ * @param {Buffer} rawBody
+ * @param {string | undefined} signature
+ * @returns {boolean}
+ */
+export function verifyWebhookSignature(rawBody, signature) {
+  if (!isWebhookConfigured()) throw new GatewayError(GatewayErrorKind.NOT_CONFIGURED);
+  if (typeof signature !== 'string' || !/^[0-9a-f]{64}$/i.test(signature)) return false;
+  const expected = createHmac('sha256', env.RAZORPAY_WEBHOOK_SECRET).update(rawBody).digest();
+  return timingSafeEqual(expected, Buffer.from(signature, 'hex'));
+}
+
+/**
+ * Maps a Razorpay payment entity (API response or webhook payload) to the fields we use.
+ * @returns {{ paymentId: string, orderId: string | null, status: string, amountPaise: number,
+ *   currency: string }}
+ */
+export function mapPaymentEntity(entity) {
+  return {
+    paymentId: entity.id,
+    orderId: entity.order_id ?? null,
+    status: entity.status,
+    amountPaise: entity.amount,
+    currency: entity.currency,
+  };
+}
+
 /**
  * Reads one payment from Razorpay (authoritative status and amount).
  * @param {string} paymentId Razorpay payment id (pay_…).
@@ -148,14 +183,7 @@ export function verifyCheckoutSignature({ orderId, paymentId, signature }) {
 export async function fetchPayment(paymentId) {
   const razorpay = getClient();
   try {
-    const payment = await withDeadline(razorpay.payments.fetch(paymentId));
-    return {
-      paymentId: payment.id,
-      orderId: payment.order_id ?? null,
-      status: payment.status,
-      amountPaise: payment.amount,
-      currency: payment.currency,
-    };
+    return mapPaymentEntity(await withDeadline(razorpay.payments.fetch(paymentId)));
   } catch (error) {
     throw toGatewayError(error);
   }

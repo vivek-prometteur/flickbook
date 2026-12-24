@@ -13,6 +13,8 @@ export const QueueNames = Object.freeze({
   RESERVATION_EXPIRY: 'reservation-expiry',
   // Repeating housekeeping from Job Schedulers: expiry sweeper (S6-04), show lifecycle (S6-05).
   MAINTENANCE: 'maintenance',
+  // One job per stored Razorpay webhook (S7-06); the data is the webhook_events row id only.
+  PAYMENT_WEBHOOKS: 'payment-webhooks',
 });
 
 // Job names inside the queues; the worker picks the handler by name (workers.js).
@@ -23,13 +25,23 @@ export const JobNames = Object.freeze({
   SWEEP_EXPIRED_RESERVATIONS: 'sweep-expired-reservations',
   // MAINTENANCE: no data, from the Job Scheduler SchedulerIds.SHOW_LIFECYCLE (S6-05).
   COMPLETE_ENDED_SHOWS: 'complete-ended-shows',
+  // PAYMENT_WEBHOOKS: { webhookEventId }, jobId webhookJobId(id) (S7-06).
+  PROCESS_WEBHOOK: 'process-webhook',
+  // MAINTENANCE: no data, from the Job Scheduler SchedulerIds.WEBHOOK_REDRIVE (S7-06).
+  REDRIVE_WEBHOOKS: 'redrive-webhooks',
 });
 
 // Job Scheduler ids (BullMQ upserts by id, so registering again on every worker start keeps one).
 export const SchedulerIds = Object.freeze({
   RESERVATION_SWEEPER: 'reservation-sweeper',
   SHOW_LIFECYCLE: 'show-lifecycle',
+  WEBHOOK_REDRIVE: 'webhook-redrive',
 });
+
+/** One processing job per stored webhook (S7-06); a second add with the same id is ignored. */
+export function webhookJobId(webhookEventId) {
+  return `webhook-${webhookEventId}`;
+}
 
 /**
  * One expiry job per reservation (S6-02). BullMQ ignores an add whose jobId already exists, so

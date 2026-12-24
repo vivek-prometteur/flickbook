@@ -18,7 +18,7 @@ import {
   publicShowsRoutes,
 } from './modules/shows/shows.routes.js';
 import { reservationsRoutes } from './modules/reservations/reservations.routes.js';
-import { paymentsRoutes } from './modules/payments/payments.routes.js';
+import { paymentsRoutes, paymentWebhookRoutes } from './modules/payments/payments.routes.js';
 import { adminJobsRoutes } from './modules/jobs/jobs.routes.js';
 
 /**
@@ -60,7 +60,8 @@ export function createApp({ logger, corsOrigins, readinessChecks }) {
       exposedHeaders: ['X-Request-Id', 'X-Server-Time', 'Idempotent-Replayed'],
     }),
   );
-  // Raw-body parsing for the Razorpay webhook will be mounted before this line (S7-06).
+  // Razorpay webhook first: it reads the raw body itself (signature over the exact bytes, S7-06).
+  app.use('/api/v1/webhooks', paymentWebhookRoutes());
   app.use(express.json({ limit: '100kb' }));
   app.use(cookieParser());
 

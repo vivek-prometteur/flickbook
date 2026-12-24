@@ -124,6 +124,17 @@ export const envSchema = z.object({
     .trim()
     .optional()
     .transform((value) => value || undefined),
+  // Secret set on the Razorpay Dashboard webhook (S7-06); its own value, not the key secret.
+  // Optional outside production: without it the webhook answers 503 and stores nothing.
+  RAZORPAY_WEBHOOK_SECRET: z
+    .string()
+    .trim()
+    .optional()
+    .transform((value) => value || undefined),
+  // Webhooks whose processing failed are retried by the re-drive job up to this many times.
+  WEBHOOK_MAX_ATTEMPTS: z.coerce.number().int().min(1).max(100).default(10),
+  // How often the re-drive job looks for stored webhooks that were not processed.
+  WEBHOOK_REDRIVE_EVERY_MS: z.coerce.number().int().min(10000).max(3600000).default(60000),
   // Longest wait for one Razorpay API call; after it the outcome is unknown (never FAILED).
   RAZORPAY_TIMEOUT_MS: z.coerce.number().int().min(1000).max(30000).default(10000),
   // D9: flat convenience fee per ticket, in paise (₹30, owner-approved 2026-12-23). GST deferred.
@@ -154,6 +165,13 @@ const configSchema = envSchema.superRefine((config, ctx) => {
       code: 'custom',
       path: ['RAZORPAY_KEY_ID'],
       message: 'Razorpay keys are required in production',
+    });
+  }
+  if (config.NODE_ENV === 'production' && !config.RAZORPAY_WEBHOOK_SECRET) {
+    ctx.addIssue({
+      code: 'custom',
+      path: ['RAZORPAY_WEBHOOK_SECRET'],
+      message: 'The Razorpay webhook secret is required in production',
     });
   }
 });

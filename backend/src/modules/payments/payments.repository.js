@@ -43,6 +43,113 @@ export async function findPaymentOfUser(paymentId, userId) {
 }
 
 /**
+ * Locks the payment of a gateway order FOR UPDATE (S7-06 webhooks find it by order id).
+ * @param {string} gatewayOrderId
+ * @param {import('sequelize').Transaction} transaction
+ */
+export async function lockPaymentByOrderId(gatewayOrderId, transaction) {
+  const [row] = await sequelize.query(
+    `SELECT ${PAYMENT_COLUMNS} FROM payments
+     WHERE gateway = 'RAZORPAY' AND gateway_order_id = :gatewayOrderId FOR UPDATE`,
+    { replacements: { gatewayOrderId }, type: QueryTypes.SELECT, transaction },
+  );
+  return row;
+}
+
+/**
+ * Stores a webhook with a valid signature, once per (gateway, event_id) (R8). Returns the new
+ * row, or for a repeated delivery the stored row's id and status (nothing written).
+ * @param {{ eventId: string, eventIdSource: string, eventType: string, payload: object }} values
+ * @returns {Promise<{ id: string, status: string, duplicate: boolean }>}
+ */
+export async function insertWebhookEvent({ eventId, eventIdSource, eventType, payload }) {
+  const [inserted] = await sequelize.query(
+    `INSERT INTO webhook_events (gateway, event_id, event_id_source, event_type, payload)
+     VALUES ('RAZORPAY', :eventId, :eventIdSource, :eventType, CAST(:payload AS jsonb))
+     ON CONFLICT (gateway, event_id) DO NOTHING
+     RETURNING id, status`,
+    {
+      replacements: { eventId, eventIdSource, eventType, payload: JSON.stringify(payload) },
+      type: QueryTypes.SELECT,
+    },
+  );
+  if (inserted) return { ...inserted, duplicate: false };
+  const [existing] = await sequelize.query(
+    `SELECT id, status FROM webhook_events WHERE gateway = 'RAZORPAY' AND event_id = :eventId`,
+    { replacements: { eventId }, type: QueryTypes.SELECT },
+  );
+  return { ...existing, duplicate: true };
+}
+
+/**
+ * Locks a stored webhook FOR UPDATE; with skipLocked, a row another worker holds is not
+ * returned (undefined) instead of waited for.
+ * @param {string} id
+ * @param {import('sequelize').Transaction} transaction
+ * @param {{ skipLocked?: boolean }} [options]
+ */
+export async function lockWebhookEvent(id, transaction, { skipLocked = false } = {}) {
+  const [row] = await sequelize.query(
+    `SELECT id, event_type AS "eventType", payload, status, attempts
+     FROM webhook_events WHERE id = :id FOR UPDATE${skipLocked ? ' SKIP LOCKED' : ''}`,
+    { replacements: { id }, type: QueryTypes.SELECT, transaction },
+  );
+  return row;
+}
+
+/**
+ * Finishes a locked webhook: PROCESSED or IGNORED (processed_at set), attempts + 1.
+ * @param {string} id
+ * @param {{ status: string, note?: string }} result note: short reason, no payload data.
+ * @param {import('sequelize').Transaction} transaction
+ */
+export async function finishWebhookEvent(id, { status, note }, transaction) {
+  await sequelize.query(
+    `UPDATE webhook_events
+     SET status = :status, processed_at = now(), attempts = attempts + 1,
+         last_error = :note, updated_at = now()
+     WHERE id = :id`,
+    { replacements: { id, status, note: note ?? null }, type: QueryTypes.UPDATE, transaction },
+  );
+}
+
+/**
+ * Records a failed processing attempt (own statement, after the processing transaction rolled
+ * back). Only an unfinished row is touched.
+ * @param {string} id
+ * @param {string} error short message, no payload data
+ */
+export async function markWebhookEventFailed(id, error) {
+  await sequelize.query(
+    `UPDATE webhook_events
+     SET status = 'FAILED', attempts = attempts + 1, last_error = :error, updated_at = now()
+     WHERE id = :id AND status IN ('RECEIVED', 'FAILED')`,
+    { replacements: { id, error: error.slice(0, 500) }, type: QueryTypes.UPDATE },
+  );
+}
+
+/**
+ * Stored webhooks still to process (RECEIVED or FAILED) that are older than `olderThanMs` (their
+ * own job had time to run) and below `maxAttempts`, oldest first. Uses webhook_events_unfinished_idx.
+ * @param {{ olderThanMs: number, maxAttempts: number, limit: number }} params
+ * @returns {Promise<string[]>} ids
+ */
+export async function findWebhookEventsToRedrive({ olderThanMs, maxAttempts, limit }) {
+  const rows = await sequelize.query(
+    `SELECT id FROM webhook_events
+     WHERE status IN ('RECEIVED', 'FAILED') AND attempts < :maxAttempts
+       AND created_at < now() - make_interval(secs => :olderThanSeconds)
+     ORDER BY created_at
+     LIMIT :limit`,
+    {
+      replacements: { olderThanSeconds: olderThanMs / 1000, maxAttempts, limit },
+      type: QueryTypes.SELECT,
+    },
+  );
+  return rows.map((row) => row.id);
+}
+
+/**
  * Inserts a CREATED payment. amount = subtotal + fee + tax (CHECK payments_money_chk).
  * @param {{ reservationId: string, subtotalPaise: number, feePaise: number, taxPaise: number,
  *   amountPaise: number, currency: string }} values

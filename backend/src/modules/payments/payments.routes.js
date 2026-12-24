@@ -1,4 +1,4 @@
-import { Router } from 'express';
+import express, { Router } from 'express';
 import { env } from '../../config/env.js';
 import { authenticate } from '../../middleware/authenticate.js';
 import { authorize } from '../../middleware/authorize.js';
@@ -57,6 +57,23 @@ export function paymentsRoutes() {
     authorize(Roles.CUSTOMER),
     validate({ params: paymentIdParamsSchema }),
     paymentsController.get,
+  );
+  return router;
+}
+
+/**
+ * Gateway webhooks, mounted at /api/v1/webhooks BEFORE express.json() (app.js), so this is the
+ * only route that gets the raw body: the signature is an HMAC of the exact bytes received.
+ * Any content type is read raw (the signature decides, not the header); 100 kB limit like JSON.
+ * No auth and no rate limit: the signature is the authentication, and the work done before it
+ * is checked is one HMAC.
+ */
+export function paymentWebhookRoutes() {
+  const router = Router();
+  router.post(
+    '/razorpay',
+    express.raw({ type: () => true, limit: '100kb' }),
+    paymentsController.receiveWebhook,
   );
   return router;
 }

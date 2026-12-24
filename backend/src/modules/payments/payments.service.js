@@ -11,6 +11,7 @@ import {
   TransitionDecision,
   decidePaymentTransition,
 } from './payment.model.js';
+import { outcomeOfGatewayPayment } from './gatewayOutcome.js';
 import * as paymentsRepository from './payments.repository.js';
 import * as gateway from './razorpay.gateway.js';
 
@@ -159,36 +160,6 @@ export async function getPayment({ userId, paymentId }) {
 }
 
 /**
- * What Razorpay's own record of a payment means for ours (S7-05). Only a capture of exactly our
- * amount and currency on our order is SUCCEEDED; anything unexpected is never guessed
- * (CLAUDE.md §4.7): REQUIRES_RECONCILIATION. `to` null = nothing to change yet (authorized or
- * created: the capture or failure comes later, by webhook or reconciliation).
- * @returns {{ to: string | null, eventType: string }}
- */
-function outcomeOfGatewayPayment(payment, gatewayPayment) {
-  if (gatewayPayment.orderId !== payment.gatewayOrderId) {
-    return { to: PaymentStatus.REQUIRES_RECONCILIATION, eventType: 'verify.order_mismatch' };
-  }
-  switch (gatewayPayment.status) {
-    case 'captured':
-      if (
-        gatewayPayment.amountPaise !== payment.amountPaise ||
-        gatewayPayment.currency !== payment.currency
-      ) {
-        return { to: PaymentStatus.REQUIRES_RECONCILIATION, eventType: 'verify.amount_mismatch' };
-      }
-      return { to: PaymentStatus.SUCCEEDED, eventType: 'verify.captured' };
-    case 'failed':
-      return { to: PaymentStatus.FAILED, eventType: 'verify.failed' };
-    case 'refunded':
-      // Captured and refunded without a refund of ours: a person must look at it.
-      return { to: PaymentStatus.REQUIRES_RECONCILIATION, eventType: 'verify.refunded' };
-    default:
-      return { to: null, eventType: `verify.${String(gatewayPayment.status).slice(0, 40)}` };
-  }
-}
-
-/**
  * The browser's report after Razorpay Checkout (S7-05; spec §9.1, CLAUDE.md §4.3, §4.7).
  * Only a hint: it never creates a booking and never touches the reservation. Steps:
  * 1. The payment must be the caller's (else 404 PAYMENT_NOT_FOUND, like GET).
@@ -199,8 +170,7 @@ function outcomeOfGatewayPayment(payment, gatewayPayment) {
  * 4. No transaction: fetch the payment from Razorpay (the signature proves only that Razorpay
  *    issued the id). Timeout / 5xx → 503 PAYMENT_GATEWAY_UNAVAILABLE, refusal → 502, and in both
  *    cases nothing changes (the webhook or reconciliation will settle it).
- * 5. One short transaction: lock the payment, apply the outcome through the state machine
- *    (stale or duplicate → unchanged), append a VERIFY history row.
+ * 5. One short transaction: lock the payment, applyGatewayPayment (source VERIFY).
  * A SUCCEEDED payment whose reservation has ended is refunded in Sprint 8 (D5, R7), not here.
  * @param {{ userId: string, paymentId: string, razorpayOrderId: string,
  *   razorpayPaymentId: string, razorpaySignature: string }} params
@@ -263,64 +233,88 @@ export async function verifyPayment({
     throw gatewayUnavailable(error);
   }
 
-  const outcome = outcomeOfGatewayPayment(payment, gatewayPayment);
-  if (outcome.eventType === 'verify.amount_mismatch') {
-    logger.error({ paymentId }, 'Captured Razorpay payment does not match the payment amount');
-  }
-  const row = await recordVerifyOutcome(paymentId, { ...outcome, gatewayPayment });
-  return toPayment(row);
-}
-
-/** Step 5 of verifyPayment: one short transaction. */
-function recordVerifyOutcome(paymentId, { to, eventType, gatewayPayment }) {
-  return withLockRetry(
+  // Step 5: one short transaction.
+  const row = await withLockRetry(
     () =>
       sequelize.transaction(async (transaction) => {
         await setLockTimeout(transaction, env.DB_LOCK_TIMEOUT_MS);
         const current = await paymentsRepository.lockPaymentById(paymentId, transaction);
-        const decision = to ? decidePaymentTransition(current.status, to) : null;
-        const applied = decision === TransitionDecision.APPLY;
-        if (
-          to === PaymentStatus.SUCCEEDED &&
-          current.status === PaymentStatus.SUCCEEDED &&
-          current.gatewayPaymentId !== gatewayPayment.paymentId
-        ) {
-          // Two captures on one order: money moved twice. Left for reconciliation (Sprint 8+).
-          logger.error({ paymentId }, 'Second captured Razorpay payment on a succeeded payment');
-        }
-        const row = applied
-          ? await paymentsRepository.updatePayment(
-              paymentId,
-              {
-                status: to,
-                gatewayPaymentId:
-                  to === PaymentStatus.SUCCEEDED ? gatewayPayment.paymentId : undefined,
-              },
-              transaction,
-            )
-          : current;
-        await paymentsRepository.insertPaymentEvent(
-          {
-            paymentId,
-            source: PaymentEventSource.VERIFY,
-            eventType,
-            fromStatus: current.status,
-            toStatus: applied ? to : null,
-            gatewayPaymentId: gatewayPayment.paymentId,
-            amountPaise: gatewayPayment.amountPaise,
-            currency: gatewayPayment.currency,
-            details: {
-              gatewayStatus: gatewayPayment.status,
-              gatewayOrderId: gatewayPayment.orderId,
-              decision: decision ?? 'NONE',
-            },
-          },
+        const result = await applyGatewayPayment(
+          { current, gatewayPayment, source: PaymentEventSource.VERIFY },
           transaction,
         );
-        return row;
+        return result.row;
       }),
     lockRetryOptions('payments:record-verify'),
   );
+  return toPayment(row);
+}
+
+/**
+ * Applies Razorpay's record of a payment to our payment row, which the caller has locked
+ * FOR UPDATE in `transaction` (S7-05 verify, S7-06 webhook): outcome rules in gatewayOutcome.js,
+ * the change through the state machine (stale, duplicate or backwards → unchanged), the gateway
+ * payment id stored on SUCCEEDED, and one history row (with the webhook row when given; the
+ * database allows one per webhook and payment).
+ * @param {{ current: object, gatewayPayment: { paymentId: string, orderId: string | null,
+ *   status: string, amountPaise: number, currency: string }, source: string,
+ *   webhookEventId?: string }} params
+ * @param {import('sequelize').Transaction} transaction
+ * @returns {Promise<{ row: object, applied: boolean, eventType: string }>}
+ */
+export async function applyGatewayPayment(
+  { current, gatewayPayment, source, webhookEventId },
+  transaction,
+) {
+  const prefix = source === PaymentEventSource.WEBHOOK ? 'webhook' : 'verify';
+  const { to, eventType, mismatch } = outcomeOfGatewayPayment(current, gatewayPayment, prefix);
+  if (mismatch) {
+    // S7-07 turns this into an alert.
+    logger.error(
+      { paymentId: current.id, eventType },
+      'Razorpay payment does not match our payment (order, amount or currency)',
+    );
+  }
+  const decision = to ? decidePaymentTransition(current.status, to) : null;
+  const applied = decision === TransitionDecision.APPLY;
+  if (
+    to === PaymentStatus.SUCCEEDED &&
+    current.status === PaymentStatus.SUCCEEDED &&
+    current.gatewayPaymentId !== gatewayPayment.paymentId
+  ) {
+    // Two captures on one order: money moved twice. Left for reconciliation (Sprint 8+).
+    logger.error({ paymentId: current.id }, 'Second captured Razorpay payment on one order');
+  }
+  const row = applied
+    ? await paymentsRepository.updatePayment(
+        current.id,
+        {
+          status: to,
+          gatewayPaymentId: to === PaymentStatus.SUCCEEDED ? gatewayPayment.paymentId : undefined,
+        },
+        transaction,
+      )
+    : current;
+  await paymentsRepository.insertPaymentEvent(
+    {
+      paymentId: current.id,
+      webhookEventId,
+      source,
+      eventType,
+      fromStatus: current.status,
+      toStatus: applied ? to : null,
+      gatewayPaymentId: gatewayPayment.paymentId,
+      amountPaise: gatewayPayment.amountPaise,
+      currency: gatewayPayment.currency,
+      details: {
+        gatewayStatus: gatewayPayment.status,
+        gatewayOrderId: gatewayPayment.orderId,
+        decision: decision ?? 'NONE',
+      },
+    },
+    transaction,
+  );
+  return { row, applied, eventType };
 }
 
 /** Step 1 of createPaymentOrder: a single transaction. */
