@@ -20,7 +20,12 @@ import { withTimeout } from '../../shared/utils/withTimeout.js';
 import { PaymentEventSource, WebhookEventIdSource, WebhookEventStatus } from './payment.model.js';
 import { alertPaymentMismatch } from './payments.alerts.js';
 import * as paymentsRepository from './payments.repository.js';
-import { applyGatewayPayment } from './payments.service.js';
+import * as reservationsService from '../reservations/reservations.service.js';
+import {
+  applyGatewayPayment,
+  confirmBookingOfPayment,
+  logConfirmation,
+} from './payments.service.js';
 import * as gateway from './razorpay.gateway.js';
 
 /** Events whose payment entity can change a payment; every other event is stored and IGNORED. */
@@ -172,18 +177,23 @@ function paymentEntityOf(payload) {
 
 /**
  * Processes one stored webhook (worker side) in one short transaction (lock timeout + retries).
- * Lock order: webhook row → payment row (no code locks them the other way round).
+ * Lock order: webhook row → reservation row → payment row → (when confirming) show → seats. The
+ * reservation comes before its payment, as in createPaymentOrder.
  * - Already PROCESSED / IGNORED → ALREADY_DONE, nothing written (duplicate job).
  * - Not a payment event, no valid payment entity, no order id, or an order that is not ours →
  *   IGNORED with a short note (nothing to change; kept for audit).
  * - Otherwise applyGatewayPayment (source WEBHOOK) → PROCESSED: captured for exactly our amount,
  *   currency and order → SUCCEEDED; failed → FAILED; mismatch or refunded →
  *   REQUIRES_RECONCILIATION; authorized → unchanged. Out-of-order or duplicate events never move
- *   a payment backwards (state machine). Never creates a booking (Sprint 8).
+ *   a payment backwards (state machine).
+ * - The payment is SUCCEEDED (by this event or an earlier report) and has no booking yet → the
+ *   booking is confirmed in the same transaction (S8-02), so payment, booking, seats,
+ *   reservation and outbox events commit together or not at all.
  * An error rolls the transaction back, is recorded on the row (FAILED, attempts + 1) and thrown.
  * @param {string} webhookEventId
  * @param {{ skipLocked?: boolean }} [options] re-drive: skip a row another worker holds
- * @returns {Promise<{ outcome: string, paymentId?: string, applied?: boolean, eventType?: string }>}
+ * @returns {Promise<{ outcome: string, paymentId?: string, applied?: boolean, eventType?: string,
+ *   booking?: { outcome: string, bookingId?: string, reference?: string } | null }>}
  */
 export async function processWebhookEvent(webhookEventId, { skipLocked = false } = {}) {
   let mismatchAlert = null;
@@ -218,14 +228,23 @@ export async function processWebhookEvent(webhookEventId, { skipLocked = false }
           const gatewayPayment = paymentEntityOf(event.payload);
           if (!gatewayPayment) return ignore('no valid payment entity');
           if (!gatewayPayment.orderId) return ignore('payment without an order');
-          const current = await paymentsRepository.lockPaymentByOrderId(
-            gatewayPayment.orderId,
+          const ids = await paymentsRepository.findPaymentIds(
+            { gatewayOrderId: gatewayPayment.orderId },
             transaction,
           );
-          if (!current) return ignore('order not found');
+          if (!ids) return ignore('order not found');
+          const reservation = await reservationsService.lockReservationForConfirmation(
+            ids.reservationId,
+            transaction,
+          );
+          const current = await paymentsRepository.lockPaymentById(ids.id, transaction);
 
           const change = await applyGatewayPayment(
             { current, gatewayPayment, source: PaymentEventSource.WEBHOOK, webhookEventId },
+            transaction,
+          );
+          const booking = await confirmBookingOfPayment(
+            { payment: change.row, reservation },
             transaction,
           );
           await paymentsRepository.finishWebhookEvent(
@@ -239,6 +258,7 @@ export async function processWebhookEvent(webhookEventId, { skipLocked = false }
             paymentId: current.id,
             applied: change.applied,
             eventType: change.eventType,
+            booking,
           };
         }),
       {
@@ -253,7 +273,9 @@ export async function processWebhookEvent(webhookEventId, { skipLocked = false }
       .catch(() => {});
     throw error;
   }
-  if (mismatchAlert) alertPaymentMismatch(mismatchAlert); // S7-07, after the commit
+  // After the commit.
+  if (mismatchAlert) alertPaymentMismatch(mismatchAlert); // S7-07
+  logConfirmation(result.paymentId, result.booking);
   return result;
 }
 

@@ -264,7 +264,7 @@ describe('duplicate webhooks (12.4.4)', () => {
     ]);
   });
 
-  it('verify and two different webhooks for one capture at once → one transition', async () => {
+  it('verify and two different webhooks for one capture at once → one transition, one booking', async () => {
     const pending = await pendingPayment();
     const { payment, reservationId } = pending;
     const entity = entityOf(payment);
@@ -276,8 +276,12 @@ describe('duplicate webhooks (12.4.4)', () => {
     expect(verified.status).toBe(200);
     expect(verified.body.data.payment.status).toBe('SUCCEEDED');
     expect(await transitions(payment.id)).toEqual([...opened, 'PENDING→SUCCEEDED']);
-    // Neither path touches the reservation; confirming it is the booking's job (Sprint 8).
-    expect(await reservationStatus(reservationId)).toBe('ACTIVE');
+    // The webhooks confirm the booking (S8-02), once.
+    expect(await reservationStatus(reservationId)).toBe('CONFIRMED');
+    const bookings = await sql(`SELECT id FROM bookings WHERE reservation_id = :reservationId`, {
+      reservationId,
+    });
+    expect(bookings).toHaveLength(1);
   });
 
   it('a stored webhook whose job was lost is processed by the re-drive', async () => {

@@ -1,8 +1,8 @@
-import { randomInt } from 'node:crypto';
 import { env } from '../../config/env.js';
 import { sequelize } from '../../config/database.js';
 import { AppError, ErrorCodes } from '../../shared/errors/AppError.js';
 import { setLockTimeout, withLockRetry } from '../../shared/utils/lockRetry.js';
+import { newReferenceCode } from '../../shared/utils/referenceCode.js';
 import * as showsService from '../shows/shows.service.js';
 import * as reservationsRepository from './reservations.repository.js';
 import { ReservationStatus, checkReservationTransition } from './reservation.model.js';
@@ -14,16 +14,6 @@ export {
   checkReservationTransition,
   isFinalReservationStatus,
 } from './reservation.model.js';
-
-// Crockford base32: no I, L, O, U, so a reference read aloud or retyped is not misread.
-const CROCKFORD = '0123456789ABCDEFGHJKMNPQRSTVWXYZ';
-
-/** "RS-" + 8 random Crockford base32 characters, the same shape as booking references (D18). */
-export function newReservationReference() {
-  let code = '';
-  for (let i = 0; i < 8; i += 1) code += CROCKFORD[randomInt(CROCKFORD.length)];
-  return `RS-${code}`;
-}
 
 /** Row label order A..Z, then AA..: shorter labels first. */
 function bySeatPosition(a, b) {
@@ -71,7 +61,7 @@ const REFERENCE_ATTEMPTS = 3;
 async function insertWithFreshReference(values, transaction) {
   for (let i = 0; i < REFERENCE_ATTEMPTS; i += 1) {
     const row = await reservationsRepository.insertReservation(
-      { ...values, reference: newReservationReference() },
+      { ...values, reference: newReferenceCode('RS') },
       transaction,
     );
     if (row) return row;
@@ -231,6 +221,52 @@ export async function lockReservationForPayment({ userId, reservationId }, trans
     seatCount: lines.length,
     subtotalPaise: lines.reduce((sum, line) => sum + line.pricePaise, 0),
   };
+}
+
+/**
+ * For payment confirmation (S8-02): locks the reservation row FOR UPDATE, whoever owns it, inside
+ * the caller's transaction. Take it before the payments row (see lockReservationForPayment).
+ * @param {string} reservationId
+ * @param {import('sequelize').Transaction} transaction
+ * @returns {Promise<{ id: string, userId: string, showId: string, status: string }>} status as
+ *   the client sees it (ACTIVE past expiry → EXPIRED).
+ */
+export async function lockReservationForConfirmation(reservationId, transaction) {
+  const reservation = await reservationsRepository.lockReservationById(reservationId, transaction);
+  if (!reservation) throw reservationNotFound();
+  return {
+    id: reservation.id,
+    userId: reservation.userId,
+    showId: reservation.showId,
+    status: visibleStatus(reservation),
+  };
+}
+
+/**
+ * The reservation's seat price snapshots (R10), keyed by show seat id.
+ * @param {string} reservationId
+ * @param {import('sequelize').Transaction} transaction
+ * @returns {Promise<Map<string, number>>}
+ */
+export async function getSeatPrices(reservationId, transaction) {
+  const lines = await reservationsRepository.findReservationSeats(reservationId, transaction);
+  return new Map(lines.map((line) => [line.showSeatId, line.pricePaise]));
+}
+
+/**
+ * ACTIVE → CONFIRMED for a reservation locked by lockReservationForConfirmation, in the same
+ * transaction that creates its booking and marks its seats BOOKED (S8-02). Final: a delayed
+ * expiry job, the sweeper or a DELETE then changes nothing.
+ * @param {{ id: string, status: string }} reservation
+ * @param {import('sequelize').Transaction} transaction
+ */
+export async function confirmReservation(reservation, transaction) {
+  checkReservationTransition(reservation.status, ReservationStatus.CONFIRMED);
+  await reservationsRepository.updateReservationStatus(
+    reservation.id,
+    ReservationStatus.CONFIRMED,
+    transaction,
+  );
 }
 
 /**

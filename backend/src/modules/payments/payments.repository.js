@@ -2,7 +2,7 @@ import { QueryTypes } from 'sequelize';
 import { sequelize } from '../../config/database.js';
 
 const PAYMENT_COLUMNS = `
-  id, reservation_id AS "reservationId", gateway, gateway_order_id AS "gatewayOrderId",
+  id, reservation_id AS "reservationId", booking_id AS "bookingId", gateway, gateway_order_id AS "gatewayOrderId",
   gateway_payment_id AS "gatewayPaymentId", status, subtotal_paise AS "subtotalPaise",
   fee_paise AS "feePaise", tax_paise AS "taxPaise", amount_paise AS "amountPaise", currency,
   created_at AS "createdAt", updated_at AS "updatedAt"
@@ -43,17 +43,35 @@ export async function findPaymentOfUser(paymentId, userId) {
 }
 
 /**
- * Locks the payment of a gateway order FOR UPDATE (S7-06 webhooks find it by order id).
- * @param {string} gatewayOrderId
+ * The payment and reservation ids of a gateway order, or of a payment id; nothing is locked.
+ * Both never change, so the caller can then lock the reservation first and the payment second.
+ * @param {{ gatewayOrderId?: string, paymentId?: string }} by one of them
  * @param {import('sequelize').Transaction} transaction
+ * @returns {Promise<{ id: string, reservationId: string } | undefined>}
  */
-export async function lockPaymentByOrderId(gatewayOrderId, transaction) {
+export async function findPaymentIds({ gatewayOrderId, paymentId }, transaction) {
+  const where = paymentId
+    ? 'id = :paymentId'
+    : `gateway = 'RAZORPAY' AND gateway_order_id = :gatewayOrderId`;
   const [row] = await sequelize.query(
-    `SELECT ${PAYMENT_COLUMNS} FROM payments
-     WHERE gateway = 'RAZORPAY' AND gateway_order_id = :gatewayOrderId FOR UPDATE`,
-    { replacements: { gatewayOrderId }, type: QueryTypes.SELECT, transaction },
+    `SELECT id, reservation_id AS "reservationId" FROM payments WHERE ${where}`,
+    { replacements: { gatewayOrderId, paymentId }, type: QueryTypes.SELECT, transaction },
   );
   return row;
+}
+
+/**
+ * Links a locked SUCCEEDED payment to the booking it paid for (R1). The database accepts only the
+ * booking of the payment's own reservation, and one payment per booking.
+ * @param {string} paymentId
+ * @param {string} bookingId
+ * @param {import('sequelize').Transaction} transaction
+ */
+export async function linkBooking(paymentId, bookingId, transaction) {
+  await sequelize.query(
+    `UPDATE payments SET booking_id = :bookingId, updated_at = now() WHERE id = :paymentId`,
+    { replacements: { paymentId, bookingId }, type: QueryTypes.UPDATE, transaction },
+  );
 }
 
 /**

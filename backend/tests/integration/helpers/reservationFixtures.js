@@ -5,6 +5,7 @@ import { randomUUID } from 'node:crypto';
 import { QueryTypes } from 'sequelize';
 import { sequelize } from '../../../src/config/database.js';
 import {
+  bookingConfirmationJobId,
   getQueue,
   QueueNames,
   reservationExpiryJobId,
@@ -135,7 +136,7 @@ export function outcome(results, allowedCodes = ['SEATS_UNAVAILABLE']) {
 /**
  * Deletes everything seeded through these helpers, children first (reservations and users are
  * RESTRICT-referenced), and the expiry jobs its reservations scheduled. Needs the queue Redis
- * reachable for the job removal. Also their payments, and the webhooks (with their jobs) whose
+ * reachable for the job removal. Also their payments, bookings and outbox events (S8-02), and the webhooks (with their jobs) whose
  * payload carries this run's `tag` (S7-08).
  */
 export async function cleanupSeeded() {
@@ -151,7 +152,24 @@ export async function cleanupSeeded() {
     await sequelize.query(`DELETE FROM payment_events WHERE payment_id IN (${payments})`, {
       replacements: params,
     });
+    const paymentRows = await sql(payments, params);
+    const paymentQueue = getQueue(QueueNames.PAYMENT_WEBHOOKS);
+    await Promise.all(
+      paymentRows.map(({ id }) => paymentQueue.remove(bookingConfirmationJobId(id))),
+    );
     await sequelize.query(`DELETE FROM payments WHERE id IN (${payments})`, {
+      replacements: params,
+    });
+    const bookings = `SELECT id FROM bookings WHERE user_id IN (:users)`;
+    await sequelize.query(
+      `DELETE FROM outbox_events WHERE aggregate_id IN (${bookings})
+         OR aggregate_id IN (SELECT show_id FROM bookings WHERE user_id IN (:users))`,
+      { replacements: params },
+    );
+    await sequelize.query(`DELETE FROM booking_seats WHERE booking_id IN (${bookings})`, {
+      replacements: params,
+    });
+    await sequelize.query(`DELETE FROM bookings WHERE user_id IN (:users)`, {
       replacements: params,
     });
     const webhooks = await sql(

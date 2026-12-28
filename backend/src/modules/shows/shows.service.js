@@ -646,6 +646,46 @@ export async function claimSeatsForReservation(showSeatIds, reservationId, trans
 }
 
 /**
+ * For booking confirmation (S8-02): locks the show FOR SHARE, so it cannot be cancelled,
+ * rescheduled or get a new layout meanwhile, and tells whether it is still SCHEDULED. The booking
+ * cutoff and an archived movie do not matter here: they stop new holds, not one being paid.
+ * @param {string} showId
+ * @param {import('sequelize').Transaction} transaction
+ * @returns {Promise<boolean>}
+ */
+export async function lockScheduledShow(showId, transaction) {
+  const show = await showsRepository.lockShowForShare(showId, transaction);
+  return show?.status === ShowStatus.SCHEDULED;
+}
+
+/**
+ * Locks the seats a reservation still holds (RESERVED by it) FOR UPDATE in seat_id order, with
+ * their labels (S8-02). Seats released or taken over by a newer hold are not returned; the
+ * caller compares with the reservation's seat lines.
+ * @param {string} reservationId
+ * @param {import('sequelize').Transaction} transaction
+ * @returns {Promise<Array<{ showSeatId: string, seatId: string, rowLabel: string,
+ *   seatNumber: number, category: string }>>}
+ */
+export function lockSeatsHeldByReservation(reservationId, transaction) {
+  return showsRepository.lockLabelledSeatsHeldBy(reservationId, transaction);
+}
+
+/**
+ * Marks seats locked by lockSeatsHeldByReservation BOOKED; they keep the reservation id (R2).
+ * @param {string[]} showSeatIds
+ * @param {string} reservationId
+ * @param {import('sequelize').Transaction} transaction
+ */
+export async function bookSeatsOfReservation(showSeatIds, reservationId, transaction) {
+  const changed = await showsRepository.markSeatsBooked(showSeatIds, reservationId, transaction);
+  // Cannot happen while the rows stay locked; if it does, roll back rather than book part.
+  if (changed !== showSeatIds.length) {
+    throw new Error(`Seat booking changed ${changed} of ${showSeatIds.length} locked seats`);
+  }
+}
+
+/**
  * Puts every seat a reservation still holds back on sale (S5-07): locks them FOR UPDATE in
  * seat_id order, then sets them AVAILABLE with no reservation. Seats already released or BOOKED
  * are left alone. Runs in the caller's transaction, after it has locked the reservation row.

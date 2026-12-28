@@ -3,6 +3,7 @@ import { sequelize } from '../../config/database.js';
 import { logger } from '../../config/logger.js';
 import { AppError, ErrorCodes } from '../../shared/errors/AppError.js';
 import { setLockTimeout, withLockRetry } from '../../shared/utils/lockRetry.js';
+import * as bookingsService from '../bookings/bookings.service.js';
 import * as reservationsService from '../reservations/reservations.service.js';
 import {
   PaymentEventSource,
@@ -13,6 +14,7 @@ import {
 } from './payment.model.js';
 import { outcomeOfGatewayPayment } from './gatewayOutcome.js';
 import { alertPaymentMismatch } from './payments.alerts.js';
+import { scheduleBookingConfirmation } from './bookingConfirmation.js';
 import * as paymentsRepository from './payments.repository.js';
 import * as gateway from './razorpay.gateway.js';
 
@@ -177,7 +179,7 @@ export async function getPayment({ userId, paymentId }) {
 
 /**
  * The browser's report after Razorpay Checkout (S7-05; spec §9.1, CLAUDE.md §4.3, §4.7).
- * Only a hint: it never creates a booking and never touches the reservation. Steps:
+ * Only a hint: this request never creates a booking and never touches the reservation. Steps:
  * 1. The payment must be the caller's (else 404 PAYMENT_NOT_FOUND, like GET).
  * 2. Signature: HMAC-SHA256(`<our stored order id>|<razorpayPaymentId>`) compared in constant
  *    time; the order id the browser sent must equal ours. Any mismatch → 400
@@ -187,7 +189,8 @@ export async function getPayment({ userId, paymentId }) {
  *    issued the id). Timeout / 5xx → 503 PAYMENT_GATEWAY_UNAVAILABLE, refusal → 502, and in both
  *    cases nothing changes (the webhook or reconciliation will settle it).
  * 5. One short transaction: lock the payment, applyGatewayPayment (source VERIFY).
- * A SUCCEEDED payment whose reservation has ended is refunded in Sprint 8 (D5, R7), not here.
+ * 6. After commit, SUCCEEDED without a booking → a worker job confirms it from the stored payment
+ *    (S8-02, confirmPaidPayment). The capture webhook does the same on its own, whichever is first.
  * @param {{ userId: string, paymentId: string, razorpayOrderId: string,
  *   razorpayPaymentId: string, razorpaySignature: string }} params
  * @returns {Promise<object>} the payment as stored afterwards
@@ -227,7 +230,10 @@ export async function verifyPayment({
     });
   }
 
-  if (payment.status === PaymentStatus.SUCCEEDED) return toPayment(payment);
+  if (payment.status === PaymentStatus.SUCCEEDED) {
+    if (!payment.bookingId) await scheduleBookingConfirmation(payment.id);
+    return toPayment(payment);
+  }
 
   let gatewayPayment;
   try {
@@ -263,7 +269,69 @@ export async function verifyPayment({
     lockRetryOptions('payments:record-verify'),
   );
   if (mismatchAlert) alertPaymentMismatch(mismatchAlert);
+  if (row.status === PaymentStatus.SUCCEEDED && !row.bookingId) {
+    await scheduleBookingConfirmation(row.id);
+  }
   return toPayment(row);
+}
+
+/**
+ * Confirms the booking a payment paid for (S8-02), in the caller's transaction, which has locked
+ * the reservation row and then the payment row. Idempotent: nothing to do unless the payment is
+ * SUCCEEDED and has no booking yet. When the reservation can no longer be confirmed, nothing is
+ * written and the payment stays SUCCEEDED without a booking (refund: S8-04).
+ * @param {{ payment: object, reservation: object }} params
+ * @param {import('sequelize').Transaction} transaction
+ * @returns {Promise<{ outcome: string, bookingId?: string, reference?: string } | null>}
+ */
+export async function confirmBookingOfPayment({ payment, reservation }, transaction) {
+  if (payment.status !== PaymentStatus.SUCCEEDED || payment.bookingId) return null;
+  const result = await bookingsService.confirmBooking({ reservation, payment }, transaction);
+  if (result.bookingId) {
+    await paymentsRepository.linkBooking(payment.id, result.bookingId, transaction);
+  }
+  return result;
+}
+
+/** Logs what a confirmation did. Call it after the commit. */
+export function logConfirmation(paymentId, confirmation) {
+  if (!confirmation) return;
+  if (confirmation.outcome === bookingsService.ConfirmOutcome.CONFIRMED) {
+    logger.info({ paymentId, bookingId: confirmation.bookingId }, 'Booking confirmed');
+  } else {
+    logger.error(
+      { paymentId, outcome: confirmation.outcome },
+      'Payment captured but its booking cannot be confirmed; it must be refunded',
+    );
+  }
+}
+
+/**
+ * Confirms the booking of a stored SUCCEEDED payment (worker job scheduled by verifyPayment), in
+ * one short transaction with lock timeout and retries: reservation row → payment row →
+ * confirmBookingOfPayment. Decides from the database only, so running it again, late or at the
+ * same time as the webhook is harmless.
+ * @param {string} paymentId
+ * @returns {Promise<{ outcome: string, bookingId?: string, reference?: string }>}
+ */
+export async function confirmPaidPayment(paymentId) {
+  const confirmation = await withLockRetry(
+    () =>
+      sequelize.transaction(async (transaction) => {
+        await setLockTimeout(transaction, env.DB_LOCK_TIMEOUT_MS);
+        const ids = await paymentsRepository.findPaymentIds({ paymentId }, transaction);
+        if (!ids) return null;
+        const reservation = await reservationsService.lockReservationForConfirmation(
+          ids.reservationId,
+          transaction,
+        );
+        const payment = await paymentsRepository.lockPaymentById(ids.id, transaction);
+        return confirmBookingOfPayment({ payment, reservation }, transaction);
+      }),
+    lockRetryOptions('payments:confirm-booking'),
+  );
+  logConfirmation(paymentId, confirmation);
+  return confirmation ?? { outcome: 'NOTHING_TO_DO' };
 }
 
 /**

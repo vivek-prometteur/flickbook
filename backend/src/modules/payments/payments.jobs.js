@@ -2,9 +2,11 @@ import { UnrecoverableError } from 'bullmq';
 import { z } from 'zod';
 import { env } from '../../config/env.js';
 import { getQueue, JobNames, QueueNames, SchedulerIds } from '../../shared/queue/queues.js';
+import { confirmPaidPayment } from './payments.service.js';
 import { processWebhookEvent, redriveWebhookEvents } from './payments.webhooks.js';
 
 const webhookJobDataSchema = z.object({ webhookEventId: z.uuid() });
+const confirmJobDataSchema = z.object({ paymentId: z.uuid() });
 
 /**
  * `process-webhook` processor (S7-06), queue `payment-webhooks`. The outcome is the job's return
@@ -22,9 +24,22 @@ async function processWebhookJob(job, { logger }) {
   return result;
 }
 
+/**
+ * `confirm-booking` processor (S8-02), queue `payment-webhooks`: scheduled by POST
+ * /payments/verify, which never creates a booking itself. A rerun changes nothing; errors are
+ * thrown, so BullMQ retries with backoff.
+ * @param {import('bullmq').Job} job
+ */
+async function confirmBookingJob(job) {
+  const parsed = confirmJobDataSchema.safeParse(job.data);
+  if (!parsed.success) throw new UnrecoverableError('Invalid confirm-booking job data');
+  return confirmPaidPayment(parsed.data.paymentId);
+}
+
 /** Handlers of queue `payment-webhooks`, by job name (registered in workerServer.js). */
 export const paymentWebhookHandlers = Object.freeze({
   [JobNames.PROCESS_WEBHOOK]: processWebhookJob,
+  [JobNames.CONFIRM_BOOKING]: confirmBookingJob,
 });
 
 /**

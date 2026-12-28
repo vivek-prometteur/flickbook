@@ -13,7 +13,8 @@ export const QueueNames = Object.freeze({
   RESERVATION_EXPIRY: 'reservation-expiry',
   // Repeating housekeeping from Job Schedulers: expiry sweeper (S6-04), show lifecycle (S6-05).
   MAINTENANCE: 'maintenance',
-  // One job per stored Razorpay webhook (S7-06); the data is the webhook_events row id only.
+  // One job per stored Razorpay webhook (S7-06), and booking confirmations of verified payments
+  // (S8-02); the data is a row id only.
   PAYMENT_WEBHOOKS: 'payment-webhooks',
 });
 
@@ -27,6 +28,8 @@ export const JobNames = Object.freeze({
   COMPLETE_ENDED_SHOWS: 'complete-ended-shows',
   // PAYMENT_WEBHOOKS: { webhookEventId }, jobId webhookJobId(id) (S7-06).
   PROCESS_WEBHOOK: 'process-webhook',
+  // PAYMENT_WEBHOOKS: { paymentId }, jobId bookingConfirmationJobId(id) (S8-02).
+  CONFIRM_BOOKING: 'confirm-booking',
   // MAINTENANCE: no data, from the Job Scheduler SchedulerIds.WEBHOOK_REDRIVE (S7-06).
   REDRIVE_WEBHOOKS: 'redrive-webhooks',
 });
@@ -41,6 +44,11 @@ export const SchedulerIds = Object.freeze({
 /** One processing job per stored webhook (S7-06); a second add with the same id is ignored. */
 export function webhookJobId(webhookEventId) {
   return `webhook-${webhookEventId}`;
+}
+
+/** One confirmation job per payment (S8-02); a second add with the same id is ignored. */
+export function bookingConfirmationJobId(paymentId) {
+  return `confirm-booking-${paymentId}`;
 }
 
 /**

@@ -86,17 +86,18 @@ export async function findReservationOfUser(
 }
 
 /**
- * Locks a reservation row FOR UPDATE for a background job (S6-03), whoever owns it, with its
- * expiry judged by the database clock: `pastExpiry`, and `msUntilExpiry` (0 once past).
+ * Locks a reservation row FOR UPDATE for a background job (S6-03) or a payment confirmation
+ * (S8-02), whoever owns it, with its expiry judged by the database clock: `pastExpiry`, and `msUntilExpiry` (0 once past).
  * @param {string} reservationId
  * @param {import('sequelize').Transaction} transaction
- * @returns {Promise<{ id: string, status: string, pastExpiry: boolean,
- *   msUntilExpiry: number } | undefined>}
+ * @returns {Promise<{ id: string, userId: string, showId: string, status: string,
+ *   pastExpiry: boolean, msUntilExpiry: number } | undefined>}
  */
 export async function lockReservationById(reservationId, transaction) {
   const [row] = await sequelize.query(
     `
-    SELECT id, status, (expires_at <= now()) AS "pastExpiry",
+    SELECT id, user_id AS "userId", show_id AS "showId", status,
+           (expires_at <= now()) AS "pastExpiry",
            GREATEST(0, ceil(EXTRACT(EPOCH FROM (expires_at - now())) * 1000))::int
              AS "msUntilExpiry"
     FROM reservations

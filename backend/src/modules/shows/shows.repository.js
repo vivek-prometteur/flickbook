@@ -201,6 +201,47 @@ export async function markSeatsReserved(showSeatIds, reservationId, transaction)
 }
 
 /**
+ * Locks the show_seats RESERVED by a reservation FOR UPDATE in seat_id order, with their labels
+ * (S8-02 booking snapshots).
+ * @param {string} reservationId
+ * @param {import('sequelize').Transaction} transaction
+ * @returns {Promise<Array<{ showSeatId: string, seatId: string, rowLabel: string,
+ *   seatNumber: number, category: string }>>}
+ */
+export function lockLabelledSeatsHeldBy(reservationId, transaction) {
+  return sequelize.query(
+    `
+    SELECT ss.id AS "showSeatId", ss.seat_id AS "seatId",
+           st.row_label AS "rowLabel", st.seat_number AS "seatNumber", st.category
+    FROM show_seats ss
+    JOIN seats st ON st.id = ss.seat_id
+    WHERE ss.reservation_id = :reservationId AND ss.status = 'RESERVED'
+    ORDER BY ss.seat_id
+    FOR UPDATE OF ss
+    `,
+    { replacements: { reservationId }, type: QueryTypes.SELECT, transaction },
+  );
+}
+
+/**
+ * Marks locked show_seats RESERVED by the reservation as BOOKED (the condition is a guard).
+ * @param {string[]} showSeatIds
+ * @param {string} reservationId
+ * @param {import('sequelize').Transaction} transaction
+ * @returns {Promise<number>} Rows changed.
+ */
+export async function markSeatsBooked(showSeatIds, reservationId, transaction) {
+  const [, rowCount] = await sequelize.query(
+    `
+    UPDATE show_seats SET status = 'BOOKED', updated_at = now()
+    WHERE id IN (:showSeatIds) AND reservation_id = :reservationId AND status = 'RESERVED'
+    `,
+    { replacements: { showSeatIds, reservationId }, type: QueryTypes.UPDATE, transaction },
+  );
+  return rowCount;
+}
+
+/**
  * Marks up to `limit` SCHEDULED shows whose end_time has passed (database clock) COMPLETED,
  * oldest end first, in one statement (S6-05). Rows another transaction holds are skipped (SKIP
  * LOCKED), never waited for; the next run takes them. `version` goes up, as on every change to

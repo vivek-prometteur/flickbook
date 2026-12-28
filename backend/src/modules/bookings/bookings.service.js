@@ -1,0 +1,128 @@
+import { newReferenceCode } from '../../shared/utils/referenceCode.js';
+import * as outboxService from '../outbox/outbox.service.js';
+import * as reservationsService from '../reservations/reservations.service.js';
+import * as showsService from '../shows/shows.service.js';
+import * as bookingsRepository from './bookings.repository.js';
+
+export const ConfirmOutcome = Object.freeze({
+  CONFIRMED: 'CONFIRMED',
+  // The reservation already has a booking, paid by another payment.
+  ALREADY_BOOKED: 'ALREADY_BOOKED',
+  // Expired (also when no job has marked it yet) or cancelled: a late payment (D5, R7).
+  RESERVATION_ENDED: 'RESERVATION_ENDED',
+  SHOW_NOT_SCHEDULED: 'SHOW_NOT_SCHEDULED',
+  // Not every seat is still held by this reservation.
+  SEATS_NOT_HELD: 'SEATS_NOT_HELD',
+  AMOUNT_MISMATCH: 'AMOUNT_MISMATCH',
+});
+
+/**
+ * Turns a paid reservation into a booking (S8-02; spec §9.2 steps 6–10, CLAUDE.md §4.2, §4.7).
+ * Runs inside the caller's short transaction. The caller has locked the reservation row FOR
+ * UPDATE and then the payment row, and the payment is SUCCEEDED (captured, amount and currency
+ * verified against the gateway). Lock order from there: show FOR SHARE → its seats in seat_id
+ * order, the same as a new hold and the layout rebuild.
+ *
+ * Confirms only while the reservation is ACTIVE and not past expires_at, the show is SCHEDULED,
+ * every seat is still RESERVED by this reservation, and the payment's subtotal equals the held
+ * prices. The D2 booking cutoff limits new holds, not a hold being paid. Otherwise nothing is
+ * written and the reason is returned: the money was taken, so the caller must still record the
+ * payment, and S8-04 refunds it.
+ *
+ * On success, all or nothing with the caller's changes: booking + seat snapshots, seats BOOKED,
+ * reservation CONFIRMED, outbox events.
+ * @param {{ reservation: { id: string, userId: string, showId: string, status: string },
+ *   payment: { subtotalPaise: number, feePaise: number, taxPaise: number, amountPaise: number,
+ *   currency: string } }} params reservation from lockReservationForConfirmation
+ * @param {import('sequelize').Transaction} transaction
+ * @returns {Promise<{ outcome: string, bookingId?: string, reference?: string }>}
+ */
+export async function confirmBooking({ reservation, payment }, transaction) {
+  const { ReservationStatus } = reservationsService;
+  if (reservation.status === ReservationStatus.CONFIRMED) {
+    return { outcome: ConfirmOutcome.ALREADY_BOOKED };
+  }
+  if (reservation.status !== ReservationStatus.ACTIVE) {
+    return { outcome: ConfirmOutcome.RESERVATION_ENDED };
+  }
+  if (!(await showsService.lockScheduledShow(reservation.showId, transaction))) {
+    return { outcome: ConfirmOutcome.SHOW_NOT_SCHEDULED };
+  }
+
+  const prices = await reservationsService.getSeatPrices(reservation.id, transaction);
+  const seats = await showsService.lockSeatsHeldByReservation(reservation.id, transaction);
+  if (
+    seats.length === 0 ||
+    seats.length !== prices.size ||
+    !seats.every((seat) => prices.has(seat.showSeatId))
+  ) {
+    return { outcome: ConfirmOutcome.SEATS_NOT_HELD };
+  }
+  const subtotalPaise = [...prices.values()].reduce((sum, price) => sum + price, 0);
+  if (subtotalPaise !== payment.subtotalPaise) return { outcome: ConfirmOutcome.AMOUNT_MISMATCH };
+
+  const booking = await bookingsRepository.insertBooking(
+    {
+      reference: newReferenceCode('FB'), // retry on collision: S8-03
+      reservationId: reservation.id,
+      userId: reservation.userId,
+      showId: reservation.showId,
+      subtotalPaise,
+      feePaise: payment.feePaise,
+      taxPaise: payment.taxPaise,
+      totalPaise: payment.amountPaise,
+      currency: payment.currency,
+    },
+    transaction,
+  );
+  await bookingsRepository.insertBookingSeats(
+    seats.map((seat) => ({
+      bookingId: booking.id,
+      showId: reservation.showId,
+      showSeatId: seat.showSeatId,
+      rowLabel: seat.rowLabel,
+      seatNumber: seat.seatNumber,
+      category: seat.category,
+      pricePaise: prices.get(seat.showSeatId),
+    })),
+    transaction,
+  );
+  await showsService.bookSeatsOfReservation(
+    seats.map((seat) => seat.showSeatId),
+    reservation.id,
+    transaction,
+  );
+  await reservationsService.confirmReservation(reservation, transaction);
+
+  await outboxService.addEvent(
+    {
+      aggregateType: 'booking',
+      aggregateId: booking.id,
+      eventType: outboxService.OutboxEventType.BOOKING_CONFIRMED,
+      payload: {
+        bookingId: booking.id,
+        reservationId: reservation.id,
+        showId: reservation.showId,
+      },
+    },
+    transaction,
+  );
+  await outboxService.addEvent(
+    {
+      aggregateType: 'show',
+      aggregateId: reservation.showId,
+      eventType: outboxService.OutboxEventType.SEAT_BOOKED,
+      payload: {
+        showId: reservation.showId,
+        seatIds: seats.map((seat) => seat.seatId),
+        status: 'BOOKED',
+      },
+    },
+    transaction,
+  );
+  return {
+    outcome: ConfirmOutcome.CONFIRMED,
+    bookingId: booking.id,
+    reference: booking.reference,
+  };
+}
