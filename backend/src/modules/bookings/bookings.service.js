@@ -1,4 +1,4 @@
-import { newReferenceCode } from '../../shared/utils/referenceCode.js';
+import { insertWithFreshReference } from '../../shared/utils/referenceCode.js';
 import * as outboxService from '../outbox/outbox.service.js';
 import * as reservationsService from '../reservations/reservations.service.js';
 import * as showsService from '../shows/shows.service.js';
@@ -29,7 +29,8 @@ export const ConfirmOutcome = Object.freeze({
  * written and the reason is returned: the money was taken, so the caller must still record the
  * payment, and S8-04 refunds it.
  *
- * On success, all or nothing with the caller's changes: booking + seat snapshots, seats BOOKED,
+ * On success, all or nothing with the caller's changes: booking (reference D18, redrawn if taken,
+ * S8-03) + seat snapshots, seats BOOKED,
  * reservation CONFIRMED, outbox events.
  * @param {{ reservation: { id: string, userId: string, showId: string, status: string },
  *   payment: { subtotalPaise: number, feePaise: number, taxPaise: number, amountPaise: number,
@@ -61,19 +62,21 @@ export async function confirmBooking({ reservation, payment }, transaction) {
   const subtotalPaise = [...prices.values()].reduce((sum, price) => sum + price, 0);
   if (subtotalPaise !== payment.subtotalPaise) return { outcome: ConfirmOutcome.AMOUNT_MISMATCH };
 
-  const booking = await bookingsRepository.insertBooking(
-    {
-      reference: newReferenceCode('FB'), // retry on collision: S8-03
-      reservationId: reservation.id,
-      userId: reservation.userId,
-      showId: reservation.showId,
-      subtotalPaise,
-      feePaise: payment.feePaise,
-      taxPaise: payment.taxPaise,
-      totalPaise: payment.amountPaise,
-      currency: payment.currency,
-    },
-    transaction,
+  const booking = await insertWithFreshReference('FB', (reference) =>
+    bookingsRepository.insertBooking(
+      {
+        reference,
+        reservationId: reservation.id,
+        userId: reservation.userId,
+        showId: reservation.showId,
+        subtotalPaise,
+        feePaise: payment.feePaise,
+        taxPaise: payment.taxPaise,
+        totalPaise: payment.amountPaise,
+        currency: payment.currency,
+      },
+      transaction,
+    ),
   );
   await bookingsRepository.insertBookingSeats(
     seats.map((seat) => ({

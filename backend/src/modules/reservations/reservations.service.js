@@ -2,7 +2,7 @@ import { env } from '../../config/env.js';
 import { sequelize } from '../../config/database.js';
 import { AppError, ErrorCodes } from '../../shared/errors/AppError.js';
 import { setLockTimeout, withLockRetry } from '../../shared/utils/lockRetry.js';
-import { newReferenceCode } from '../../shared/utils/referenceCode.js';
+import { insertWithFreshReference } from '../../shared/utils/referenceCode.js';
 import * as showsService from '../shows/shows.service.js';
 import * as reservationsRepository from './reservations.repository.js';
 import { ReservationStatus, checkReservationTransition } from './reservation.model.js';
@@ -49,24 +49,6 @@ function checkActiveLimits(live, showId) {
       details: { max: env.RESERVATION_MAX_ACTIVE_TOTAL },
     });
   }
-}
-
-const REFERENCE_ATTEMPTS = 3;
-
-/**
- * Inserts the reservation with a fresh random reference, drawing a new one if it is already
- * taken (ON CONFLICT DO NOTHING, so a collision never aborts the transaction). 32^8 values make
- * even one collision very unlikely; three in a row means something is wrong.
- */
-async function insertWithFreshReference(values, transaction) {
-  for (let i = 0; i < REFERENCE_ATTEMPTS; i += 1) {
-    const row = await reservationsRepository.insertReservation(
-      { ...values, reference: newReferenceCode('RS') },
-      transaction,
-    );
-    if (row) return row;
-  }
-  throw new Error(`No free reservation reference after ${REFERENCE_ATTEMPTS} attempts`);
 }
 
 /**
@@ -146,9 +128,11 @@ function holdSeats({ userId, showId, seatIds }) {
     );
     await showsService.lockShowForReservation(showId, transaction);
     const seats = await showsService.lockSeatsForReservation(showId, seatIds, transaction);
-    const reservation = await insertWithFreshReference(
-      { userId, showId, holdMinutes: env.RESERVATION_HOLD_MINUTES },
-      transaction,
+    const reservation = await insertWithFreshReference('RS', (reference) =>
+      reservationsRepository.insertReservation(
+        { reference, userId, showId, holdMinutes: env.RESERVATION_HOLD_MINUTES },
+        transaction,
+      ),
     );
     await reservationsRepository.insertReservationSeats(
       seats.map((seat) => ({

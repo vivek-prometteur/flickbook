@@ -3,13 +3,15 @@ import { sequelize } from '../../config/database.js';
 import { BookingSeat } from './booking.model.js';
 
 /**
- * Inserts a CONFIRMED booking. A second one for the same reservation, or a taken reference, is
- * refused by the database (bookings_reservation_uq, bookings_reference_uq).
+ * Inserts a CONFIRMED booking. If the reference is already taken nothing is inserted and undefined
+ * is returned, so the caller can draw another one in the same transaction (S8-03). Only that
+ * conflict is absorbed: a second booking for the same reservation still fails
+ * (bookings_reservation_uq).
  * @param {{ reference: string, reservationId: string, userId: string, showId: string,
  *   subtotalPaise: number, feePaise: number, taxPaise: number, totalPaise: number,
  *   currency: string }} values
  * @param {import('sequelize').Transaction} transaction
- * @returns {Promise<{ id: string, reference: string }>}
+ * @returns {Promise<{ id: string, reference: string } | undefined>}
  */
 export async function insertBooking(values, transaction) {
   const [row] = await sequelize.query(
@@ -17,6 +19,7 @@ export async function insertBooking(values, transaction) {
                            tax_paise, total_paise, currency)
      VALUES (:reference, :reservationId, :userId, :showId, :subtotalPaise, :feePaise, :taxPaise,
              :totalPaise, :currency)
+     ON CONFLICT (reference) DO NOTHING
      RETURNING id, reference`,
     { replacements: values, type: QueryTypes.SELECT, transaction },
   );
