@@ -141,6 +141,9 @@ Payment.init(
     taxPaise: { type: DataTypes.INTEGER, allowNull: false, defaultValue: 0 },
     amountPaise: { type: DataTypes.INTEGER, allowNull: false },
     currency: { type: DataTypes.CHAR(3), allowNull: false, defaultValue: 'INR' },
+    // S8-06: checks with Razorpay so far and when the next is due (null = never checked).
+    reconcileAttempts: { type: DataTypes.INTEGER, allowNull: false, defaultValue: 0 },
+    nextReconcileAt: { type: DataTypes.DATE, allowNull: true },
   },
   { sequelize, tableName: 'payments', modelName: 'Payment' },
 );

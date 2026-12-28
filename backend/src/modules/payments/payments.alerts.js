@@ -1,7 +1,11 @@
 import { logger } from '../../config/logger.js';
 
 /** Value of the `alert` field: what log-based alerting matches on (delivery: S12-05). */
-export const PaymentAlert = Object.freeze({ MISMATCH: 'PAYMENT_MISMATCH' });
+export const PaymentAlert = Object.freeze({
+  MISMATCH: 'PAYMENT_MISMATCH',
+  // Two captures on one Razorpay order: the second must be refunded by hand.
+  DOUBLE_CAPTURE: 'PAYMENT_DOUBLE_CAPTURE',
+});
 
 /**
  * Alerts operations that Razorpay's order, amount or currency differs from ours (S7-07): money

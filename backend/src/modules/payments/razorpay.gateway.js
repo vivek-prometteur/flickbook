@@ -188,3 +188,37 @@ export async function fetchPayment(paymentId) {
     throw toGatewayError(error);
   }
 }
+
+/**
+ * Finds the order created with this receipt (our payment id), when its creation had no clear
+ * answer (S8-06). undefined = Razorpay has no such order.
+ * @param {string} receipt
+ * @returns {Promise<{ orderId: string } | undefined>}
+ * @throws {GatewayError}
+ */
+export async function findOrderByReceipt(receipt) {
+  const razorpay = getClient();
+  try {
+    const { items } = await withDeadline(razorpay.orders.all({ receipt }));
+    const order = items.find((item) => item.receipt === receipt);
+    return order && { orderId: order.id };
+  } catch (error) {
+    throw toGatewayError(error);
+  }
+}
+
+/**
+ * Every payment attempt made on an order (S8-06), mapped as in fetchPayment.
+ * @param {string} orderId Razorpay order id (order_…).
+ * @returns {Promise<Array<ReturnType<typeof mapPaymentEntity>>>}
+ * @throws {GatewayError}
+ */
+export async function fetchOrderPayments(orderId) {
+  const razorpay = getClient();
+  try {
+    const { items } = await withDeadline(razorpay.orders.fetchPayments(orderId));
+    return items.map(mapPaymentEntity);
+  } catch (error) {
+    throw toGatewayError(error);
+  }
+}

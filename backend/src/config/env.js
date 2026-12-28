@@ -141,6 +141,13 @@ export const envSchema = z.object({
   WEBHOOK_MAX_ATTEMPTS: z.coerce.number().int().min(1).max(100).default(10),
   // How often the re-drive job looks for stored webhooks that were not processed.
   WEBHOOK_REDRIVE_EVERY_MS: z.coerce.number().int().min(10000).max(3600000).default(60000),
+  // Reconciliation (S8-06): how often it runs; how old an unresolved payment must be before
+  // Razorpay is asked (well above RAZORPAY_TIMEOUT_MS, below the D1 hold so a paid hold can still
+  // be booked); payments per run; hours before an unpaid payment of an ended hold is closed.
+  PAYMENT_RECONCILE_EVERY_MS: z.coerce.number().int().min(10000).max(3600000).default(60000),
+  PAYMENT_RECONCILE_AFTER_MS: z.coerce.number().int().min(60000).max(3600000).default(120000),
+  PAYMENT_RECONCILE_BATCH_SIZE: z.coerce.number().int().min(1).max(500).default(50),
+  PAYMENT_CLOSE_AFTER_HOURS: z.coerce.number().int().min(1).max(720).default(24),
   // Longest wait for one Razorpay API call; after it the outcome is unknown (never FAILED).
   RAZORPAY_TIMEOUT_MS: z.coerce.number().int().min(1000).max(30000).default(10000),
   // D9: flat convenience fee per ticket, in paise (₹30, owner-approved 2026-12-23). GST deferred.

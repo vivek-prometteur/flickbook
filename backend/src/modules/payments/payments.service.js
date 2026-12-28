@@ -14,7 +14,7 @@ import {
   decidePaymentTransition,
 } from './payment.model.js';
 import { outcomeOfGatewayPayment } from './gatewayOutcome.js';
-import { alertPaymentMismatch } from './payments.alerts.js';
+import { alertPaymentMismatch, PaymentAlert } from './payments.alerts.js';
 import { scheduleBookingConfirmation } from './bookingConfirmation.js';
 import * as paymentsRepository from './payments.repository.js';
 import * as gateway from './razorpay.gateway.js';
@@ -362,9 +362,16 @@ export async function confirmPaidPayment(paymentId) {
   return confirmation ?? { outcome: 'NOTHING_TO_DO' };
 }
 
+/** Event type prefix by who read Razorpay's record. */
+const EVENT_PREFIX = Object.freeze({
+  [PaymentEventSource.WEBHOOK]: 'webhook',
+  [PaymentEventSource.VERIFY]: 'verify',
+  [PaymentEventSource.RECONCILIATION]: 'reconcile',
+});
+
 /**
  * Applies Razorpay's record of a payment to our payment row, which the caller has locked
- * FOR UPDATE in `transaction` (S7-05 verify, S7-06 webhook): outcome rules in gatewayOutcome.js,
+ * FOR UPDATE in `transaction` (S7-05 verify, S7-06 webhook, S8-06 reconciliation): outcome rules in gatewayOutcome.js,
  * the change through the state machine (stale, duplicate or backwards → unchanged), the gateway
  * payment id stored on SUCCEEDED, and one history row (with the webhook row when given; the
  * database allows one per webhook and payment).
@@ -374,7 +381,8 @@ export async function confirmPaidPayment(paymentId) {
  * or lock retry must not alert); only the first report of that mismatch for that Razorpay
  * payment has one, so verify, order.paid and payment.captured together alert once.
  * A failed attempt never moves REQUIRES_RECONCILIATION to FAILED here: one attempt says nothing
- * about the money already in question. Reconciliation, which sees the whole order, decides.
+ * about the money already in question.
+ * Reconciliation reads the same record again and again: it writes a history row only for news.
  * @param {{ current: object, gatewayPayment: { paymentId: string, orderId: string | null,
  *   status: string, amountPaise: number, currency: string }, source: string,
  *   webhookEventId?: string }} params
@@ -386,7 +394,7 @@ export async function applyGatewayPayment(
   { current, gatewayPayment, source, webhookEventId },
   transaction,
 ) {
-  const prefix = source === PaymentEventSource.WEBHOOK ? 'webhook' : 'verify';
+  const prefix = EVENT_PREFIX[source];
   const { to, eventType, mismatch } = outcomeOfGatewayPayment(current, gatewayPayment, prefix);
   // Read before this report's own history row is written; the payment row lock serializes reports.
   const firstMismatch =
@@ -405,8 +413,16 @@ export async function applyGatewayPayment(
     current.status === PaymentStatus.SUCCEEDED &&
     current.gatewayPaymentId !== gatewayPayment.paymentId
   ) {
-    // Two captures on one order: money moved twice. Left for reconciliation (Sprint 8+).
-    logger.error({ paymentId: current.id }, 'Second captured Razorpay payment on one order');
+    // Two captures on one order: money moved twice. We refund one payment per order (S8-04), so
+    // a person must refund this one.
+    logger.error(
+      {
+        alert: PaymentAlert.DOUBLE_CAPTURE,
+        paymentId: current.id,
+        gatewayPaymentId: gatewayPayment.paymentId,
+      },
+      'Second captured Razorpay payment on one order',
+    );
   }
   const row = applied
     ? await paymentsRepository.updatePayment(
@@ -418,25 +434,27 @@ export async function applyGatewayPayment(
         transaction,
       )
     : current;
-  await paymentsRepository.insertPaymentEvent(
-    {
-      paymentId: current.id,
-      webhookEventId,
-      source,
-      eventType,
-      fromStatus: current.status,
-      toStatus: applied ? to : null,
-      gatewayPaymentId: gatewayPayment.paymentId,
-      amountPaise: gatewayPayment.amountPaise,
-      currency: gatewayPayment.currency,
-      details: {
-        gatewayStatus: gatewayPayment.status,
-        gatewayOrderId: gatewayPayment.orderId,
-        decision: decision ?? 'NONE',
+  const news = source !== PaymentEventSource.RECONCILIATION || applied || firstMismatch;
+  if (news)
+    await paymentsRepository.insertPaymentEvent(
+      {
+        paymentId: current.id,
+        webhookEventId,
+        source,
+        eventType,
+        fromStatus: current.status,
+        toStatus: applied ? to : null,
+        gatewayPaymentId: gatewayPayment.paymentId,
+        amountPaise: gatewayPayment.amountPaise,
+        currency: gatewayPayment.currency,
+        details: {
+          gatewayStatus: gatewayPayment.status,
+          gatewayOrderId: gatewayPayment.orderId,
+          decision: decision ?? 'NONE',
+        },
       },
-    },
-    transaction,
-  );
+      transaction,
+    );
   const mismatchAlert = firstMismatch
     ? {
         paymentId: current.id,

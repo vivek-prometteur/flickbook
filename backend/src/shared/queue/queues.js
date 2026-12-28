@@ -35,6 +35,8 @@ export const JobNames = Object.freeze({
   CONFIRM_BOOKING: 'confirm-booking',
   // MAINTENANCE: no data, from the Job Scheduler SchedulerIds.WEBHOOK_REDRIVE (S7-06).
   REDRIVE_WEBHOOKS: 'redrive-webhooks',
+  // MAINTENANCE: no data, from the Job Scheduler SchedulerIds.PAYMENT_RECONCILIATION (S8-06).
+  RECONCILE_PAYMENTS: 'reconcile-payments',
   // OUTBOX: no data, from the Job Scheduler SchedulerIds.OUTBOX_PUBLISHER (S8-05).
   PUBLISH_OUTBOX: 'publish-outbox',
 });
@@ -44,6 +46,7 @@ export const SchedulerIds = Object.freeze({
   RESERVATION_SWEEPER: 'reservation-sweeper',
   SHOW_LIFECYCLE: 'show-lifecycle',
   WEBHOOK_REDRIVE: 'webhook-redrive',
+  PAYMENT_RECONCILIATION: 'payment-reconciliation',
   OUTBOX_PUBLISHER: 'outbox-publisher',
 });
 

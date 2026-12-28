@@ -285,3 +285,56 @@ export async function insertPaymentEvent(event, transaction) {
     },
   );
 }
+
+/**
+ * Claims the payment most overdue for a check with Razorpay (S8-06): unresolved, and either never
+ * checked and older than `afterMs`, or past its next_reconcile_at. In one statement it counts the
+ * check and moves next_reconcile_at ahead (afterMs, doubled per earlier check, at most
+ * maxWaitMs), so no other worker takes it meanwhile. A row someone has locked is skipped.
+ * @param {{ afterMs: number, maxWaitMs: number }} params
+ * @returns {Promise<{ id: string, reservationId: string, gatewayOrderId: string | null,
+ *   reconcileAttempts: number } | undefined>}
+ */
+export async function claimPaymentToReconcile({ afterMs, maxWaitMs }) {
+  const dueAt = `COALESCE(next_reconcile_at, created_at + make_interval(secs => :after))`;
+  const [row] = await sequelize.query(
+    `UPDATE payments
+     SET next_reconcile_at = now() + make_interval(
+           secs => LEAST(:after * power(2, LEAST(reconcile_attempts, 30)), :maxWait)),
+         reconcile_attempts = reconcile_attempts + 1
+     WHERE id = (
+       SELECT id FROM payments
+       WHERE status IN ('CREATED', 'PENDING', 'REQUIRES_RECONCILIATION') AND ${dueAt} <= now()
+       ORDER BY ${dueAt}
+       LIMIT 1
+       FOR UPDATE SKIP LOCKED
+     )
+     RETURNING id, reservation_id AS "reservationId", gateway_order_id AS "gatewayOrderId",
+               reconcile_attempts AS "reconcileAttempts"`,
+    {
+      replacements: { after: afterMs / 1000, maxWait: maxWaitMs / 1000 },
+      type: QueryTypes.SELECT,
+    },
+  );
+  return row;
+}
+
+/**
+ * Captured payments that got neither a booking nor a refund (S8-06): their webhook and job were
+ * lost. Only those unchanged for `olderThanMs`, oldest first. Read-only look at refunds, the same
+ * kind as findPaymentOfUser's look at reservations.
+ * @param {{ olderThanMs: number, limit: number }} params
+ * @returns {Promise<string[]>} ids
+ */
+export async function findUnsettledPayments({ olderThanMs, limit }) {
+  const rows = await sequelize.query(
+    `SELECT id FROM payments p
+     WHERE status = 'SUCCEEDED' AND booking_id IS NULL
+       AND updated_at < now() - make_interval(secs => :olderThanSeconds)
+       AND NOT EXISTS (SELECT 1 FROM refunds r WHERE r.payment_id = p.id)
+     ORDER BY created_at
+     LIMIT :limit`,
+    { replacements: { olderThanSeconds: olderThanMs / 1000, limit }, type: QueryTypes.SELECT },
+  );
+  return rows.map((row) => row.id);
+}

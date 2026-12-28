@@ -14,6 +14,7 @@ import { registerShowLifecycle, showMaintenanceHandlers } from './modules/shows/
 import {
   paymentMaintenanceHandlers,
   paymentWebhookHandlers,
+  registerPaymentReconciliation,
   registerWebhookRedrive,
 } from './modules/payments/payments.jobs.js';
 import { createOutboxHandlers, registerOutboxPublisher } from './modules/outbox/outbox.jobs.js';
@@ -53,6 +54,7 @@ async function main() {
       registerReservationSweeper(),
       registerShowLifecycle(),
       registerWebhookRedrive(),
+      registerPaymentReconciliation(),
       registerOutboxPublisher(),
     ]),
     SCHEDULER_REGISTER_TIMEOUT_MS,
