@@ -4,6 +4,7 @@ import * as outboxRepository from './outbox.repository.js';
 export const OutboxEventType = Object.freeze({
   BOOKING_CONFIRMED: 'booking:confirmed', // { bookingId, reservationId, showId }
   SEAT_BOOKED: 'seat:booked', // { showId, seatIds, status }
+  REFUND_INITIATED: 'refund:initiated', // { refundId, paymentId, reservationId }
 });
 
 /**

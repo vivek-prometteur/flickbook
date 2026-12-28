@@ -136,8 +136,8 @@ export function outcome(results, allowedCodes = ['SEATS_UNAVAILABLE']) {
 /**
  * Deletes everything seeded through these helpers, children first (reservations and users are
  * RESTRICT-referenced), and the expiry jobs its reservations scheduled. Needs the queue Redis
- * reachable for the job removal. Also their payments, bookings and outbox events (S8-02), and the webhooks (with their jobs) whose
- * payload carries this run's `tag` (S7-08).
+ * reachable for the job removal. Also their payments, refunds, bookings and outbox events (S8-02,
+ * S8-04), and the webhooks (with their jobs) whose payload carries this run's `tag` (S7-08).
  */
 export async function cleanupSeeded() {
   // Children first; reservations and users are RESTRICT-referenced.
@@ -157,6 +157,13 @@ export async function cleanupSeeded() {
     await Promise.all(
       paymentRows.map(({ id }) => paymentQueue.remove(bookingConfirmationJobId(id))),
     );
+    const refunds = `SELECT id FROM refunds WHERE payment_id IN (${payments})`;
+    await sequelize.query(`DELETE FROM outbox_events WHERE aggregate_id IN (${refunds})`, {
+      replacements: params,
+    });
+    await sequelize.query(`DELETE FROM refunds WHERE payment_id IN (${payments})`, {
+      replacements: params,
+    });
     await sequelize.query(`DELETE FROM payments WHERE id IN (${payments})`, {
       replacements: params,
     });

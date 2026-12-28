@@ -187,13 +187,15 @@ function paymentEntityOf(payload) {
  *   REQUIRES_RECONCILIATION; authorized → unchanged. Out-of-order or duplicate events never move
  *   a payment backwards (state machine).
  * - The payment is SUCCEEDED (by this event or an earlier report) and has no booking yet → the
- *   booking is confirmed in the same transaction (S8-02), so payment, booking, seats,
- *   reservation and outbox events commit together or not at all.
+ *   booking is confirmed in the same transaction (S8-02), or, when the reservation has ended, a
+ *   PENDING refund is written instead (S8-04). Payment, booking or refund, seats, reservation
+ *   and outbox events commit together or not at all.
  * An error rolls the transaction back, is recorded on the row (FAILED, attempts + 1) and thrown.
  * @param {string} webhookEventId
  * @param {{ skipLocked?: boolean }} [options] re-drive: skip a row another worker holds
  * @returns {Promise<{ outcome: string, paymentId?: string, applied?: boolean, eventType?: string,
- *   booking?: { outcome: string, bookingId?: string, reference?: string } | null }>}
+ *   booking?: { outcome: string, bookingId?: string, reference?: string,
+ *   refundId?: string } | null }>}
  */
 export async function processWebhookEvent(webhookEventId, { skipLocked = false } = {}) {
   let mismatchAlert = null;

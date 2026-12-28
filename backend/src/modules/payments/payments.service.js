@@ -4,6 +4,7 @@ import { logger } from '../../config/logger.js';
 import { AppError, ErrorCodes } from '../../shared/errors/AppError.js';
 import { setLockTimeout, withLockRetry } from '../../shared/utils/lockRetry.js';
 import * as bookingsService from '../bookings/bookings.service.js';
+import * as refundsService from '../refunds/refunds.service.js';
 import * as reservationsService from '../reservations/reservations.service.js';
 import {
   PaymentEventSource,
@@ -275,35 +276,61 @@ export async function verifyPayment({
   return toPayment(row);
 }
 
+const { ConfirmOutcome } = bookingsService;
+const { RefundReason } = refundsService;
+
+/** Why a captured payment that cannot become a booking is refunded (S8-04). */
+const REFUND_REASONS = Object.freeze({
+  [ConfirmOutcome.RESERVATION_ENDED]: RefundReason.LATE_PAYMENT,
+  [ConfirmOutcome.ALREADY_BOOKED]: RefundReason.DUPLICATE_PAYMENT,
+  [ConfirmOutcome.SHOW_NOT_SCHEDULED]: RefundReason.SHOW_NOT_SCHEDULED,
+  [ConfirmOutcome.SEATS_NOT_HELD]: RefundReason.BOOKING_FAILED,
+  [ConfirmOutcome.AMOUNT_MISMATCH]: RefundReason.BOOKING_FAILED,
+});
+
 /**
- * Confirms the booking a payment paid for (S8-02), in the caller's transaction, which has locked
- * the reservation row and then the payment row. Idempotent: nothing to do unless the payment is
- * SUCCEEDED and has no booking yet. When the reservation can no longer be confirmed, nothing is
- * written and the payment stays SUCCEEDED without a booking (refund: S8-04).
+ * Settles a captured payment in the caller's transaction, which has locked the reservation row
+ * and then the payment row: it either confirms the booking it paid for (S8-02) or, when that is
+ * no longer possible, gets a PENDING refund in full (S8-04; D5, R7) and stays SUCCEEDED without a
+ * booking. A late payment never takes seats back, even if they are still free.
+ * Idempotent: nothing to do unless the payment is SUCCEEDED with neither a booking nor a refund,
+ * so a payment is never both booked and refunded.
  * @param {{ payment: object, reservation: object }} params
  * @param {import('sequelize').Transaction} transaction
- * @returns {Promise<{ outcome: string, bookingId?: string, reference?: string } | null>}
+ * @returns {Promise<{ outcome: string, bookingId?: string, reference?: string,
+ *   refundId?: string } | null>}
  */
 export async function confirmBookingOfPayment({ payment, reservation }, transaction) {
   if (payment.status !== PaymentStatus.SUCCEEDED || payment.bookingId) return null;
+  if (await refundsService.hasRefund(payment.id, transaction)) return null;
   const result = await bookingsService.confirmBooking({ reservation, payment }, transaction);
-  if (result.bookingId) {
+  if (result.outcome === ConfirmOutcome.CONFIRMED) {
     await paymentsRepository.linkBooking(payment.id, result.bookingId, transaction);
+    return result;
   }
-  return result;
+  const refund = await refundsService.requestFullRefund(
+    { payment, reason: REFUND_REASONS[result.outcome] },
+    transaction,
+  );
+  return { ...result, refundId: refund.id };
 }
 
-/** Logs what a confirmation did. Call it after the commit. */
+/**
+ * Logs what a confirmation did. Call it after the commit. Late and duplicate payments are normal
+ * (warn); BOOKING_FAILED means our own data is inconsistent (error).
+ */
 export function logConfirmation(paymentId, confirmation) {
   if (!confirmation) return;
-  if (confirmation.outcome === bookingsService.ConfirmOutcome.CONFIRMED) {
-    logger.info({ paymentId, bookingId: confirmation.bookingId }, 'Booking confirmed');
-  } else {
-    logger.error(
-      { paymentId, outcome: confirmation.outcome },
-      'Payment captured but its booking cannot be confirmed; it must be refunded',
-    );
+  const { outcome, bookingId, refundId } = confirmation;
+  if (outcome === ConfirmOutcome.CONFIRMED) {
+    logger.info({ paymentId, bookingId }, 'Booking confirmed');
+    return;
   }
+  const level = REFUND_REASONS[outcome] === RefundReason.BOOKING_FAILED ? 'error' : 'warn';
+  logger[level](
+    { paymentId, outcome, refundId },
+    'Payment captured but its booking cannot be confirmed; refund pending',
+  );
 }
 
 /**
@@ -312,7 +339,8 @@ export function logConfirmation(paymentId, confirmation) {
  * confirmBookingOfPayment. Decides from the database only, so running it again, late or at the
  * same time as the webhook is harmless.
  * @param {string} paymentId
- * @returns {Promise<{ outcome: string, bookingId?: string, reference?: string }>}
+ * @returns {Promise<{ outcome: string, bookingId?: string, reference?: string,
+ *   refundId?: string }>}
  */
 export async function confirmPaidPayment(paymentId) {
   const confirmation = await withLockRetry(

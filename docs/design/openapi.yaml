@@ -1682,7 +1682,8 @@ paths:
       description: |
         Called by the browser after Razorpay Checkout's success handler. A hint for the server,
         never proof: this request **never creates a booking** and never changes the reservation. Once
-        the payment is `SUCCEEDED`, the worker confirms the booking from the stored payment.
+        the payment is `SUCCEEDED`, the worker confirms the booking from the stored payment, or
+        records a full refund if the reservation has ended meanwhile.
         The payment must be yours (else 404 `PAYMENT_NOT_FOUND`, like an unknown id). The server
         checks `razorpaySignature` = HMAC-SHA256(`<the payment's stored order id>|<razorpayPaymentId>`,
         key secret) in constant time, and `razorpayOrderId` must equal the stored order id; any
@@ -1765,7 +1766,9 @@ paths:
         unchanged). Out-of-order and duplicate events never move a payment backwards, and a failed
         attempt never takes a payment out of `REQUIRES_RECONCILIATION`. Other
         events and unknown orders are kept and ignored. When the payment is `SUCCEEDED` and its
-        reservation is still active, the booking is confirmed in the same database transaction.
+        reservation is still active, the booking is confirmed in the same database transaction. If
+        the reservation expired or was cancelled, or another payment already paid for it, no
+        booking is made and a full refund (fee included) is recorded as pending instead.
         Not configured → 503 (Razorpay retries).
       operationId: receiveRazorpayWebhook
       security: []

@@ -27,7 +27,7 @@ export const ConfirmOutcome = Object.freeze({
  * every seat is still RESERVED by this reservation, and the payment's subtotal equals the held
  * prices. The D2 booking cutoff limits new holds, not a hold being paid. Otherwise nothing is
  * written and the reason is returned: the money was taken, so the caller must still record the
- * payment, and S8-04 refunds it.
+ * payment and its refund (S8-04).
  *
  * On success, all or nothing with the caller's changes: booking (reference D18, redrawn if taken,
  * S8-03) + seat snapshots, seats BOOKED,
