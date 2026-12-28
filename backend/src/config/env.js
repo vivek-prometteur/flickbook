@@ -107,6 +107,12 @@ export const envSchema = z.object({
   // Show lifecycle job (S6-05): how often ended SCHEDULED shows are marked COMPLETED.
   SHOW_LIFECYCLE_EVERY_MS: z.coerce.number().int().min(10000).max(3600000).default(300000),
 
+  // Outbox publisher (S8-05): how often it looks for due events; attempts in all before an event
+  // is FAILED; first retry wait (doubles each time, at most 10 minutes).
+  OUTBOX_PUBLISH_EVERY_MS: z.coerce.number().int().min(500).max(60000).default(2000),
+  OUTBOX_MAX_ATTEMPTS: z.coerce.number().int().min(1).max(50).default(10),
+  OUTBOX_BACKOFF_MS: z.coerce.number().int().min(100).max(600000).default(2000),
+
   // Payments (S7). Razorpay TEST keys only: a live key is refused (real-money payments are out
   // of scope before a security/compliance review, CLAUDE.md §2). Optional outside production:
   // without them POST /payments/orders answers 503 and writes nothing.

@@ -16,6 +16,9 @@ export const QueueNames = Object.freeze({
   // One job per stored Razorpay webhook (S7-06), and booking confirmations of verified payments
   // (S8-02); the data is a row id only.
   PAYMENT_WEBHOOKS: 'payment-webhooks',
+  // The outbox publisher's runs (S8-05). Its own queue: it runs every few seconds and keeps few
+  // finished jobs, which would push the maintenance jobs' history out.
+  OUTBOX: 'outbox',
 });
 
 // Job names inside the queues; the worker picks the handler by name (workers.js).
@@ -32,6 +35,8 @@ export const JobNames = Object.freeze({
   CONFIRM_BOOKING: 'confirm-booking',
   // MAINTENANCE: no data, from the Job Scheduler SchedulerIds.WEBHOOK_REDRIVE (S7-06).
   REDRIVE_WEBHOOKS: 'redrive-webhooks',
+  // OUTBOX: no data, from the Job Scheduler SchedulerIds.OUTBOX_PUBLISHER (S8-05).
+  PUBLISH_OUTBOX: 'publish-outbox',
 });
 
 // Job Scheduler ids (BullMQ upserts by id, so registering again on every worker start keeps one).
@@ -39,6 +44,7 @@ export const SchedulerIds = Object.freeze({
   RESERVATION_SWEEPER: 'reservation-sweeper',
   SHOW_LIFECYCLE: 'show-lifecycle',
   WEBHOOK_REDRIVE: 'webhook-redrive',
+  OUTBOX_PUBLISHER: 'outbox-publisher',
 });
 
 /** One processing job per stored webhook (S7-06); a second add with the same id is ignored. */

@@ -16,6 +16,7 @@ import {
   paymentWebhookHandlers,
   registerWebhookRedrive,
 } from './modules/payments/payments.jobs.js';
+import { createOutboxHandlers, registerOutboxPublisher } from './modules/outbox/outbox.jobs.js';
 import { startWorkers } from './shared/queue/workers.js';
 import { registerGracefulShutdown } from './shared/utils/gracefulShutdown.js';
 import { withTimeout } from './shared/utils/withTimeout.js';
@@ -24,6 +25,11 @@ const logger = createLogger({ service: 'worker' });
 
 // Longest the worker waits at start to register its Job Schedulers on the queue Redis.
 const SCHEDULER_REGISTER_TIMEOUT_MS = 10000;
+
+// Who listens to outbox events: event type → subscribers, each idempotent by event.id (S8-05).
+// None yet: Socket.IO events come with S10-02, notifications with S10-04. Until then events are
+// marked PUBLISHED without a delivery, so those features do not start with a backlog of old news.
+const outboxSubscribers = {};
 
 // Queue → { jobName: handler }.
 const handlers = {
@@ -34,6 +40,7 @@ const handlers = {
     ...paymentMaintenanceHandlers,
   },
   [QueueNames.PAYMENT_WEBHOOKS]: paymentWebhookHandlers,
+  [QueueNames.OUTBOX]: createOutboxHandlers(outboxSubscribers),
 };
 
 async function main() {
@@ -42,7 +49,12 @@ async function main() {
 
   // Fail fast: a worker that cannot reach the queue Redis cannot run any job either.
   await withTimeout(
-    Promise.all([registerReservationSweeper(), registerShowLifecycle(), registerWebhookRedrive()]),
+    Promise.all([
+      registerReservationSweeper(),
+      registerShowLifecycle(),
+      registerWebhookRedrive(),
+      registerOutboxPublisher(),
+    ]),
     SCHEDULER_REGISTER_TIMEOUT_MS,
     'job scheduler registration',
   );
