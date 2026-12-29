@@ -45,6 +45,34 @@ export async function findByPayment(paymentId) {
   return row;
 }
 
+/**
+ * The payment's refund for its owner (S9-06).
+ * @param {string} paymentId
+ */
+export async function findDetailByPayment(paymentId) {
+  const [row] = await sequelize.query(
+    `SELECT id, status, reason, amount_paise AS "amountPaise", currency FROM refunds
+     WHERE payment_id = :paymentId`,
+    { replacements: { paymentId }, type: QueryTypes.SELECT },
+  );
+  return row;
+}
+
+/**
+ * When a refund first reached each status, oldest first (S9-06). Uses
+ * refund_events_refund_created_idx.
+ * @param {string} refundId
+ * @returns {Promise<Array<{ status: string, at: Date }>>}
+ */
+export function findStatusTimes(refundId) {
+  return sequelize.query(
+    `SELECT to_status AS status, min(created_at) AS at FROM refund_events
+     WHERE refund_id = :refundId AND to_status IS NOT NULL
+     GROUP BY to_status ORDER BY at`,
+    { replacements: { refundId }, type: QueryTypes.SELECT },
+  );
+}
+
 const REFUND_COLUMNS = `
   id, payment_id AS "paymentId", amount_paise AS "amountPaise", currency, status,
   gateway_refund_id AS "gatewayRefundId", attempts

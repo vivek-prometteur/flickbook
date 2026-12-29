@@ -4,6 +4,7 @@
 import { randomUUID } from 'node:crypto';
 import { QueryTypes } from 'sequelize';
 import { sequelize } from '../../../src/config/database.js';
+import { env } from '../../../src/config/env.js';
 import {
   bookingConfirmationJobId,
   getQueue,
@@ -86,6 +87,29 @@ export async function bookableShow(seats) {
   );
   seatRows.sort((a, b) => a.seatNumber - b.seatNumber);
   return { showId: show.id, seatIds: seatRows.map((row) => row.id) };
+}
+
+/** A captured payment for a hold of `seats` seats, as verify or a webhook would have left it. */
+export async function capturedPayment(reservationId, seats) {
+  const id = () => randomUUID().replaceAll('-', '').slice(0, 12);
+  const subtotal = seats * 20000;
+  const fee = seats * env.CONVENIENCE_FEE_PAISE_PER_TICKET;
+  const [row] = await sql(
+    `INSERT INTO payments (reservation_id, status, gateway_order_id, gateway_payment_id,
+                           subtotal_paise, fee_paise, amount_paise)
+     VALUES (:reservationId, 'SUCCEEDED', :orderId, :gatewayPaymentId, :subtotal, :fee, :amount)
+     RETURNING id, gateway_payment_id AS "gatewayPaymentId", subtotal_paise AS "subtotalPaise",
+               amount_paise AS "amountPaise"`,
+    {
+      reservationId,
+      orderId: `order_${tag}${id()}`,
+      gatewayPaymentId: `pay_${tag}${id()}`,
+      subtotal,
+      fee,
+      amount: subtotal + fee,
+    },
+  );
+  return row;
 }
 
 /** show_seats state of one show, keyed by physical seat id. */
@@ -205,6 +229,11 @@ export async function cleanupSeeded() {
     });
   }
   if (created.movies.length > 0) {
+    await sequelize.query(
+      `DELETE FROM outbox_events
+       WHERE aggregate_id IN (SELECT id FROM shows WHERE movie_id IN (:movies))`,
+      { replacements: params },
+    );
     await sequelize.query(
       `DELETE FROM show_seats WHERE show_id IN (SELECT id FROM shows WHERE movie_id IN (:movies))`,
       { replacements: params },

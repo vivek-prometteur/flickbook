@@ -381,6 +381,17 @@ export async function lockPaymentOfBooking(bookingId, transaction) {
 }
 
 /**
+ * The payment that paid for a booking (S9-06). Every booking has one; without it, an error.
+ * @param {string} bookingId
+ * @returns {Promise<string>}
+ */
+export async function getPaymentIdOfBooking(bookingId) {
+  const paymentId = await paymentsRepository.findIdByBooking(bookingId);
+  if (!paymentId) throw new Error(`Booking ${bookingId} has no payment`);
+  return paymentId;
+}
+
+/**
  * Razorpay's id of a captured payment, for sending its refund (S9-03).
  * @param {string} paymentId
  * @returns {Promise<string>}

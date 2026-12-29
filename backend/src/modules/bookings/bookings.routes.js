@@ -9,13 +9,18 @@ import { bookingIdParamsSchema } from './bookings.schemas.js';
 
 /**
  * Customer bookings, mounted at /api/v1/bookings. No create route: a booking is only ever made by
- * a verified payment (S8-02). Both routes see only the caller's own bookings (others 404).
+ * a verified payment (S8-02). All routes see only the caller's own bookings (others 404).
  * POST /:bookingId/cancel (S9-02) needs an Idempotency-Key and takes no body.
  */
 export function bookingsRoutes() {
   const router = Router();
   router.use(authenticate, authorize(Roles.CUSTOMER));
   router.get('/:bookingId', validate({ params: bookingIdParamsSchema }), bookingsController.get);
+  router.get(
+    '/:bookingId/refunds',
+    validate({ params: bookingIdParamsSchema }),
+    bookingsController.listRefunds,
+  );
   router.post(
     '/:bookingId/cancel',
     validate({ params: bookingIdParamsSchema }),

@@ -1,4 +1,4 @@
 import { z } from 'zod';
 
-/** GET /bookings/:bookingId and POST /bookings/:bookingId/cancel path. */
+/** Path of every /bookings/:bookingId route. */
 export const bookingIdParamsSchema = z.object({ bookingId: z.uuid() });

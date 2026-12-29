@@ -90,6 +90,18 @@ export async function findIdByGatewayPayment(gatewayPaymentId, transaction) {
 }
 
 /**
+ * @param {string} bookingId
+ * @returns {Promise<string | undefined>} id of the payment linked to the booking (S9-06)
+ */
+export async function findIdByBooking(bookingId) {
+  const [row] = await sequelize.query(`SELECT id FROM payments WHERE booking_id = :bookingId`, {
+    replacements: { bookingId },
+    type: QueryTypes.SELECT,
+  });
+  return row?.id;
+}
+
+/**
  * Links a locked SUCCEEDED payment to the booking it paid for (R1). The database accepts only the
  * booking of the payment's own reservation, and one payment per booking.
  * @param {string} paymentId

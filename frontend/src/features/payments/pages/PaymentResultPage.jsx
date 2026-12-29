@@ -2,9 +2,10 @@ import { useQuery } from '@tanstack/react-query';
 import { Link, useLocation, useParams } from 'react-router';
 import { Button } from '@/components/ui/button';
 import { errorMessage } from '@/lib/formErrors';
-import { getBooking } from '@/features/bookings/api/bookingsApi';
+import { getBooking, getBookingRefunds } from '@/features/bookings/api/bookingsApi';
 import { BookingSummary } from '@/features/bookings/components/BookingSummary';
 import { CancelBooking } from '@/features/bookings/components/CancelBooking';
+import { RefundTimeline } from '@/features/bookings/components/RefundTimeline';
 import { getReservation } from '@/features/reservations/api/reservationsApi';
 import { formatCountdown, useCountdown } from '@/features/reservations/hooks/useCountdown';
 import { getShow } from '@/features/shows/api/showsApi';
@@ -89,6 +90,28 @@ function RefundInfo({ refund }) {
   );
 }
 
+const REFUND_POLL_MS = 15 * 1000;
+
+/**
+ * A cancelled booking's refund with its timeline (S9-06), refreshed until the money is back. The
+ * payment's own copy is shown until the timeline is loaded, and when it cannot be.
+ */
+function BookingRefund({ payment }) {
+  const refunds = useQuery({
+    queryKey: ['bookings', payment.bookingId, 'refunds'],
+    queryFn: () => getBookingRefunds(payment.bookingId),
+    refetchInterval: ({ state }) =>
+      state.data?.[0]?.status === 'SUCCEEDED' ? false : REFUND_POLL_MS,
+  });
+  const refund = refunds.data?.[0];
+  return (
+    <>
+      <RefundInfo refund={refund ?? payment.refund} />
+      {refund && <RefundTimeline timeline={refund.timeline} />}
+    </>
+  );
+}
+
 function PaymentResult({ paymentId, fromCheckout }) {
   const { payment, view, error, pollStopped, checkAgain } = usePaymentResult(paymentId, {
     fromCheckout,
@@ -125,7 +148,7 @@ function PaymentResult({ paymentId, fromCheckout }) {
         {view === 'cancelled' && (
           <>
             <h1 className="text-2xl font-bold tracking-tight">Your booking is cancelled</h1>
-            <RefundInfo refund={refund} />
+            <BookingRefund payment={payment} />
           </>
         )}
         {view === 'refund' && (

@@ -19,8 +19,8 @@ export function requestFullRefund({ payment, reason }, transaction) {
 
 /**
  * Records that `amountPaise` of a captured payment goes back to the customer. Writes the PENDING
- * refund, its first history row and its outbox event in the caller's transaction, which holds the payment row lock. No
- * gateway call here (CLAUDE.md §4.3): the refund worker (S9-03) sends it. The amount comes from
+ * refund, its first history row and its outbox event in the caller's transaction, which holds
+ * the payment row lock. No gateway call here (CLAUDE.md §4.3): the refund worker (S9-03) sends it. The amount comes from
  * the policy (D5, D8, D10), never from a client.
  * @param {{ payment: { id: string, reservationId: string, amountPaise: number,
  *   currency: string }, amountPaise: number, reason: string }} params
@@ -72,6 +72,36 @@ export async function requestRefund({ payment, amountPaise, reason }, transactio
  */
 export async function hasRefund(paymentId, transaction) {
   return refundsRepository.existsForPayment(paymentId, transaction);
+}
+
+/** What a stored status means to the customer. Retries are our business, not theirs. */
+const TIMELINE_STEPS = Object.freeze({
+  [RefundStatus.PENDING]: 'REQUESTED',
+  [RefundStatus.PROCESSING]: 'PROCESSING',
+  [RefundStatus.FAILED]: 'DELAYED',
+  [RefundStatus.REQUIRES_RECONCILIATION]: 'DELAYED',
+  [RefundStatus.SUCCEEDED]: 'COMPLETED',
+});
+
+/**
+ * A payment's refund with its timeline (S9-06), or null without one. Each step appears once, when
+ * it was first reached; attempts, errors and gateway details stay internal. The caller has
+ * checked that the payment is the customer's.
+ * @param {string} paymentId
+ * @returns {Promise<{ id: string, status: string, reason: string, amountPaise: number,
+ *   currency: string, timeline: Array<{ step: string, at: string }> } | null>}
+ */
+export async function getRefundWithTimeline(paymentId) {
+  const refund = await refundsRepository.findDetailByPayment(paymentId);
+  if (!refund) return null;
+  const timeline = [];
+  for (const { status, at } of await refundsRepository.findStatusTimes(refund.id)) {
+    const step = TIMELINE_STEPS[status];
+    if (!timeline.some((entry) => entry.step === step)) {
+      timeline.push({ step, at: at.toISOString() });
+    }
+  }
+  return { ...refund, timeline };
 }
 
 /**

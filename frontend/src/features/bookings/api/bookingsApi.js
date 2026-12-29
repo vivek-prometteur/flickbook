@@ -6,6 +6,12 @@ export async function getBooking(bookingId) {
   return data.data.booking;
 }
 
+/** The refunds of the customer's own booking with their timeline (S9-06): none or one. */
+export async function getBookingRefunds(bookingId) {
+  const { data } = await api.get(`/bookings/${bookingId}/refunds`);
+  return data.data.refunds;
+}
+
 /**
  * Cancels a whole booking (S9-02). A retry of the same attempt must send the same key (R3).
  * @param {{ bookingId: string, idempotencyKey: string }} params

@@ -1962,6 +1962,41 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/ErrorResponse' }
 
+  /api/v1/bookings/{bookingId}/refunds:
+    get:
+      tags: [Bookings]
+      summary: Refund status of one of your bookings (CUSTOMER only)
+      description: |
+        Empty while the booking is not cancelled; then one refund (no partial refunds, D11) with
+        what happened so far. Each step of `timeline` appears once, when it was first reached,
+        oldest first: `REQUESTED`, `PROCESSING` (sent to the payment provider), `DELAYED` (not
+        accepted yet; it is retried or handled by a person) and `COMPLETED`. Another customer's
+        booking returns 404 `BOOKING_NOT_FOUND`, exactly like an unknown id.
+      operationId: listBookingRefunds
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: bookingId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        '200':
+          description: The refunds
+          headers:
+            X-Request-Id: { $ref: '#/components/headers/XRequestId' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/BookingRefundsResponse' }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404':
+          description: BOOKING_NOT_FOUND (unknown, or not yours)
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+
   /api/v1/bookings/{bookingId}/cancel:
     post:
       tags: [Bookings]
@@ -2726,6 +2761,36 @@ components:
             - BOOKING_CANCELLED
             - SHOW_CANCELLED
         amountPaise: { type: integer, minimum: 1 }
+
+    BookingRefundsResponse:
+      type: object
+      required: [data]
+      properties:
+        data:
+          type: object
+          required: [refunds]
+          properties:
+            refunds:
+              type: array
+              maxItems: 1
+              items:
+                allOf:
+                  - $ref: '#/components/schemas/PaymentRefund'
+                  - type: object
+                    required: [id, currency, timeline]
+                    properties:
+                      id: { type: string, format: uuid }
+                      currency: { type: string, example: INR }
+                      timeline:
+                        type: array
+                        items:
+                          type: object
+                          required: [step, at]
+                          properties:
+                            step:
+                              type: string
+                              enum: [REQUESTED, PROCESSING, DELAYED, COMPLETED]
+                            at: { type: string, format: date-time }
 
     CancelBookingResponse:
       type: object
