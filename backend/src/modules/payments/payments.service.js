@@ -3,6 +3,7 @@ import { sequelize } from '../../config/database.js';
 import { logger } from '../../config/logger.js';
 import { AppError, ErrorCodes } from '../../shared/errors/AppError.js';
 import { setLockTimeout, withLockRetry } from '../../shared/utils/lockRetry.js';
+import { TransitionDecision } from '../../shared/utils/stateTransitions.js';
 import * as bookingsService from '../bookings/bookings.service.js';
 import * as refundsService from '../refunds/refunds.service.js';
 import * as reservationsService from '../reservations/reservations.service.js';
@@ -10,7 +11,6 @@ import {
   PaymentEventSource,
   PaymentGateway,
   PaymentStatus,
-  TransitionDecision,
   decidePaymentTransition,
 } from './payment.model.js';
 import { outcomeOfGatewayPayment } from './gatewayOutcome.js';

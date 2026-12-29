@@ -1,6 +1,7 @@
 import { DataTypes, Model } from 'sequelize';
 import { sequelize } from '../../config/database.js';
 import { AppError, ErrorCodes } from '../../shared/errors/AppError.js';
+import { TransitionDecision, decideTransition } from '../../shared/utils/stateTransitions.js';
 
 /** Payment gateways (CHECK payments_gateway_chk); one in v1. */
 export const PaymentGateway = Object.freeze({ RAZORPAY: 'RAZORPAY' });
@@ -37,19 +38,6 @@ const PaymentTransitions = Object.freeze({
   [S.SUCCEEDED]: Object.freeze([]),
 });
 
-/** What to do with a requested status change (decidePaymentTransition). */
-export const TransitionDecision = Object.freeze({
-  APPLY: 'APPLY', // allowed: write the new status
-  NOOP: 'NOOP', // already in that status (duplicate delivery): write nothing
-  IGNORE: 'IGNORE', // stale or backwards (out-of-order event): record it, change nothing
-});
-
-function assertKnownStatus(status) {
-  if (!Object.hasOwn(PaymentTransitions, status)) {
-    throw new Error(`Unknown payment status: ${status}`);
-  }
-}
-
 /** @param {string} status @returns {boolean} true for a known status nothing can leave. */
 export function isFinalPaymentStatus(status) {
   return PaymentTransitions[status]?.length === 0;
@@ -68,10 +56,7 @@ export function canTransitionPayment(from, to) {
  * @returns {'APPLY' | 'NOOP' | 'IGNORE'}
  */
 export function decidePaymentTransition(from, to) {
-  assertKnownStatus(from);
-  assertKnownStatus(to);
-  if (from === to) return TransitionDecision.NOOP;
-  return canTransitionPayment(from, to) ? TransitionDecision.APPLY : TransitionDecision.IGNORE;
+  return decideTransition(PaymentTransitions, 'payment', from, to);
 }
 
 /**

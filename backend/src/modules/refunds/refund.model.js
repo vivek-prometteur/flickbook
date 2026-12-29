@@ -1,14 +1,47 @@
 import { DataTypes, Model } from 'sequelize';
 import { sequelize } from '../../config/database.js';
+import { decideTransition } from '../../shared/utils/stateTransitions.js';
 
-/** Stored refund states (CHECK refunds_status_chk). The transitions come with S9-01. */
+/** Stored refund states (spec §11.5; CHECK refunds_status_chk). */
 export const RefundStatus = Object.freeze({
   PENDING: 'PENDING', // owed, not sent to the gateway yet
-  PROCESSING: 'PROCESSING',
-  SUCCEEDED: 'SUCCEEDED',
-  FAILED: 'FAILED',
-  REQUIRES_RECONCILIATION: 'REQUIRES_RECONCILIATION',
+  PROCESSING: 'PROCESSING', // being sent, or accepted by the gateway and not finished
+  SUCCEEDED: 'SUCCEEDED', // the gateway processed it
+  FAILED: 'FAILED', // the gateway refused it or could not process it; the money is still owed
+  REQUIRES_RECONCILIATION: 'REQUIRES_RECONCILIATION', // retries used up or unclear; never guessed
 });
+
+const S = RefundStatus;
+
+/**
+ * Allowed status changes, the only place they are defined (S9-01, spec §11.5, CLAUDE.md §4.9).
+ * - PENDING only becomes PROCESSING, written before the gateway call: a crash during the call
+ *   leaves a row that says the refund may have been sent. Nothing returns to PENDING.
+ * - SUCCEEDED is final ("processed" is Razorpay's final state, docs checked 2026-12-29): a late
+ *   refund.failed or refund.created cannot undo it, and it is never sent again.
+ * - FAILED still owes the money, so it is not final: it is retried on the same row (PROCESSING)
+ *   or handed to a person. It can also become SUCCEEDED, because events arrive out of order and
+ *   Razorpay does not document "failed" as final.
+ * - REQUIRES_RECONCILIATION is left by an answer from the gateway or by sending it again.
+ */
+const RefundTransitions = Object.freeze({
+  [S.PENDING]: Object.freeze([S.PROCESSING]),
+  [S.PROCESSING]: Object.freeze([S.SUCCEEDED, S.FAILED, S.REQUIRES_RECONCILIATION]),
+  [S.FAILED]: Object.freeze([S.PROCESSING, S.SUCCEEDED, S.REQUIRES_RECONCILIATION]),
+  [S.REQUIRES_RECONCILIATION]: Object.freeze([S.PROCESSING, S.SUCCEEDED, S.FAILED]),
+  [S.SUCCEEDED]: Object.freeze([]),
+});
+
+/**
+ * For every refund status change (worker, webhooks, reconciliation), on a row the caller has
+ * locked. Duplicate and out-of-order events are normal there, so they never throw; an unknown
+ * status does.
+ * @param {string} from Current status. @param {string} to Status the event implies.
+ * @returns {'APPLY' | 'NOOP' | 'IGNORE'}
+ */
+export function decideRefundTransition(from, to) {
+  return decideTransition(RefundTransitions, 'refund', from, to);
+}
 
 /** Why the money goes back (CHECK refunds_reason_chk). */
 export const RefundReason = Object.freeze({
@@ -16,11 +49,13 @@ export const RefundReason = Object.freeze({
   DUPLICATE_PAYMENT: 'DUPLICATE_PAYMENT', // another payment already paid for this reservation
   SHOW_NOT_SCHEDULED: 'SHOW_NOT_SCHEDULED', // the show was cancelled before the confirmation
   BOOKING_FAILED: 'BOOKING_FAILED', // our own data did not add up; should never happen
+  BOOKING_CANCELLED: 'BOOKING_CANCELLED', // the customer cancelled (subtotal only, D8)
+  SHOW_CANCELLED: 'SHOW_CANCELLED', // an admin cancelled the show of a booking (fee included, D10)
 });
 
 /**
- * Schema mapping for refunds (migration 20261228100000): the refund of one captured payment, at
- * most one per payment, amount in paise. Constraints live in the database.
+ * Schema mapping for refunds (migrations 20261228100000, 20261229100000): the refund of one
+ * captured payment, at most one per payment, amount in paise. Constraints live in the database.
  */
 export class Refund extends Model {}
 
@@ -32,6 +67,7 @@ Refund.init(
     currency: { type: DataTypes.CHAR(3), allowNull: false, defaultValue: 'INR' },
     reason: { type: DataTypes.STRING(30), allowNull: false },
     status: { type: DataTypes.STRING(30), allowNull: false, defaultValue: RefundStatus.PENDING },
+    gatewayRefundId: { type: DataTypes.STRING(64), allowNull: true }, // rfnd_..., once known
   },
   { sequelize, tableName: 'refunds', modelName: 'Refund' },
 );
