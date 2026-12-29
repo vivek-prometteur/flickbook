@@ -63,8 +63,8 @@ export const RefundReason = Object.freeze({
 });
 
 /**
- * Schema mapping for refunds (migrations 20261228100000, 20261229100000, 20261229200000): the
- * refund of one captured payment, at most one per payment, amount in paise. Constraints live in
+ * Schema mapping for refunds (migrations 20261228100000, 20261229100000, 20261229200000,
+ * 20261229300000): the refund of one captured payment, at most one per payment, amount in paise. Constraints live in
  * the database.
  */
 export class Refund extends Model {}
@@ -81,12 +81,15 @@ Refund.init(
     // S9-03: calls to the gateway started so far, and when the next one is due.
     attempts: { type: DataTypes.INTEGER, allowNull: false, defaultValue: 0 },
     nextAttemptAt: { type: DataTypes.DATE, allowNull: false, defaultValue: DataTypes.NOW },
+    // S9-04: checks with Razorpay so far and when the next is due (null = never checked).
+    reconcileAttempts: { type: DataTypes.INTEGER, allowNull: false, defaultValue: 0 },
+    nextReconcileAt: { type: DataTypes.DATE, allowNull: true },
   },
   { sequelize, tableName: 'refunds', modelName: 'Refund' },
 );
 
 /**
- * One entry in a refund's history (migration 20261229200000). Append-only: the database rejects
+ * One entry in a refund's history (migrations 20261229200000, 20261229300000). Append-only: the database rejects
  * UPDATE. No PII in details.
  */
 export class RefundEvent extends Model {}
@@ -95,6 +98,7 @@ RefundEvent.init(
   {
     id: { type: DataTypes.UUID, primaryKey: true, defaultValue: DataTypes.UUIDV4 },
     refundId: { type: DataTypes.UUID, allowNull: false },
+    webhookEventId: { type: DataTypes.UUID, allowNull: true },
     source: { type: DataTypes.STRING(20), allowNull: false },
     eventType: { type: DataTypes.STRING(64), allowNull: false },
     fromStatus: { type: DataTypes.STRING(30), allowNull: true },

@@ -82,6 +82,81 @@ export async function lockRefundById(refundId, transaction) {
 }
 
 /**
+ * Locks the refund of a payment FOR UPDATE; at most one (refunds_payment_uq).
+ * @param {string} paymentId
+ * @param {import('sequelize').Transaction} transaction
+ */
+export async function lockRefundByPayment(paymentId, transaction) {
+  const [row] = await sequelize.query(
+    `SELECT ${REFUND_COLUMNS} FROM refunds WHERE payment_id = :paymentId FOR UPDATE`,
+    { replacements: { paymentId }, type: QueryTypes.SELECT, transaction },
+  );
+  return row;
+}
+
+/**
+ * Sets when a locked refund's next attempt is due.
+ * @param {string} refundId
+ * @param {number} inMs
+ * @param {import('sequelize').Transaction} transaction
+ */
+export async function scheduleNextAttempt(refundId, inMs, transaction) {
+  await sequelize.query(
+    `UPDATE refunds SET next_attempt_at = now() + make_interval(secs => :seconds),
+                        updated_at = now()
+     WHERE id = :refundId`,
+    { replacements: { refundId, seconds: inMs / 1000 }, type: QueryTypes.UPDATE, transaction },
+  );
+}
+
+/**
+ * Claims the refund most overdue for a check with Razorpay (S9-04): accepted there but not
+ * finished, or waiting for a person; never checked and unchanged for `afterMs`, or past its
+ * next_reconcile_at. In one statement it counts the check and moves next_reconcile_at ahead
+ * (afterMs, doubled per earlier check, at most maxWaitMs). A locked row is skipped.
+ * @param {{ afterMs: number, maxWaitMs: number }} params
+ */
+export async function claimRefundToReconcile({ afterMs, maxWaitMs }) {
+  const dueAt = `COALESCE(next_reconcile_at, updated_at + make_interval(secs => :after))`;
+  const [row] = await sequelize.query(
+    `UPDATE refunds
+     SET next_reconcile_at = now() + make_interval(
+           secs => LEAST(:after * power(2, LEAST(reconcile_attempts, 30)), :maxWait)),
+         reconcile_attempts = reconcile_attempts + 1
+     WHERE id = (
+       SELECT id FROM refunds
+       WHERE (status = 'REQUIRES_RECONCILIATION'
+              OR (status = 'PROCESSING' AND gateway_refund_id IS NOT NULL))
+         AND ${dueAt} <= now()
+       ORDER BY ${dueAt}
+       LIMIT 1
+       FOR UPDATE SKIP LOCKED
+     )
+     RETURNING ${REFUND_COLUMNS}`,
+    {
+      replacements: { after: afterMs / 1000, maxWait: maxWaitMs / 1000 },
+      type: QueryTypes.SELECT,
+    },
+  );
+  return row;
+}
+
+/**
+ * The last check got no answer: it does not count, and the next one is due in `inMs`.
+ * @param {string} refundId
+ * @param {{ inMs: number }} params
+ */
+export async function takeBackReconcileAttempt(refundId, { inMs }) {
+  await sequelize.query(
+    `UPDATE refunds
+     SET next_reconcile_at = LEAST(next_reconcile_at, now() + make_interval(secs => :seconds)),
+         reconcile_attempts = GREATEST(reconcile_attempts - 1, 0)
+     WHERE id = :refundId`,
+    { replacements: { refundId, seconds: inMs / 1000 }, type: QueryTypes.UPDATE },
+  );
+}
+
+/**
  * Writes a locked refund's status and, when given, its gateway id, attempt count and the wait
  * until the next attempt. The caller has checked the transition.
  * @param {string} refundId
@@ -119,15 +194,17 @@ export async function updateRefund(
 /**
  * Appends one refund history row (append-only table; no PII in details).
  * @param {{ refundId: string, source: string, eventType: string, fromStatus?: string | null,
- *   toStatus?: string | null, gatewayRefundId?: string, details?: object }} event
+ *   toStatus?: string | null, gatewayRefundId?: string, details?: object,
+ *   webhookEventId?: string }} event
  * @param {import('sequelize').Transaction} transaction
  */
 export async function insertRefundEvent(event, transaction) {
   await sequelize.query(
     `INSERT INTO refund_events (refund_id, source, event_type, from_status, to_status,
-                                gateway_refund_id, details)
+                                gateway_refund_id, details,
+                                webhook_event_id)
      VALUES (:refundId, :source, :eventType, :fromStatus, :toStatus, :gatewayRefundId,
-             CAST(:details AS jsonb))`,
+             CAST(:details AS jsonb), :webhookEventId)`,
     {
       replacements: {
         refundId: event.refundId,
@@ -137,6 +214,7 @@ export async function insertRefundEvent(event, transaction) {
         toStatus: event.toStatus ?? null,
         gatewayRefundId: event.gatewayRefundId ?? null,
         details: event.details ? JSON.stringify(event.details) : null,
+        webhookEventId: event.webhookEventId ?? null,
       },
       type: QueryTypes.INSERT,
       transaction,

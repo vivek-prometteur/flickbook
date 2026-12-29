@@ -75,6 +75,21 @@ export async function findGatewayPaymentId(paymentId) {
 }
 
 /**
+ * Our payment that a Razorpay payment (pay_…) was captured for (S9-04 refund webhooks).
+ * @param {string} gatewayPaymentId
+ * @param {import('sequelize').Transaction} transaction
+ * @returns {Promise<string | undefined>} our payment id
+ */
+export async function findIdByGatewayPayment(gatewayPaymentId, transaction) {
+  const [row] = await sequelize.query(
+    `SELECT id FROM payments
+     WHERE gateway = 'RAZORPAY' AND gateway_payment_id = :gatewayPaymentId`,
+    { replacements: { gatewayPaymentId }, type: QueryTypes.SELECT, transaction },
+  );
+  return row?.id;
+}
+
+/**
  * Links a locked SUCCEEDED payment to the booking it paid for (R1). The database accepts only the
  * booking of the payment's own reservation, and one payment per booking.
  * @param {string} paymentId

@@ -7,8 +7,8 @@
 // - Never sent twice: the receipt is always our refund id, and Razorpay refuses a second refund of
 //   a payment with the same receipt. From the second attempt on, Razorpay is first asked whether
 //   an earlier call got through after all.
-// - Answers: processed → SUCCEEDED; pending → stays PROCESSING with its gateway id (its end is
-//   reported later, S9-04); refused (e.g. balance too low) → FAILED and tried again; no clear
+// - Answers (refunds.outcome.js): processed → SUCCEEDED; pending → stays PROCESSING with its
+//   gateway id (a webhook or reconciliation reports its end, S9-04); refused (e.g. balance too low) → FAILED and tried again; no clear
 //   answer → stays PROCESSING and tried again.
 // - A person must look (REQUIRES_RECONCILIATION + alert) when the attempts are used up, when the
 //   amount differs, or when Razorpay accepted the refund and then reports it failed: sending a
@@ -18,18 +18,19 @@ import { sequelize } from '../../config/database.js';
 import { logger } from '../../config/logger.js';
 import { setLockTimeout, withLockRetry } from '../../shared/utils/lockRetry.js';
 import { TransitionDecision } from '../../shared/utils/stateTransitions.js';
-import * as outboxService from '../outbox/outbox.service.js';
 import { getGatewayPaymentId } from '../payments/payments.service.js';
 import * as gateway from '../payments/razorpay.gateway.js';
 import { RefundEventSource, RefundStatus, decideRefundTransition } from './refund.model.js';
+import {
+  announceRefundChange,
+  applyRefundOutcome,
+  outcomeOfGatewayRefund,
+} from './refunds.outcome.js';
 import * as refundsRepository from './refunds.repository.js';
 
 const MAX_BACKOFF_MS = 6 * 3600 * 1000;
 // A run stops claiming after this long; the next run continues. Keeps worker shutdown quick.
 const RUN_BUDGET_MS = 5000;
-
-/** Value of the `alert` field: what log-based alerting matches on (delivery: S12-05). */
-export const REFUND_ALERT = 'REFUND_NEEDS_ATTENTION';
 
 /** Two calls (look up, send), each cut off 1 s after RAZORPAY_TIMEOUT_MS, and time to record. */
 const leaseMs = () => 2 * (env.RAZORPAY_TIMEOUT_MS + 1000) + 30000;
@@ -84,93 +85,57 @@ function claimRefund() {
 
 /**
  * Asks Razorpay, outside any transaction.
+ * @returns {Promise<ReturnType<typeof gateway.mapRefundEntity>>}
  * @throws {gateway.GatewayError}
  */
 async function sendRefund(refund) {
   const gatewayPaymentId = await getGatewayPaymentId(refund.paymentId);
   if (refund.attempts > 1) {
-    const earlier = await gateway.findRefundByReceipt(gatewayPaymentId, refund.id);
-    if (earlier) return { gatewayPaymentId, gatewayRefund: earlier };
+    const refunds = await gateway.fetchPaymentRefunds(gatewayPaymentId);
+    const earlier = refunds.find(({ receipt }) => receipt === refund.id);
+    if (earlier) return earlier;
   }
-  const gatewayRefund = await gateway.createRefund({
+  return gateway.createRefund({
     gatewayPaymentId,
     amountPaise: refund.amountPaise,
     receipt: refund.id,
     notes: { refundId: refund.id, paymentId: refund.paymentId },
   });
-  return { gatewayPaymentId, gatewayRefund };
-}
-
-/** What Razorpay's refund means for ours. `to` null = accepted, not finished yet. */
-function outcomeOf(refund, { gatewayPaymentId, gatewayRefund }) {
-  const matches =
-    gatewayRefund.paymentId === gatewayPaymentId &&
-    gatewayRefund.amountPaise === refund.amountPaise &&
-    gatewayRefund.currency === refund.currency;
-  if (!matches) {
-    return {
-      to: RefundStatus.REQUIRES_RECONCILIATION,
-      eventType: 'gateway.mismatch',
-      details: {
-        gatewayPaymentId: gatewayRefund.paymentId,
-        amountPaise: gatewayRefund.amountPaise,
-        currency: gatewayRefund.currency,
-      },
-    };
-  }
-  switch (gatewayRefund.status) {
-    case 'processed':
-      return { to: RefundStatus.SUCCEEDED, eventType: 'gateway.processed' };
-    case 'pending':
-      return { to: null, eventType: 'gateway.pending' };
-    case 'failed':
-      return { to: RefundStatus.REQUIRES_RECONCILIATION, eventType: 'gateway.failed' };
-    default:
-      return {
-        to: RefundStatus.REQUIRES_RECONCILIATION,
-        eventType: 'gateway.unknown_status',
-        details: { status: String(gatewayRefund.status).slice(0, 50) },
-      };
-  }
-}
-
-/** What an attempt without a refund means: try again later, or give up after the last one. */
-function outcomeOfError(refund, error) {
-  const refused = error.kind === gateway.GatewayErrorKind.REFUSED;
-  const last = refund.attempts >= env.REFUND_MAX_ATTEMPTS;
-  const retryAs = refused ? RefundStatus.FAILED : null;
-  return {
-    to: last ? RefundStatus.REQUIRES_RECONCILIATION : retryAs,
-    eventType: refused ? 'gateway.refused' : 'gateway.no_answer',
-    details: {
-      attempt: refund.attempts,
-      httpStatus: error.httpStatus,
-      gatewayCode: error.gatewayCode,
-      reason: error.reason,
-    },
-    ofThisAttempt: true,
-    nextAttemptInMs: refundBackoffMs(refund.attempts),
-  };
 }
 
 /**
- * Records an outcome on the locked row. The refund may have moved since it was claimed, so the
- * state machine decides; the failure of an attempt that a newer one has replaced changes nothing.
- * @returns {Promise<string | null>} the new status, null when the status did not change
+ * Records an attempt that gave no refund: tried again later, or handed to a person after the last
+ * one. Changes nothing when a newer attempt has replaced this one, or when a webhook has reported
+ * meanwhile that an earlier call got through.
+ * @param {object} refund as claimed
+ * @param {{ eventType: string, retryAs: string, last: boolean, details: object }} failure
+ * @returns {Promise<object | null>} the change
  */
-async function recordOutcome(refund, outcome, gatewayRefundId) {
-  const { to, eventType, details, ofThisAttempt = false, nextAttemptInMs } = outcome;
-  const applied = await inTransaction('refunds:record', async (transaction) => {
+async function recordFailure(refund, { eventType, retryAs, last, details }) {
+  const to = last ? RefundStatus.REQUIRES_RECONCILIATION : retryAs;
+  const change = await inTransaction('refunds:record-failure', async (transaction) => {
     const current = await refundsRepository.lockRefundById(refund.id, transaction);
-    if (ofThisAttempt && current.attempts !== refund.attempts) return null;
-    const decision = decideRefundTransition(current.status, to ?? current.status);
-    if (decision === TransitionDecision.IGNORE) return null;
-    if (decision === TransitionDecision.NOOP && to) return null; // already recorded
-    // Without a status change there is news only while it is still being sent.
-    if (!to && current.status !== RefundStatus.PROCESSING) return null;
-    await refundsRepository.updateRefund(
+    if (current.attempts !== refund.attempts || current.gatewayRefundId) return null;
+    if (current.status !== RefundStatus.PROCESSING) return null;
+    const outcome = { to, eventType, details: { attempt: refund.attempts, ...details } };
+    if (to !== current.status) {
+      const applied = await applyRefundOutcome(
+        current,
+        outcome,
+        { source: RefundEventSource.WORKER },
+        transaction,
+      );
+      await refundsRepository.scheduleNextAttempt(
+        refund.id,
+        refundBackoffMs(refund.attempts),
+        transaction,
+      );
+      return applied;
+    }
+    // No answer: still PROCESSING, only the wait and the history change.
+    await refundsRepository.scheduleNextAttempt(
       refund.id,
-      { status: to ?? current.status, gatewayRefundId, nextAttemptInMs },
+      refundBackoffMs(refund.attempts),
       transaction,
     );
     await refundsRepository.insertRefundEvent(
@@ -179,69 +144,55 @@ async function recordOutcome(refund, outcome, gatewayRefundId) {
         source: RefundEventSource.WORKER,
         eventType,
         fromStatus: current.status,
-        toStatus: to,
-        gatewayRefundId,
-        details,
+        details: outcome.details,
       },
       transaction,
     );
-    if (to === RefundStatus.SUCCEEDED) {
-      await outboxService.addEvent(
-        {
-          aggregateType: 'refund',
-          aggregateId: refund.id,
-          eventType: outboxService.OutboxEventType.REFUND_COMPLETED,
-          payload: { refundId: refund.id, paymentId: refund.paymentId },
-        },
-        transaction,
-      );
-    }
-    return to;
+    return null;
   });
-
-  // After the commit: a rolled back or repeated transaction must not alert.
-  const fields = { refundId: refund.id, paymentId: refund.paymentId, eventType, gatewayRefundId };
-  if (applied === RefundStatus.REQUIRES_RECONCILIATION) {
-    logger.error(
-      { alert: REFUND_ALERT, ...fields, attempts: refund.attempts, details },
-      'Refund needs a person: it was not completed',
-    );
-  } else if (applied === RefundStatus.SUCCEEDED) {
-    logger.info(fields, 'Refund completed');
-  }
-  return applied;
+  announceRefundChange(change);
+  return change;
 }
 
-/** @returns {Promise<{ clear: boolean, status: string | null }>} clear: Razorpay answered */
+/** @returns {Promise<{ clear: boolean, status?: string }>} clear: Razorpay answered */
 async function processRefund(refund) {
   // Only after a crash during the last attempt: do not start one more.
   if (refund.attempts > env.REFUND_MAX_ATTEMPTS) {
-    const status = await recordOutcome(refund, {
-      to: RefundStatus.REQUIRES_RECONCILIATION,
-      eventType: 'refund.interrupted',
-      details: { attempt: refund.attempts },
-      ofThisAttempt: true,
-    });
-    return { clear: true, status };
+    const change = await recordFailure(refund, { eventType: 'refund.interrupted', last: true });
+    return { clear: true, status: change?.to };
   }
-  let answer;
+  let gatewayRefund;
   try {
-    answer = await sendRefund(refund);
+    gatewayRefund = await sendRefund(refund);
   } catch (error) {
     if (!(error instanceof gateway.GatewayError)) throw error;
     logger.warn(
       { err: error, refundId: refund.id, attempts: refund.attempts },
       'Refund attempt failed',
     );
-    const status = await recordOutcome(refund, outcomeOfError(refund, error));
-    return { clear: error.kind === gateway.GatewayErrorKind.REFUSED, status };
+    const refused = error.kind === gateway.GatewayErrorKind.REFUSED;
+    const change = await recordFailure(refund, {
+      eventType: refused ? 'gateway.refused' : 'gateway.no_answer',
+      retryAs: refused ? RefundStatus.FAILED : RefundStatus.PROCESSING,
+      last: refund.attempts >= env.REFUND_MAX_ATTEMPTS,
+      details: {
+        httpStatus: error.httpStatus,
+        gatewayCode: error.gatewayCode,
+        reason: error.reason,
+      },
+    });
+    return { clear: refused, status: change?.to };
   }
-  const status = await recordOutcome(
-    refund,
-    outcomeOf(refund, answer),
-    answer.gatewayRefund.refundId,
+  const change = await inTransaction('refunds:record', async (transaction) =>
+    applyRefundOutcome(
+      await refundsRepository.lockRefundById(refund.id, transaction),
+      outcomeOfGatewayRefund(refund, gatewayRefund),
+      { source: RefundEventSource.WORKER },
+      transaction,
+    ),
   );
-  return { clear: true, status };
+  announceRefundChange(change);
+  return { clear: true, status: change?.to };
 }
 
 /**

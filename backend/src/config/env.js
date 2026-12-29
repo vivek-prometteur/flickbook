@@ -157,6 +157,10 @@ export const envSchema = z.object({
   REFUND_PROCESS_EVERY_MS: z.coerce.number().int().min(1000).max(3600000).default(10000),
   REFUND_MAX_ATTEMPTS: z.coerce.number().int().min(1).max(50).default(10),
   REFUND_BACKOFF_MS: z.coerce.number().int().min(100).max(3600000).default(60000),
+  // Refund reconciliation (S9-04): how often it runs; how long an accepted refund, or one waiting
+  // for a person, stays unchanged before Razorpay is asked (doubles per check, at most 6 hours).
+  REFUND_RECONCILE_EVERY_MS: z.coerce.number().int().min(10000).max(3600000).default(60000),
+  REFUND_RECONCILE_AFTER_MS: z.coerce.number().int().min(60000).max(86400000).default(300000),
   // Longest wait for one Razorpay API call; after it the outcome is unknown (never FAILED).
   RAZORPAY_TIMEOUT_MS: z.coerce.number().int().min(1000).max(30000).default(10000),
   // D9: flat convenience fee per ticket, in paise (₹30, owner-approved 2026-12-23). GST deferred.

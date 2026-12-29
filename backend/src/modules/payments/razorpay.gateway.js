@@ -240,13 +240,14 @@ export async function fetchOrderPayments(orderId) {
 
 /**
  * Maps a Razorpay refund entity to the fields we use.
- * @returns {{ refundId: string, paymentId: string, status: string, amountPaise: number,
- *   currency: string }} status: pending | processed | failed
+ * @returns {{ refundId: string, paymentId: string, receipt: string | null, status: string,
+ *   amountPaise: number, currency: string }} status: pending | processed | failed
  */
 export function mapRefundEntity(entity) {
   return {
     refundId: entity.id,
     paymentId: entity.payment_id,
+    receipt: entity.receipt ?? null,
     status: entity.status,
     amountPaise: entity.amount,
     currency: entity.currency,
@@ -288,20 +289,19 @@ export async function createRefund({ gatewayPaymentId, amountPaise, receipt, not
 }
 
 /**
- * The refund of a payment that was created with this receipt, if any (S9-03).
+ * Every refund of a payment, whoever made it (S9-03, S9-04). Razorpay returns 10 by default and
+ * 100 at most.
  * @param {string} gatewayPaymentId
- * @param {string} receipt
- * @returns {Promise<ReturnType<typeof mapRefundEntity> | undefined>}
+ * @returns {Promise<Array<ReturnType<typeof mapRefundEntity>>>}
  * @throws {GatewayError}
  */
-export async function findRefundByReceipt(gatewayPaymentId, receipt) {
+export async function fetchPaymentRefunds(gatewayPaymentId) {
   const razorpay = getClient();
   try {
     const { items } = await withDeadline(
       razorpay.payments.fetchMultipleRefund(gatewayPaymentId, { count: 100 }),
     );
-    const refund = items.find((item) => item.receipt === receipt);
-    return refund && mapRefundEntity(requireEntity(refund));
+    return items.map((item) => mapRefundEntity(requireEntity(item)));
   } catch (error) {
     throw toGatewayError(error);
   }

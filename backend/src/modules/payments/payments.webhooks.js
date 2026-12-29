@@ -3,9 +3,10 @@
 // Receive (API, must answer fast): signature over the raw body → parse → store once per event
 // id in webhook_events → enqueue its processing job after the row is committed → 2xx.
 // Process (worker): one short transaction applies the payment entity in the payload to our
-// payment through the same rules as verify (applyGatewayPayment). PostgreSQL decides: a repeated
-// delivery is one row (UNIQUE (gateway, event_id)), a repeated job finds the row finished, and
-// payment_events allows one row per webhook and payment.
+// payment through the same rules as verify (applyGatewayPayment), or the refund entity to our
+// refund through the same rules as the refund worker (S9-04, applyRefundReport). PostgreSQL
+// decides: a repeated delivery is one row (UNIQUE (gateway, event_id)), a repeated job finds the
+// row finished, and payment_events and refund_events allow one row per webhook.
 // Re-drive (worker, every WEBHOOK_REDRIVE_EVERY_MS): stored rows still RECEIVED or FAILED
 // (enqueue lost, Redis down, processing error) are processed again, up to WEBHOOK_MAX_ATTEMPTS.
 import { createHash } from 'node:crypto';
@@ -20,6 +21,7 @@ import { withTimeout } from '../../shared/utils/withTimeout.js';
 import { PaymentEventSource, WebhookEventIdSource, WebhookEventStatus } from './payment.model.js';
 import { alertPaymentMismatch } from './payments.alerts.js';
 import * as paymentsRepository from './payments.repository.js';
+import { announceRefundChange, applyRefundReport } from '../refunds/refunds.outcome.js';
 import * as reservationsService from '../reservations/reservations.service.js';
 import {
   applyGatewayPayment,
@@ -28,13 +30,19 @@ import {
 } from './payments.service.js';
 import * as gateway from './razorpay.gateway.js';
 
-/** Events whose payment entity can change a payment; every other event is stored and IGNORED. */
+/** Events whose payment entity can change a payment. */
 const PAYMENT_EVENTS = new Set([
   'payment.authorized',
   'payment.captured',
   'payment.failed',
   'order.paid',
 ]);
+
+/**
+ * Events whose refund entity can change a refund (S9-04). Its status is what counts, not the
+ * event's name: refund.created may already say processed. Every other event is stored and IGNORED.
+ */
+const REFUND_EVENTS = new Set(['refund.created', 'refund.processed', 'refund.failed']);
 
 // A stored row's own job normally runs within milliseconds; the re-drive leaves younger rows alone.
 const REDRIVE_MIN_AGE_MS = 30000;
@@ -53,6 +61,15 @@ const envelopeSchema = z.object({ event: z.string().min(1).max(64) });
 const paymentEntitySchema = z.object({
   id: z.string().min(1).max(64),
   order_id: z.string().min(1).max(64).nullable().optional(),
+  status: z.string().min(1).max(30),
+  amount: z.number().int().min(0),
+  currency: z.string().length(3),
+});
+
+const refundEntitySchema = z.object({
+  id: z.string().min(1).max(64),
+  payment_id: z.string().min(1).max(64),
+  receipt: z.string().nullable().optional(),
   status: z.string().min(1).max(30),
   amount: z.number().int().min(0),
   currency: z.string().length(3),
@@ -176,12 +193,49 @@ function paymentEntityOf(payload) {
 }
 
 /**
+ * Applies a refund event to our refund (S9-04). Lock order: webhook row → refund row. A refund
+ * that is not ours (made by hand, or Razorpay's own of an uncaptured payment) changes nothing;
+ * for one of our payments it is logged, because money went back that we did not send.
+ */
+async function applyRefundEvent({ webhookEventId, payload, ignore }, transaction) {
+  const parsed = refundEntitySchema.safeParse(payload?.payload?.refund?.entity);
+  if (!parsed.success) return ignore('no valid refund entity');
+  const gatewayRefund = gateway.mapRefundEntity(parsed.data);
+  const paymentId = await paymentsRepository.findIdByGatewayPayment(
+    gatewayRefund.paymentId,
+    transaction,
+  );
+  if (!paymentId) return ignore('payment not found');
+  const { ours, refundId, change } = await applyRefundReport(
+    { paymentId, gatewayRefund, webhookEventId },
+    transaction,
+  );
+  if (!ours) {
+    logger.warn(
+      { paymentId, gatewayRefundId: gatewayRefund.refundId, webhookEventId },
+      'Razorpay reports a refund of our payment that we did not send',
+    );
+    return ignore('refund not ours');
+  }
+  await paymentsRepository.finishWebhookEvent(
+    webhookEventId,
+    { status: WebhookEventStatus.PROCESSED },
+    transaction,
+  );
+  return {
+    result: { outcome: WebhookOutcome.PROCESSED, refundId, applied: change !== null },
+    change,
+  };
+}
+
+/**
  * Processes one stored webhook (worker side) in one short transaction (lock timeout + retries).
  * Lock order: webhook row → reservation row → payment row → (when confirming) show → seats. The
  * reservation comes before its payment, as in createPaymentOrder.
  * - Already PROCESSED / IGNORED → ALREADY_DONE, nothing written (duplicate job).
- * - Not a payment event, no valid payment entity, no order id, or an order that is not ours →
- *   IGNORED with a short note (nothing to change; kept for audit).
+ * - A refund event → applyRefundEvent (S9-04).
+ * - Any other event that is not about a payment, no valid payment entity, no order id, or an
+ *   order that is not ours → IGNORED with a short note (nothing to change; kept for audit).
  * - Otherwise applyGatewayPayment (source WEBHOOK) → PROCESSED: captured for exactly our amount,
  *   currency and order → SUCCEEDED; failed → FAILED; mismatch or refunded →
  *   REQUIRES_RECONCILIATION; authorized → unchanged. Out-of-order or duplicate events never move
@@ -199,12 +253,14 @@ function paymentEntityOf(payload) {
  */
 export async function processWebhookEvent(webhookEventId, { skipLocked = false } = {}) {
   let mismatchAlert = null;
+  let refundChange = null;
   let result;
   try {
     result = await withLockRetry(
       () =>
         sequelize.transaction(async (transaction) => {
           mismatchAlert = null; // a retried attempt starts over
+          refundChange = null;
           await setLockTimeout(transaction, env.DB_LOCK_TIMEOUT_MS);
           const event = await paymentsRepository.lockWebhookEvent(webhookEventId, transaction, {
             skipLocked,
@@ -226,6 +282,15 @@ export async function processWebhookEvent(webhookEventId, { skipLocked = false }
             );
             return { outcome: WebhookOutcome.IGNORED, note };
           };
+          if (REFUND_EVENTS.has(event.eventType)) {
+            const applied = await applyRefundEvent(
+              { webhookEventId, payload: event.payload, ignore },
+              transaction,
+            );
+            if (!applied.result) return applied; // ignored
+            refundChange = applied.change;
+            return applied.result;
+          }
           if (!PAYMENT_EVENTS.has(event.eventType)) return ignore('event type not handled');
           const gatewayPayment = paymentEntityOf(event.payload);
           if (!gatewayPayment) return ignore('no valid payment entity');
@@ -277,6 +342,7 @@ export async function processWebhookEvent(webhookEventId, { skipLocked = false }
   }
   // After the commit.
   if (mismatchAlert) alertPaymentMismatch(mismatchAlert); // S7-07
+  announceRefundChange(refundChange); // S9-04
   logConfirmation(result.paymentId, result.booking);
   return result;
 }
