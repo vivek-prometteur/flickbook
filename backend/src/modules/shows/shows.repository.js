@@ -310,6 +310,43 @@ export async function markSeatsAvailable(showSeatIds, reservationIds, transactio
 }
 
 /**
+ * Locks the show_seats BOOKED through a reservation FOR UPDATE in seat_id order (S9-02).
+ * @param {string} reservationId
+ * @param {import('sequelize').Transaction} transaction
+ * @returns {Promise<Array<{ id: string, seatId: string }>>}
+ */
+export function lockSeatsBookedBy(reservationId, transaction) {
+  return sequelize.query(
+    `
+    SELECT id, seat_id AS "seatId" FROM show_seats
+    WHERE reservation_id = :reservationId AND status = 'BOOKED'
+    ORDER BY seat_id
+    FOR UPDATE
+    `,
+    { replacements: { reservationId }, type: QueryTypes.SELECT, transaction },
+  );
+}
+
+/**
+ * Puts locked seats BOOKED through the reservation back on sale (the condition is a guard).
+ * @param {string[]} showSeatIds
+ * @param {string} reservationId
+ * @param {import('sequelize').Transaction} transaction
+ * @returns {Promise<number>} Rows changed.
+ */
+export async function releaseBookedSeats(showSeatIds, reservationId, transaction) {
+  const [, rowCount] = await sequelize.query(
+    `
+    UPDATE show_seats
+    SET status = 'AVAILABLE', reservation_id = NULL, updated_at = now()
+    WHERE id IN (:showSeatIds) AND status = 'BOOKED' AND reservation_id = :reservationId
+    `,
+    { replacements: { showSeatIds, reservationId }, type: QueryTypes.UPDATE, transaction },
+  );
+  return rowCount;
+}
+
+/**
  * Seat labels of show_seats rows, for showing a reservation's seat lines. No lock.
  * @param {string[]} showSeatIds
  * @returns {Promise<Array<{ showSeatId: string, seatId: string, rowLabel: string,

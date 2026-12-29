@@ -1838,9 +1838,9 @@ paths:
         never by the browser (`POST /payments/verify` and the Razorpay webhook). While
         `PENDING`, keep polling, and also while `SUCCEEDED` with neither `bookingId` nor `refund`:
         the booking is still being confirmed. It ends with one of them: `bookingId` (see
-        `GET /bookings/{bookingId}`), or `refund` (for example, the hold had ended). Another
-        customer's payment returns
-        404 `PAYMENT_NOT_FOUND`, exactly like an unknown id.
+        `GET /bookings/{bookingId}`), or `refund` (for example, the hold had ended). It has both
+        once that booking is cancelled. Another customer's payment returns 404
+        `PAYMENT_NOT_FOUND`, exactly like an unknown id.
       operationId: getPayment
       security:
         - bearerAuth: []
@@ -1895,6 +1895,69 @@ paths:
         '403': { $ref: '#/components/responses/Forbidden' }
         '404':
           description: BOOKING_NOT_FOUND (unknown, or not yours)
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+
+  /api/v1/bookings/{bookingId}/cancel:
+    post:
+      tags: [Bookings]
+      summary: Cancel one of your bookings (CUSTOMER only)
+      description: |
+        Cancels the whole booking (single seats cannot be cancelled, D7) until
+        `BOOKING_CANCELLATION_CUTOFF_MINUTES` before the show starts (D7: 4 hours; the booking's
+        `cancellableUntil`). In one transaction the booking is `CANCELLED`, its seats are on sale
+        again and a refund of the tickets (`subtotalPaise`) is recorded as `PENDING`; the
+        convenience fee is not refunded (D8). The money is sent later, outside this request.
+        Too late, or the show is no longer `SCHEDULED` → 409 `BOOKING_CANCELLATION_CLOSED`;
+        nothing changes. A booking that is already cancelled → 200 with its current state.
+        Idempotent (R3): send a new `Idempotency-Key` (UUID) for each cancellation and the same
+        key when retrying it. The key belongs to one booking: reused for another one → 422. No
+        request body.
+      operationId: cancelBooking
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+        - name: bookingId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        '200':
+          description: Cancelled (now, earlier, or the replay of an earlier identical request)
+          headers:
+            X-Request-Id: { $ref: '#/components/headers/XRequestId' }
+            Idempotent-Replayed: { $ref: '#/components/headers/IdempotentReplayed' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/CancelBookingResponse' }
+        '400':
+          description: VALIDATION_ERROR, or IDEMPOTENCY_KEY_INVALID (header missing or malformed)
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404':
+          description: BOOKING_NOT_FOUND (unknown, or not yours)
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+        '409':
+          description: BOOKING_CANCELLATION_CLOSED or IDEMPOTENCY_REQUEST_IN_PROGRESS
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+        '422':
+          description: IDEMPOTENCY_KEY_REUSED
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+        '503':
+          description: RESOURCE_BUSY (lock contention; retry after Retry-After seconds)
+          headers:
+            Retry-After: { schema: { type: integer } }
           content:
             application/json:
               schema: { $ref: '#/components/schemas/ErrorResponse' }
@@ -2589,8 +2652,20 @@ components:
           enum: [PENDING, PROCESSING, SUCCEEDED, FAILED, REQUIRES_RECONCILIATION]
         reason:
           type: string
-          enum: [LATE_PAYMENT, DUPLICATE_PAYMENT, SHOW_NOT_SCHEDULED, BOOKING_FAILED]
+          enum:
+            [LATE_PAYMENT, DUPLICATE_PAYMENT, SHOW_NOT_SCHEDULED, BOOKING_FAILED, BOOKING_CANCELLED]
         amountPaise: { type: integer, minimum: 1 }
+
+    CancelBookingResponse:
+      type: object
+      required: [data]
+      properties:
+        data:
+          type: object
+          required: [booking, refund]
+          properties:
+            booking: { $ref: '#/components/schemas/Booking' }
+            refund: { $ref: '#/components/schemas/PaymentRefund' }
 
     BookingResponse:
       type: object
@@ -2615,6 +2690,7 @@ components:
           totalPaise,
           currency,
           createdAt,
+          cancellableUntil,
           show,
           seats,
         ]
@@ -2628,6 +2704,10 @@ components:
         totalPaise: { type: integer, minimum: 1, description: The amount paid. }
         currency: { type: string, enum: [INR] }
         createdAt: { type: string, format: date-time }
+        cancellableUntil:
+          type: [string, 'null']
+          format: date-time
+          description: The customer can cancel before this instant (D7); null = not (any more).
         show:
           type: object
           required: [id, status, startTime, localStart, localEnd, timezone, movie, theatre, screen]
@@ -2874,6 +2954,7 @@ components:
         - PAYMENT_SIGNATURE_INVALID # 400
         - WEBHOOK_SIGNATURE_INVALID # 400
         - BOOKING_NOT_FOUND # 404
+        - BOOKING_CANCELLATION_CLOSED # 409
         - IDEMPOTENCY_KEY_INVALID # 400
         - IDEMPOTENCY_KEY_REUSED # 422
         - IDEMPOTENCY_REQUEST_IN_PROGRESS # 409

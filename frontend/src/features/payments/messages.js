@@ -30,13 +30,14 @@ export const refundReasonText = {
   DUPLICATE_PAYMENT: 'These seats were already paid for with another payment of yours.',
   SHOW_NOT_SCHEDULED: 'This show is no longer taking place.',
   BOOKING_FAILED: 'Something went wrong on our side while booking your seats.',
+  BOOKING_CANCELLED: 'You cancelled this booking. The convenience fee is not refunded.',
 };
 
 /** Followed by the amount, by refund status. */
 export const refundStatusText = {
-  PENDING: 'Full refund initiated:',
-  PROCESSING: 'Full refund initiated:',
-  SUCCEEDED: 'Refunded in full:',
+  PENDING: 'Refund initiated:',
+  PROCESSING: 'Refund initiated:',
+  SUCCEEDED: 'Refunded:',
   FAILED: 'Your refund is delayed; we are working on it:',
   REQUIRES_RECONCILIATION: 'Your refund is delayed; we are working on it:',
 };

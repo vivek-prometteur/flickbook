@@ -68,3 +68,43 @@ export function findBookingSeats(bookingId) {
     { replacements: { bookingId }, type: QueryTypes.SELECT },
   );
 }
+
+/**
+ * Locks a booking FOR UPDATE, only if it is the user's (S9-02).
+ * @param {string} bookingId
+ * @param {string} userId
+ * @param {import('sequelize').Transaction} transaction
+ * @returns {Promise<{ id: string, reservationId: string, showId: string, status: string,
+ *   subtotalPaise: number } | undefined>}
+ */
+export async function lockBookingOfUser(bookingId, userId, transaction) {
+  const [row] = await sequelize.query(
+    `SELECT id, reservation_id AS "reservationId", show_id AS "showId", status,
+            subtotal_paise AS "subtotalPaise"
+     FROM bookings WHERE id = :bookingId AND user_id = :userId FOR UPDATE`,
+    { replacements: { bookingId, userId }, type: QueryTypes.SELECT, transaction },
+  );
+  return row;
+}
+
+/**
+ * Marks a locked CONFIRMED booking and its seat lines CANCELLED. The lines keep their snapshots
+ * and leave the one-confirmed-booking-per-seat index (R2), so the seats can be sold again.
+ * @param {string} bookingId
+ * @param {import('sequelize').Transaction} transaction
+ * @returns {Promise<number>} Seat lines cancelled.
+ */
+export async function cancelBooking(bookingId, transaction) {
+  const options = { replacements: { bookingId }, type: QueryTypes.UPDATE, transaction };
+  await sequelize.query(
+    `UPDATE bookings SET status = 'CANCELLED', updated_at = now()
+     WHERE id = :bookingId AND status = 'CONFIRMED'`,
+    options,
+  );
+  const [, lines] = await sequelize.query(
+    `UPDATE booking_seats SET status = 'CANCELLED', updated_at = now()
+     WHERE booking_id = :bookingId AND status = 'CONFIRMED'`,
+    options,
+  );
+  return lines;
+}

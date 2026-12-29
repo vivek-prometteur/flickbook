@@ -163,10 +163,10 @@ export async function createPaymentOrder({ userId, reservationId }) {
 
 /**
  * The caller's payment as stored, with what became of it (S7-04, S8-09: the payment page polls
- * it): `bookingId` once it is booked, `refund` once it is being refunded. SUCCEEDED with neither
- * means the confirmation is still running. Another user's payment
- * or an unknown id → 404 PAYMENT_NOT_FOUND. Nothing is written; success is only what the server
- * recorded from a verified gateway confirmation (S7-05/S7-06).
+ * it): `bookingId` once it is booked, `refund` once it is being refunded (both after that booking
+ * was cancelled, S9-02). SUCCEEDED with neither means the confirmation is still running. Another
+ * user's payment or an unknown id → 404 PAYMENT_NOT_FOUND. Nothing is written; success is only
+ * what the server recorded from a verified gateway confirmation (S7-05/S7-06).
  * @param {{ userId: string, paymentId: string }} params
  */
 export async function getPayment({ userId, paymentId }) {
@@ -365,6 +365,19 @@ export async function confirmPaidPayment(paymentId) {
   );
   logConfirmation(paymentId, confirmation);
   return confirmation ?? { outcome: 'NOTHING_TO_DO' };
+}
+
+/**
+ * For a cancellation (S9-02): locks the payment that paid for a booking, in the caller's
+ * transaction, so its refund can be requested. Every booking has one; without it, an error.
+ * @param {string} bookingId
+ * @param {import('sequelize').Transaction} transaction
+ * @returns {Promise<{ id: string, reservationId: string, amountPaise: number, currency: string }>}
+ */
+export async function lockPaymentOfBooking(bookingId, transaction) {
+  const payment = await paymentsRepository.lockPaymentByBooking(bookingId, transaction);
+  if (!payment) throw new Error(`Booking ${bookingId} has no payment`);
+  return payment;
 }
 
 /** Event type prefix by who read Razorpay's record. */

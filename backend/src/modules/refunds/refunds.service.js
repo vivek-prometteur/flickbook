@@ -5,19 +5,35 @@ export { RefundReason } from './refund.model.js';
 
 /**
  * Records that a captured payment must be refunded in full, convenience fee included: the
- * customer got nothing for it (D5; D8 keeps the fee only when a booking is cancelled). Writes the
- * PENDING refund and its outbox event in the caller's transaction, which holds the payment row
- * lock. No gateway call here (CLAUDE.md §4.3): the refund worker (S9-03) sends it.
+ * customer got nothing for it (D5; D8 keeps the fee only when a booking is cancelled).
+ * Otherwise as requestRefund.
  * @param {{ payment: { id: string, reservationId: string, amountPaise: number,
  *   currency: string }, reason: string }} params
  * @param {import('sequelize').Transaction} transaction
  * @returns {Promise<{ id: string }>}
  */
-export async function requestFullRefund({ payment, reason }, transaction) {
+export function requestFullRefund({ payment, reason }, transaction) {
+  return requestRefund({ payment, amountPaise: payment.amountPaise, reason }, transaction);
+}
+
+/**
+ * Records that `amountPaise` of a captured payment goes back to the customer. Writes the PENDING
+ * refund and its outbox event in the caller's transaction, which holds the payment row lock. No
+ * gateway call here (CLAUDE.md §4.3): the refund worker (S9-03) sends it. The amount comes from
+ * the policy (D5, D8, D10), never from a client.
+ * @param {{ payment: { id: string, reservationId: string, amountPaise: number,
+ *   currency: string }, amountPaise: number, reason: string }} params
+ * @param {import('sequelize').Transaction} transaction
+ * @returns {Promise<{ id: string }>}
+ */
+export async function requestRefund({ payment, amountPaise, reason }, transaction) {
+  if (amountPaise > payment.amountPaise) {
+    throw new Error(`Refund of ${amountPaise} paise exceeds payment ${payment.id}`);
+  }
   const refund = await refundsRepository.insertRefund(
     {
       paymentId: payment.id,
-      amountPaise: payment.amountPaise,
+      amountPaise,
       currency: payment.currency,
       reason,
     },

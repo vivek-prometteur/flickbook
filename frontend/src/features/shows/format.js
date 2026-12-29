@@ -37,3 +37,12 @@ const rupees = new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'IN
 export function formatPaise(paise) {
   return rupees.format(paise / 100);
 }
+
+/** UTC instant → '20 Dec 2026, 2:05 pm' on the theatre's clock. */
+export function formatInstant(iso, timeZone) {
+  return new Intl.DateTimeFormat('en-IN', {
+    dateStyle: 'medium',
+    timeStyle: 'short',
+    timeZone,
+  }).format(new Date(iso));
+}

@@ -12,12 +12,12 @@ const SETTLING_MS = 10 * 1000;
 
 export const PAYMENT_NOT_FOUND_CODES = ['PAYMENT_NOT_FOUND', 'VALIDATION_ERROR'];
 
-/** The payment has reached its end: a booking or a refund (the server never gives both). */
+/** The payment has reached its end: a booking or a refund (both once a booking is cancelled). */
 const hasEnded = (payment) => Boolean(payment?.bookingId || payment?.refund);
 
 function viewOf(payment, settling) {
   if (!payment) return null;
-  if (payment.bookingId) return 'confirmed';
+  if (payment.bookingId) return payment.refund ? 'cancelled' : 'confirmed';
   if (payment.refund) return 'refund';
   if (['FAILED', 'CANCELLED'].includes(payment.status) && !settling) return 'failed';
   return 'pending'; // also SUCCEEDED while the booking is still being confirmed
@@ -25,8 +25,9 @@ function viewOf(payment, settling) {
 
 /**
  * Follows one payment on the server until it is booked or refunded (S8-09). `view` is chosen
- * from the server's answer only: 'pending', 'confirmed', 'refund' or 'failed'. A failed payment is
- * still polled: a late capture can turn it into a booking or a refund.
+ * from the server's answer only: 'pending', 'confirmed', 'cancelled' (booked, then
+ * cancelled, S9-02), 'refund' or 'failed'. A failed payment is still polled: a late capture can
+ * turn it into a booking or a refund.
  * State belongs to one payment: mount the user of this hook with key={paymentId}.
  * @param {string} paymentId
  * @param {{ fromCheckout?: boolean }} [options] fromCheckout: Checkout just reported a payment.

@@ -198,6 +198,19 @@ export async function lockPaymentById(paymentId, transaction) {
 }
 
 /**
+ * Locks the payment that paid for a booking FOR UPDATE (S9-02); at most one (payments_booking_uq).
+ * @param {string} bookingId
+ * @param {import('sequelize').Transaction} transaction
+ */
+export async function lockPaymentByBooking(bookingId, transaction) {
+  const [row] = await sequelize.query(
+    `SELECT ${PAYMENT_COLUMNS} FROM payments WHERE booking_id = :bookingId FOR UPDATE`,
+    { replacements: { bookingId }, type: QueryTypes.SELECT, transaction },
+  );
+  return row;
+}
+
+/**
  * Writes a locked payment's new status and, when given, its gateway order id and captured
  * gateway payment id. The caller has checked the transition.
  * @param {string} paymentId

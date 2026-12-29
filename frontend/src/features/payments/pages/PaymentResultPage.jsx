@@ -4,6 +4,7 @@ import { Button } from '@/components/ui/button';
 import { errorMessage } from '@/lib/formErrors';
 import { getBooking } from '@/features/bookings/api/bookingsApi';
 import { BookingSummary } from '@/features/bookings/components/BookingSummary';
+import { CancelBooking } from '@/features/bookings/components/CancelBooking';
 import { getReservation } from '@/features/reservations/api/reservationsApi';
 import { formatCountdown, useCountdown } from '@/features/reservations/hooks/useCountdown';
 import { getShow } from '@/features/shows/api/showsApi';
@@ -13,8 +14,8 @@ import { usePayment } from '../hooks/usePayment';
 import { usePaymentResult } from '../hooks/usePaymentResult';
 import { paymentMessages, pendingText, refundReasonText, refundStatusText } from '../messages';
 
-/** The confirmed booking, as sold. */
-function ConfirmedBooking({ bookingId }) {
+/** The booking as sold, with the way to cancel it. */
+function BookingDetails({ bookingId }) {
   const booking = useQuery({
     queryKey: ['bookings', bookingId],
     queryFn: () => getBooking(bookingId),
@@ -24,7 +25,7 @@ function ConfirmedBooking({ bookingId }) {
     return (
       <div className="space-y-2">
         <p role="alert" className="text-sm text-destructive">
-          Your seats are booked, but the details could not be loaded. {errorMessage(booking.error)}
+          The booking details could not be loaded. {errorMessage(booking.error)}
         </p>
         <Button variant="outline" onClick={() => booking.refetch()}>
           Try again
@@ -33,7 +34,12 @@ function ConfirmedBooking({ bookingId }) {
     );
   }
   const { reference, show, seats, ...amounts } = booking.data;
-  return <BookingSummary reference={reference} show={show} seats={seats} amounts={amounts} />;
+  return (
+    <div className="space-y-6">
+      <BookingSummary reference={reference} show={show} seats={seats} amounts={amounts} />
+      <CancelBooking booking={booking.data} />
+    </div>
+  );
 }
 
 /** While there is no booking: what the payment is for, from the hold. Extra, so errors are quiet. */
@@ -70,6 +76,19 @@ function RetryPayment({ reservation }) {
   );
 }
 
+/** Why the money goes back, how far it is and how much. */
+function RefundInfo({ refund }) {
+  return (
+    <>
+      <p>{refundReasonText[refund.reason] ?? refundReasonText.BOOKING_FAILED}</p>
+      <p className="font-medium">
+        {refundStatusText[refund.status] ?? refundStatusText.PENDING}{' '}
+        {formatPaise(refund.amountPaise)}
+      </p>
+    </>
+  );
+}
+
 function PaymentResult({ paymentId, fromCheckout }) {
   const { payment, view, error, pollStopped, checkAgain } = usePaymentResult(paymentId, {
     fromCheckout,
@@ -78,7 +97,7 @@ function PaymentResult({ paymentId, fromCheckout }) {
   const reservation = useQuery({
     queryKey: ['reservations', reservationId],
     queryFn: () => getReservation(reservationId),
-    enabled: Boolean(reservationId) && view !== 'confirmed',
+    enabled: Boolean(reservationId) && !payment?.bookingId,
   });
 
   if (error) {
@@ -103,14 +122,16 @@ function PaymentResult({ paymentId, fromCheckout }) {
         {view === 'confirmed' && (
           <h1 className="text-2xl font-bold tracking-tight">Your booking is confirmed</h1>
         )}
+        {view === 'cancelled' && (
+          <>
+            <h1 className="text-2xl font-bold tracking-tight">Your booking is cancelled</h1>
+            <RefundInfo refund={refund} />
+          </>
+        )}
         {view === 'refund' && (
           <>
             <h1 className="text-2xl font-bold tracking-tight">Your seats could not be booked</h1>
-            <p>{refundReasonText[refund.reason] ?? refundReasonText.BOOKING_FAILED}</p>
-            <p className="font-medium">
-              {refundStatusText[refund.status] ?? refundStatusText.PENDING}{' '}
-              {formatPaise(refund.amountPaise)}
-            </p>
+            <RefundInfo refund={refund} />
           </>
         )}
         {view === 'failed' && (
@@ -135,8 +156,8 @@ function PaymentResult({ paymentId, fromCheckout }) {
       )}
       {view === 'failed' && reservation.data && <RetryPayment reservation={reservation.data} />}
 
-      {view === 'confirmed' ? (
-        <ConfirmedBooking bookingId={payment.bookingId} />
+      {payment.bookingId ? (
+        <BookingDetails bookingId={payment.bookingId} />
       ) : (
         reservation.data && <HoldSummary payment={payment} reservation={reservation.data} />
       )}
@@ -151,8 +172,8 @@ function PaymentResult({ paymentId, fromCheckout }) {
 }
 
 /**
- * What became of a payment (S8-09): pending, confirmed with its booking, refund initiated, or
- * failed. Everything comes from the server, so a reload or a shared bookmark shows the same.
+ * What became of a payment (S8-09): pending, confirmed with its booking, cancelled, refund
+ * initiated, or failed. Everything comes from the server, so a reload or a shared bookmark shows the same.
  * Minimal UI until the full redesign.
  */
 export function PaymentResultPage() {

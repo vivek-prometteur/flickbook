@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { getErrorCode } from '@/lib/axios';
+import { retryTransient } from '@/lib/retry';
 import { serverNow } from '@/lib/serverClock';
 import { createReservation, getReservation, releaseReservation } from '../api/reservationsApi';
 import { useCountdown } from './useCountdown';
@@ -9,13 +10,6 @@ import { useCountdown } from './useCountdown';
 const seatMapKey = (showId) => ['shows', 'seats', showId];
 const showKey = (showId) => ['shows', 'detail', showId];
 const reservationKey = (reservationId) => ['reservations', reservationId];
-
-// Only a lost or failed answer may be retried, and with the same Idempotency-Key (R3).
-const TRANSIENT = ['NETWORK_ERROR', 'TIMEOUT', 'RESOURCE_BUSY', 'IDEMPOTENCY_REQUEST_IN_PROGRESS'];
-function retryTransient(count, error) {
-  const status = error?.response?.status ?? 0;
-  return count < 2 && (TRANSIENT.includes(getErrorCode(error)) || status >= 500);
-}
 
 // While a hold sits at 0:00 but the server still says ACTIVE (clocks a moment apart), ask again.
 const EXPIRY_POLL_MS = 2000;

@@ -1,6 +1,7 @@
 // Idempotency-Key handling for retryable creation requests (S5-05, R3; spec 12.3.12, 12.7.12).
 // Put after authenticate and validate(): the key is per user and the fingerprint is taken from
-// the validated body.
+// the validated body and, on routes that have them, path parameters (S9-02): the same key sent for
+// another booking is a different request, never a replay.
 //
 // The key is claimed before the handler runs and the response is stored before it is sent, so
 // a retry that arrives after the client saw nothing (timeout, dropped connection) gets the same
@@ -44,7 +45,9 @@ export function idempotency(scope) {
       scope,
       userId: req.auth.userId,
       key,
-      body: req.valid?.body,
+      body: req.valid?.params
+        ? { params: req.valid.params, body: req.valid.body }
+        : req.valid?.body,
     });
     if ('replay' in started) {
       res.set(REPLAYED_HEADER, 'true');

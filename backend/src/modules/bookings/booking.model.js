@@ -1,5 +1,6 @@
 import { DataTypes, Model } from 'sequelize';
 import { sequelize } from '../../config/database.js';
+import { decideTransition } from '../../shared/utils/stateTransitions.js';
 
 /**
  * Stored booking states (CHECK bookings_status_chk). A booking is created CONFIRMED. "Completed"
@@ -9,6 +10,21 @@ export const BookingStatus = Object.freeze({
   CONFIRMED: 'CONFIRMED',
   CANCELLED: 'CANCELLED',
 });
+
+/** Allowed status changes, the only place they are defined (S9-02): a cancellation is final. */
+const BookingTransitions = Object.freeze({
+  [BookingStatus.CONFIRMED]: Object.freeze([BookingStatus.CANCELLED]),
+  [BookingStatus.CANCELLED]: Object.freeze([]),
+});
+
+/**
+ * For a booking row the caller has locked.
+ * @param {string} from @param {string} to
+ * @returns {'APPLY' | 'NOOP' | 'IGNORE'}
+ */
+export function decideBookingTransition(from, to) {
+  return decideTransition(BookingTransitions, 'booking', from, to);
+}
 
 /** State of one booked seat (CHECK booking_seats_status_chk); changes with its booking. */
 export const BookingSeatStatus = Object.freeze({

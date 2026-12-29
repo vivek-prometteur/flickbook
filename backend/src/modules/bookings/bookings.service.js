@@ -4,6 +4,7 @@ import * as outboxService from '../outbox/outbox.service.js';
 import * as reservationsService from '../reservations/reservations.service.js';
 import * as showsService from '../shows/shows.service.js';
 import * as bookingsRepository from './bookings.repository.js';
+import { cancellableUntil } from './cancellationPolicy.js';
 
 export const ConfirmOutcome = Object.freeze({
   CONFIRMED: 'CONFIRMED',
@@ -131,24 +132,34 @@ export async function confirmBooking({ reservation, payment }, transaction) {
   };
 }
 
+export function bookingNotFound() {
+  return new AppError({
+    code: ErrorCodes.BOOKING_NOT_FOUND,
+    status: 404,
+    message: 'Booking not found',
+  });
+}
+
 /**
- * The caller's own booking with its show and seats as sold (S8-09). Another customer's booking or
+ * The caller's own booking with its show and seats as sold (S8-09), and until when it can be
+ * cancelled (S9-02; null = not any more). Another customer's booking or
  * an unknown id → 404 BOOKING_NOT_FOUND. Nothing is written.
  * @param {{ userId: string, bookingId: string }} params
  */
 export async function getBooking({ userId, bookingId }) {
   const booking = await bookingsRepository.findBookingOfUser(bookingId, userId);
-  if (!booking) {
-    throw new AppError({
-      code: ErrorCodes.BOOKING_NOT_FOUND,
-      status: 404,
-      message: 'Booking not found',
-    });
-  }
+  if (!booking) throw bookingNotFound();
   const [show, seats] = await Promise.all([
     showsService.describeShow(booking.showId),
     bookingsRepository.findBookingSeats(booking.id),
   ]);
   const { showId: _showId, createdAt, ...fields } = booking;
-  return { ...fields, createdAt: createdAt.toISOString(), show, seats };
+  const until = cancellableUntil({ bookingStatus: booking.status, show });
+  return {
+    ...fields,
+    createdAt: createdAt.toISOString(),
+    cancellableUntil: until?.toISO() ?? null,
+    show,
+    seats,
+  };
 }

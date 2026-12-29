@@ -65,6 +65,9 @@ export const envSchema = z.object({
   BOOKING_CUTOFF_MINUTES: z.coerce.number().int().min(0).max(1440).default(15),
   SHOW_CLEANING_BUFFER_MINUTES: z.coerce.number().int().min(0).max(240).default(20),
 
+  // D7 (S9-02): a customer may cancel a booking until this many minutes before the show starts.
+  BOOKING_CANCELLATION_CUTOFF_MINUTES: z.coerce.number().int().min(0).max(43200).default(240),
+
   // Reservations (S5). D1: a seat hold lasts this many minutes, no extension.
   RESERVATION_HOLD_MINUTES: z.coerce.number().int().min(1).max(60).default(8),
   // D3: seats in one reservation. D4: holds a user may have ACTIVE (not past expires_at) at

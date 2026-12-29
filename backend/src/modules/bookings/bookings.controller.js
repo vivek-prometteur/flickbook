@@ -1,3 +1,4 @@
+import { cancelBooking } from './bookingCancellation.js';
 import * as bookingsService from './bookings.service.js';
 
 export async function get(req, res) {
@@ -6,4 +7,12 @@ export async function get(req, res) {
     bookingId: req.valid.params.bookingId,
   });
   res.json({ data: { booking } });
+}
+
+export async function cancel(req, res) {
+  const { booking, refund } = await cancelBooking({
+    userId: req.auth.userId,
+    bookingId: req.valid.params.bookingId,
+  });
+  res.json({ data: { booking, refund } });
 }

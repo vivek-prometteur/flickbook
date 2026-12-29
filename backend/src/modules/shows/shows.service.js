@@ -709,6 +709,42 @@ export async function bookSeatsOfReservation(showSeatIds, reservationId, transac
 }
 
 /**
+ * For a booking cancellation (S9-02): locks the show FOR SHARE, so it cannot be cancelled or
+ * rescheduled meanwhile, and returns it in any status.
+ * @param {string} showId
+ * @param {import('sequelize').Transaction} transaction
+ * @returns {Promise<{ id: string, status: string, startTime: Date }>}
+ */
+export async function lockShow(showId, transaction) {
+  const show = await showsRepository.lockShowForShare(showId, transaction);
+  if (!show) throw showNotFound();
+  return show;
+}
+
+/**
+ * Puts the seats BOOKED through a reservation back on sale (S9-02): locks them FOR UPDATE in
+ * seat_id order, then sets them AVAILABLE with no reservation. The caller has locked the booking
+ * and then the show, and cancels the booking's seat lines in the same transaction.
+ * @param {string} reservationId
+ * @param {import('sequelize').Transaction} transaction
+ * @returns {Promise<string[]>} Physical seat ids released.
+ */
+export async function releaseBookedSeats(reservationId, transaction) {
+  const seats = await showsRepository.lockSeatsBookedBy(reservationId, transaction);
+  if (seats.length === 0) return [];
+  const changed = await showsRepository.releaseBookedSeats(
+    seats.map((seat) => seat.id),
+    reservationId,
+    transaction,
+  );
+  // Cannot happen while the rows stay locked; if it does, roll back rather than release part.
+  if (changed !== seats.length) {
+    throw new Error(`Seat release changed ${changed} of ${seats.length} booked seats`);
+  }
+  return seats.map((seat) => seat.seatId);
+}
+
+/**
  * Puts every seat a reservation still holds back on sale (S5-07): locks them FOR UPDATE in
  * seat_id order, then sets them AVAILABLE with no reservation. Seats already released or BOOKED
  * are left alone. Runs in the caller's transaction, after it has locked the reservation row.

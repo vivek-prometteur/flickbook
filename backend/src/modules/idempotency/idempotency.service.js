@@ -5,8 +5,8 @@ import * as idempotencyRepository from './idempotency.repository.js';
 
 // Idempotency (S5-05, R3; spec §9.4). Rules:
 // - Scope: one operation (e.g. 'reservations:create') per user; keys never cross users.
-// - Fingerprint: SHA-256 of the scope and the canonical validated body (object keys sorted,
-//   array order kept), so whitespace or key order in the JSON does not matter.
+// - Fingerprint: SHA-256 of the scope and the canonical validated body, with the path parameters if the
+//   route has any (object keys sorted, array order kept), so whitespace or key order in the JSON does not matter.
 // - Retention: IDEMPOTENCY_KEY_TTL_HOURS (default 24); after that the key is free again.
 // - Same key + same fingerprint: the stored response is replayed; while the first request is
 //   still running → 409 IDEMPOTENCY_REQUEST_IN_PROGRESS. Different fingerprint → 422
