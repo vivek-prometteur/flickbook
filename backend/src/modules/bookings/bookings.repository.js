@@ -36,3 +36,35 @@ export async function insertBooking(values, transaction) {
 export async function insertBookingSeats(rows, transaction) {
   await BookingSeat.bulkCreate(rows, { transaction, returning: false });
 }
+
+/**
+ * One booking, only if it is the user's (another user's is not found, like an unknown id).
+ * @param {string} bookingId
+ * @param {string} userId
+ */
+export async function findBookingOfUser(bookingId, userId) {
+  const [row] = await sequelize.query(
+    `SELECT id, reference, show_id AS "showId", status, subtotal_paise AS "subtotalPaise",
+            fee_paise AS "feePaise", tax_paise AS "taxPaise", total_paise AS "totalPaise",
+            currency, created_at AS "createdAt"
+     FROM bookings WHERE id = :bookingId AND user_id = :userId`,
+    { replacements: { bookingId, userId }, type: QueryTypes.SELECT },
+  );
+  return row;
+}
+
+/**
+ * A booking's seats as sold (snapshots), rows A..Z then AA.., by seat number.
+ * @param {string} bookingId
+ * @returns {Promise<Array<{ rowLabel: string, seatNumber: number, category: string,
+ *   pricePaise: number }>>}
+ */
+export function findBookingSeats(bookingId) {
+  return sequelize.query(
+    `SELECT row_label AS "rowLabel", seat_number AS "seatNumber", category,
+            price_paise AS "pricePaise"
+     FROM booking_seats WHERE booking_id = :bookingId
+     ORDER BY length(row_label), row_label, seat_number`,
+    { replacements: { bookingId }, type: QueryTypes.SELECT },
+  );
+}

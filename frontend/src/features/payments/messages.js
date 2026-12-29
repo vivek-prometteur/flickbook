@@ -14,14 +14,29 @@ export const paymentMessages = {
 export const CHECKOUT_LOAD_FAILED_TEXT =
   'The payment window could not be loaded. Check your connection and try again.';
 
-/** What a payment's stored status means for the customer. Only the server sets the status. */
-export const paymentStatusText = {
-  CREATED: 'Setting up your payment…',
-  PENDING: 'Confirming your payment with the bank…',
-  SUCCEEDED: 'Payment received. Your booking is being confirmed.',
-  // A failure report does not prove no charge happened (spec §9.1), so promise nothing more.
-  FAILED: 'The payment did not go through. If money was taken anyway, it will be refunded.',
-  CANCELLED: 'This payment was cancelled.',
+// Texts of the payment page (S8-09). Only the server's answer picks them.
+
+/** While neither booked nor refunded, by payment status. */
+export const pendingText = {
+  PENDING: 'Waiting for the bank to confirm your payment. This usually takes a few seconds.',
+  SUCCEEDED: 'Payment received. Your seats are being booked.',
   REQUIRES_RECONCILIATION:
     'We are checking this payment with the bank. If money was taken, it will be confirmed or refunded.',
+};
+
+/** Why the money goes back, by refund reason. */
+export const refundReasonText = {
+  LATE_PAYMENT: 'Your payment arrived after your hold on the seats had ended.',
+  DUPLICATE_PAYMENT: 'These seats were already paid for with another payment of yours.',
+  SHOW_NOT_SCHEDULED: 'This show is no longer taking place.',
+  BOOKING_FAILED: 'Something went wrong on our side while booking your seats.',
+};
+
+/** Followed by the amount, by refund status. */
+export const refundStatusText = {
+  PENDING: 'Full refund initiated:',
+  PROCESSING: 'Full refund initiated:',
+  SUCCEEDED: 'Refunded in full:',
+  FAILED: 'Your refund is delayed; we are working on it:',
+  REQUIRES_RECONCILIATION: 'Your refund is delayed; we are working on it:',
 };

@@ -474,6 +474,29 @@ export async function getPublicShow(showId, { now = DateTime.now() } = {}) {
 }
 
 /**
+ * The show facts a booking summary needs (S8-09), any status. Unlike getPublicShow, a show whose
+ * movie was archived since is still described: its bookings stay valid.
+ * @param {string} showId
+ */
+export async function describeShow(showId) {
+  const row = await showsRepository.findShowDetail(showId);
+  if (!row) throw showNotFound();
+  const movie = await orNotFound(moviesService.getMovieForAdmin(row.movieId), showNotFound);
+  const { localStart, localEnd, startTime } = toListedShow(row);
+  return {
+    id: row.id,
+    status: row.status,
+    startTime,
+    localStart,
+    localEnd,
+    timezone: row.timezone,
+    movie: { id: movie.id, title: movie.title },
+    theatre: { id: row.theatreId, name: row.theatreName, address: row.theatreAddress },
+    screen: { id: row.screenId, name: row.screenName },
+  };
+}
+
+/**
  * Layout-change guard (S4-11), called by screens.replaceLayout inside its transaction after it
  * locked the screen row FOR UPDATE and inserted the new layout's seats. For every show on the
  * screen that is not cancelled and has not started:

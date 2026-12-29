@@ -5,6 +5,7 @@ import { RouteErrorPage } from '@/components/common/RouteErrorPage';
 import { HomePage } from '@/features/movies/pages/HomePage';
 import { MovieDetailPage } from '@/features/movies/pages/MovieDetailPage';
 import { ShowPage } from '@/features/shows/pages/ShowPage';
+import { PaymentResultPage } from '@/features/payments/pages/PaymentResultPage';
 import { GuestOnly } from '@/features/auth/components/GuestOnly';
 import { RequireAuth } from '@/features/auth/components/RequireAuth';
 import { LoginPage } from '@/features/auth/pages/LoginPage';
@@ -42,6 +43,10 @@ export const routes = [
       {
         element: <RequireAuth />,
         children: [{ path: 'account', element: <AccountPage /> }],
+      },
+      {
+        element: <RequireAuth roles={[Roles.CUSTOMER]} />,
+        children: [{ path: 'payments/:paymentId', element: <PaymentResultPage /> }],
       },
       {
         element: <RequireAuth roles={[Roles.ADMIN]} />,

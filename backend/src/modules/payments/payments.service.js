@@ -39,6 +39,7 @@ function toPayment(row) {
   return {
     id: row.id,
     reservationId: row.reservationId,
+    bookingId: row.bookingId,
     status: row.status,
     subtotalPaise: row.subtotalPaise,
     feePaise: row.feePaise,
@@ -161,7 +162,9 @@ export async function createPaymentOrder({ userId, reservationId }) {
 }
 
 /**
- * The caller's payment as stored (S7-04: the checkout page polls it). Another user's payment
+ * The caller's payment as stored, with what became of it (S7-04, S8-09: the payment page polls
+ * it): `bookingId` once it is booked, `refund` once it is being refunded. SUCCEEDED with neither
+ * means the confirmation is still running. Another user's payment
  * or an unknown id → 404 PAYMENT_NOT_FOUND. Nothing is written; success is only what the server
  * recorded from a verified gateway confirmation (S7-05/S7-06).
  * @param {{ userId: string, paymentId: string }} params
@@ -175,7 +178,7 @@ export async function getPayment({ userId, paymentId }) {
       message: 'Payment not found',
     });
   }
-  return toPayment(row);
+  return { ...toPayment(row), refund: await refundsService.getRefundOfPayment(row.id) };
 }
 
 /**

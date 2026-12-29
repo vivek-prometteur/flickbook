@@ -47,3 +47,13 @@ export async function requestFullRefund({ payment, reason }, transaction) {
 export async function hasRefund(paymentId, transaction) {
   return refundsRepository.existsForPayment(paymentId, transaction);
 }
+
+/**
+ * What the customer may see of a payment's refund, or null without one (S8-09). The caller has
+ * checked that the payment is the customer's.
+ * @param {string} paymentId
+ * @returns {Promise<{ status: string, reason: string, amountPaise: number } | null>}
+ */
+export async function getRefundOfPayment(paymentId) {
+  return (await refundsRepository.findByPayment(paymentId)) ?? null;
+}

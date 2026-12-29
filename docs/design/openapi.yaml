@@ -31,6 +31,7 @@ tags:
   - name: Screens
   - name: Shows
   - name: Payments
+  - name: Bookings
 
 paths:
   /health/live:
@@ -1835,7 +1836,10 @@ paths:
         The payment as the server recorded it. Clients poll this after Razorpay Checkout and show
         only this status: `SUCCEEDED` is set by the server after a verified gateway confirmation,
         never by the browser (`POST /payments/verify` and the Razorpay webhook). While
-        `PENDING`, keep polling. Another customer's payment returns
+        `PENDING`, keep polling, and also while `SUCCEEDED` with neither `bookingId` nor `refund`:
+        the booking is still being confirmed. It ends with one of them: `bookingId` (see
+        `GET /bookings/{bookingId}`), or `refund` (for example, the hold had ended). Another
+        customer's payment returns
         404 `PAYMENT_NOT_FOUND`, exactly like an unknown id.
       operationId: getPayment
       security:
@@ -1852,12 +1856,45 @@ paths:
             X-Request-Id: { $ref: '#/components/headers/XRequestId' }
           content:
             application/json:
-              schema: { $ref: '#/components/schemas/PaymentResponse' }
+              schema: { $ref: '#/components/schemas/PaymentWithRefundResponse' }
         '400': { $ref: '#/components/responses/ValidationError' }
         '401': { $ref: '#/components/responses/Unauthenticated' }
         '403': { $ref: '#/components/responses/Forbidden' }
         '404':
           description: PAYMENT_NOT_FOUND (unknown, or not yours)
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+
+  /api/v1/bookings/{bookingId}:
+    get:
+      tags: [Bookings]
+      summary: Get one of your bookings (CUSTOMER only)
+      description: |
+        A booking with its show and its seats and prices as sold. Bookings are created only by a
+        verified payment, never by a client call. Another customer's booking returns 404
+        `BOOKING_NOT_FOUND`, exactly like an unknown id.
+      operationId: getBooking
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: bookingId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        '200':
+          description: The booking
+          headers:
+            X-Request-Id: { $ref: '#/components/headers/XRequestId' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/BookingResponse' }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404':
+          description: BOOKING_NOT_FOUND (unknown, or not yours)
           content:
             application/json:
               schema: { $ref: '#/components/schemas/ErrorResponse' }
@@ -2451,6 +2488,7 @@ components:
         [
           id,
           reservationId,
+          bookingId,
           status,
           subtotalPaise,
           feePaise,
@@ -2463,6 +2501,10 @@ components:
       properties:
         id: { type: string, format: uuid }
         reservationId: { type: string, format: uuid }
+        bookingId:
+          type: [string, 'null']
+          format: uuid
+          description: The booking this payment paid for; null until confirmed.
         status: { $ref: '#/components/schemas/PaymentStatus' }
         subtotalPaise: { type: integer, minimum: 1, description: Sum of the seat prices. }
         feePaise: { type: integer, minimum: 0, description: Convenience fee (D9). }
@@ -2518,6 +2560,114 @@ components:
           required: [payment]
           properties:
             payment: { $ref: '#/components/schemas/Payment' }
+
+    PaymentWithRefundResponse:
+      type: object
+      required: [data]
+      properties:
+        data:
+          type: object
+          required: [payment]
+          properties:
+            payment:
+              allOf:
+                - $ref: '#/components/schemas/Payment'
+                - type: object
+                  required: [refund]
+                  properties:
+                    refund:
+                      oneOf:
+                        - $ref: '#/components/schemas/PaymentRefund'
+                        - type: 'null'
+
+    PaymentRefund:
+      type: object
+      required: [status, reason, amountPaise]
+      properties:
+        status:
+          type: string
+          enum: [PENDING, PROCESSING, SUCCEEDED, FAILED, REQUIRES_RECONCILIATION]
+        reason:
+          type: string
+          enum: [LATE_PAYMENT, DUPLICATE_PAYMENT, SHOW_NOT_SCHEDULED, BOOKING_FAILED]
+        amountPaise: { type: integer, minimum: 1 }
+
+    BookingResponse:
+      type: object
+      required: [data]
+      properties:
+        data:
+          type: object
+          required: [booking]
+          properties:
+            booking: { $ref: '#/components/schemas/Booking' }
+
+    Booking:
+      type: object
+      required:
+        [
+          id,
+          reference,
+          status,
+          subtotalPaise,
+          feePaise,
+          taxPaise,
+          totalPaise,
+          currency,
+          createdAt,
+          show,
+          seats,
+        ]
+      properties:
+        id: { type: string, format: uuid }
+        reference: { type: string, example: FB-7K3QZ9MX }
+        status: { type: string, enum: [CONFIRMED, CANCELLED] }
+        subtotalPaise: { type: integer, minimum: 1 }
+        feePaise: { type: integer, minimum: 0 }
+        taxPaise: { type: integer, minimum: 0 }
+        totalPaise: { type: integer, minimum: 1, description: The amount paid. }
+        currency: { type: string, enum: [INR] }
+        createdAt: { type: string, format: date-time }
+        show:
+          type: object
+          required: [id, status, startTime, localStart, localEnd, timezone, movie, theatre, screen]
+          properties:
+            id: { type: string, format: uuid }
+            status: { $ref: '#/components/schemas/ShowStatus' }
+            startTime: { type: string, format: date-time }
+            localStart: { type: string, example: '2026-12-20T18:05' }
+            localEnd: { type: string, example: '2026-12-20T20:35' }
+            timezone: { type: string, example: Asia/Kolkata }
+            movie:
+              type: object
+              required: [id, title]
+              properties:
+                id: { type: string, format: uuid }
+                title: { type: string }
+            theatre:
+              type: object
+              required: [id, name, address]
+              properties:
+                id: { type: string, format: uuid }
+                name: { type: string }
+                address: { type: string }
+            screen:
+              type: object
+              required: [id, name]
+              properties:
+                id: { type: string, format: uuid }
+                name: { type: string }
+        seats:
+          type: array
+          description: As sold, in row, then seat number order.
+          items:
+            type: object
+            required: [rowLabel, seatNumber, category, pricePaise]
+            properties:
+              rowLabel: { type: string }
+              seatNumber: { type: integer }
+              category: { $ref: '#/components/schemas/SeatCategory' }
+              pricePaise: { type: integer, minimum: 1 }
 
     RescheduleShowRequest:
       type: object
@@ -2723,6 +2873,7 @@ components:
         - PAYMENT_NOT_FOUND # 404
         - PAYMENT_SIGNATURE_INVALID # 400
         - WEBHOOK_SIGNATURE_INVALID # 400
+        - BOOKING_NOT_FOUND # 404
         - IDEMPOTENCY_KEY_INVALID # 400
         - IDEMPOTENCY_KEY_REUSED # 422
         - IDEMPOTENCY_REQUEST_IN_PROGRESS # 409

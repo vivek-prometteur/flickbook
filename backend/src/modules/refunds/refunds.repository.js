@@ -30,3 +30,17 @@ export async function existsForPayment(paymentId, transaction) {
   );
   return row.found;
 }
+
+/**
+ * The payment's refund, if any (at most one, refunds_payment_uq).
+ * @param {string} paymentId
+ * @returns {Promise<{ status: string, reason: string, amountPaise: number } | undefined>}
+ */
+export async function findByPayment(paymentId) {
+  const [row] = await sequelize.query(
+    `SELECT status, reason, amount_paise AS "amountPaise" FROM refunds
+     WHERE payment_id = :paymentId`,
+    { replacements: { paymentId }, type: QueryTypes.SELECT },
+  );
+  return row;
+}

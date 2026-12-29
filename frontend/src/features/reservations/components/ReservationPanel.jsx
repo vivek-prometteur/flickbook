@@ -29,8 +29,8 @@ function ErrorLine({ error }) {
 /**
  * Under the seat map (S6-07): what is picked and the button to hold it, or the live hold with
  * its countdown and a release button, or what happened to a hold that ended.
- * Minimal UI until the full redesign. Payment (S7-04) lives here, above the early returns, so a
- * payment being confirmed stays on screen even if the hold's timer runs out meanwhile.
+ * Minimal UI until the full redesign. Paying starts here (S7-04); its result has its own page
+ * (S8-09).
  * @param {{ seats: object[], booking: ReturnType<typeof import('../hooks/useShowReservation').useShowReservation> }} props
  */
 export function ReservationPanel({ seats, booking }) {
@@ -84,15 +84,13 @@ export function ReservationPanel({ seats, booking }) {
         </p>
         <PaymentSection payment={payment} canPay />
         {/* Releasing while a payment is under way would only lead to a refund. */}
-        {payment.phase !== 'confirming' && (
-          <Button
-            variant="outline"
-            onClick={booking.release}
-            disabled={releaseMutation.isPending || payment.busy}
-          >
-            {releaseMutation.isPending ? 'Releasing…' : 'Release seats'}
-          </Button>
-        )}
+        <Button
+          variant="outline"
+          onClick={booking.release}
+          disabled={releaseMutation.isPending || payment.busy}
+        >
+          {releaseMutation.isPending ? 'Releasing…' : 'Release seats'}
+        </Button>
         <ErrorLine error={releaseMutation.error} />
       </div>
     );
@@ -105,7 +103,6 @@ export function ReservationPanel({ seats, booking }) {
         : ENDED_TEXT[reservation.status];
     return (
       <div className="space-y-2 rounded border p-3">
-        {payment.phase === 'confirming' && <PaymentSection payment={payment} canPay={false} />}
         <p role="status" className="font-medium">
           {text}
         </p>

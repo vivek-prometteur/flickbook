@@ -1,3 +1,4 @@
+import { AppError, ErrorCodes } from '../../shared/errors/AppError.js';
 import { insertWithFreshReference } from '../../shared/utils/referenceCode.js';
 import * as outboxService from '../outbox/outbox.service.js';
 import * as reservationsService from '../reservations/reservations.service.js';
@@ -128,4 +129,26 @@ export async function confirmBooking({ reservation, payment }, transaction) {
     bookingId: booking.id,
     reference: booking.reference,
   };
+}
+
+/**
+ * The caller's own booking with its show and seats as sold (S8-09). Another customer's booking or
+ * an unknown id → 404 BOOKING_NOT_FOUND. Nothing is written.
+ * @param {{ userId: string, bookingId: string }} params
+ */
+export async function getBooking({ userId, bookingId }) {
+  const booking = await bookingsRepository.findBookingOfUser(bookingId, userId);
+  if (!booking) {
+    throw new AppError({
+      code: ErrorCodes.BOOKING_NOT_FOUND,
+      status: 404,
+      message: 'Booking not found',
+    });
+  }
+  const [show, seats] = await Promise.all([
+    showsService.describeShow(booking.showId),
+    bookingsRepository.findBookingSeats(booking.id),
+  ]);
+  const { showId: _showId, createdAt, ...fields } = booking;
+  return { ...fields, createdAt: createdAt.toISOString(), show, seats };
 }
