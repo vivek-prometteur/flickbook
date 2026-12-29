@@ -7,6 +7,7 @@ export const OutboxEventType = Object.freeze({
   SEAT_BOOKED: 'seat:booked', // { showId, seatIds, status }
   SEAT_RELEASED: 'seat:released', // { showId, seatIds, status }
   REFUND_INITIATED: 'refund:initiated', // { refundId, paymentId, reservationId }
+  REFUND_COMPLETED: 'refund:completed', // { refundId, paymentId }
 });
 
 /**

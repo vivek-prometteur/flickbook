@@ -44,3 +44,102 @@ export async function findByPayment(paymentId) {
   );
   return row;
 }
+
+const REFUND_COLUMNS = `
+  id, payment_id AS "paymentId", amount_paise AS "amountPaise", currency, status,
+  gateway_refund_id AS "gatewayRefundId", attempts
+`;
+
+/**
+ * Locks the refund most overdue to be sent to the gateway (S9-03): not accepted there yet and
+ * past its next_attempt_at. A row another worker has locked is skipped. Uses refunds_to_send_idx.
+ * @param {import('sequelize').Transaction} transaction
+ */
+export async function lockRefundToSend(transaction) {
+  const [row] = await sequelize.query(
+    `SELECT ${REFUND_COLUMNS} FROM refunds
+     WHERE status IN ('PENDING', 'PROCESSING', 'FAILED') AND gateway_refund_id IS NULL
+       AND next_attempt_at <= now()
+     ORDER BY next_attempt_at
+     LIMIT 1
+     FOR UPDATE SKIP LOCKED`,
+    { type: QueryTypes.SELECT, transaction },
+  );
+  return row;
+}
+
+/**
+ * Locks a refund row FOR UPDATE.
+ * @param {string} refundId
+ * @param {import('sequelize').Transaction} transaction
+ */
+export async function lockRefundById(refundId, transaction) {
+  const [row] = await sequelize.query(
+    `SELECT ${REFUND_COLUMNS} FROM refunds WHERE id = :refundId FOR UPDATE`,
+    { replacements: { refundId }, type: QueryTypes.SELECT, transaction },
+  );
+  return row;
+}
+
+/**
+ * Writes a locked refund's status and, when given, its gateway id, attempt count and the wait
+ * until the next attempt. The caller has checked the transition.
+ * @param {string} refundId
+ * @param {{ status: string, gatewayRefundId?: string, attempts?: number,
+ *   nextAttemptInMs?: number }} changes
+ * @param {import('sequelize').Transaction} transaction
+ */
+export async function updateRefund(
+  refundId,
+  { status, gatewayRefundId, attempts, nextAttemptInMs },
+  transaction,
+) {
+  await sequelize.query(
+    `UPDATE refunds
+     SET status = :status,
+         gateway_refund_id = COALESCE(:gatewayRefundId, gateway_refund_id),
+         attempts = COALESCE(:attempts, attempts),
+         next_attempt_at = COALESCE(now() + make_interval(secs => :waitSeconds), next_attempt_at),
+         updated_at = now()
+     WHERE id = :refundId`,
+    {
+      replacements: {
+        refundId,
+        status,
+        gatewayRefundId: gatewayRefundId ?? null,
+        attempts: attempts ?? null,
+        waitSeconds: nextAttemptInMs === undefined ? null : nextAttemptInMs / 1000,
+      },
+      type: QueryTypes.UPDATE,
+      transaction,
+    },
+  );
+}
+
+/**
+ * Appends one refund history row (append-only table; no PII in details).
+ * @param {{ refundId: string, source: string, eventType: string, fromStatus?: string | null,
+ *   toStatus?: string | null, gatewayRefundId?: string, details?: object }} event
+ * @param {import('sequelize').Transaction} transaction
+ */
+export async function insertRefundEvent(event, transaction) {
+  await sequelize.query(
+    `INSERT INTO refund_events (refund_id, source, event_type, from_status, to_status,
+                                gateway_refund_id, details)
+     VALUES (:refundId, :source, :eventType, :fromStatus, :toStatus, :gatewayRefundId,
+             CAST(:details AS jsonb))`,
+    {
+      replacements: {
+        refundId: event.refundId,
+        source: event.source,
+        eventType: event.eventType,
+        fromStatus: event.fromStatus ?? null,
+        toStatus: event.toStatus ?? null,
+        gatewayRefundId: event.gatewayRefundId ?? null,
+        details: event.details ? JSON.stringify(event.details) : null,
+      },
+      type: QueryTypes.INSERT,
+      transaction,
+    },
+  );
+}

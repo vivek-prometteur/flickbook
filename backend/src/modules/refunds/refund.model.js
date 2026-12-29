@@ -43,6 +43,15 @@ export function decideRefundTransition(from, to) {
   return decideTransition(RefundTransitions, 'refund', from, to);
 }
 
+/** Who recorded a refund event (CHECK refund_events_source_chk). */
+export const RefundEventSource = Object.freeze({
+  SYSTEM: 'SYSTEM',
+  WORKER: 'WORKER',
+  WEBHOOK: 'WEBHOOK',
+  RECONCILIATION: 'RECONCILIATION',
+  ADMIN: 'ADMIN',
+});
+
 /** Why the money goes back (CHECK refunds_reason_chk). */
 export const RefundReason = Object.freeze({
   LATE_PAYMENT: 'LATE_PAYMENT', // captured after the hold expired or was cancelled (D5, R7)
@@ -54,8 +63,9 @@ export const RefundReason = Object.freeze({
 });
 
 /**
- * Schema mapping for refunds (migrations 20261228100000, 20261229100000): the refund of one
- * captured payment, at most one per payment, amount in paise. Constraints live in the database.
+ * Schema mapping for refunds (migrations 20261228100000, 20261229100000, 20261229200000): the
+ * refund of one captured payment, at most one per payment, amount in paise. Constraints live in
+ * the database.
  */
 export class Refund extends Model {}
 
@@ -68,6 +78,29 @@ Refund.init(
     reason: { type: DataTypes.STRING(30), allowNull: false },
     status: { type: DataTypes.STRING(30), allowNull: false, defaultValue: RefundStatus.PENDING },
     gatewayRefundId: { type: DataTypes.STRING(64), allowNull: true }, // rfnd_..., once known
+    // S9-03: calls to the gateway started so far, and when the next one is due.
+    attempts: { type: DataTypes.INTEGER, allowNull: false, defaultValue: 0 },
+    nextAttemptAt: { type: DataTypes.DATE, allowNull: false, defaultValue: DataTypes.NOW },
   },
   { sequelize, tableName: 'refunds', modelName: 'Refund' },
+);
+
+/**
+ * One entry in a refund's history (migration 20261229200000). Append-only: the database rejects
+ * UPDATE. No PII in details.
+ */
+export class RefundEvent extends Model {}
+
+RefundEvent.init(
+  {
+    id: { type: DataTypes.UUID, primaryKey: true, defaultValue: DataTypes.UUIDV4 },
+    refundId: { type: DataTypes.UUID, allowNull: false },
+    source: { type: DataTypes.STRING(20), allowNull: false },
+    eventType: { type: DataTypes.STRING(64), allowNull: false },
+    fromStatus: { type: DataTypes.STRING(30), allowNull: true },
+    toStatus: { type: DataTypes.STRING(30), allowNull: true },
+    gatewayRefundId: { type: DataTypes.STRING(64), allowNull: true },
+    details: { type: DataTypes.JSONB, allowNull: true },
+  },
+  { sequelize, tableName: 'refund_events', modelName: 'RefundEvent', updatedAt: false },
 );

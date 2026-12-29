@@ -380,6 +380,17 @@ export async function lockPaymentOfBooking(bookingId, transaction) {
   return payment;
 }
 
+/**
+ * Razorpay's id of a captured payment, for sending its refund (S9-03).
+ * @param {string} paymentId
+ * @returns {Promise<string>}
+ */
+export async function getGatewayPaymentId(paymentId) {
+  const gatewayPaymentId = await paymentsRepository.findGatewayPaymentId(paymentId);
+  if (!gatewayPaymentId) throw new Error(`Payment ${paymentId} was never captured`);
+  return gatewayPaymentId;
+}
+
 /** Event type prefix by who read Razorpay's record. */
 const EVENT_PREFIX = Object.freeze({
   [PaymentEventSource.WEBHOOK]: 'webhook',

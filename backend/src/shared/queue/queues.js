@@ -19,6 +19,9 @@ export const QueueNames = Object.freeze({
   // The outbox publisher's runs (S8-05). Its own queue: it runs every few seconds and keeps few
   // finished jobs, which would push the maintenance jobs' history out.
   OUTBOX: 'outbox',
+  // The refund worker's runs (S9-03). Its own queue: gateway calls can be slow, and many refunds
+  // at once (a cancelled show) must not hold up the maintenance jobs.
+  REFUNDS: 'refunds',
 });
 
 // Job names inside the queues; the worker picks the handler by name (workers.js).
@@ -39,6 +42,8 @@ export const JobNames = Object.freeze({
   RECONCILE_PAYMENTS: 'reconcile-payments',
   // OUTBOX: no data, from the Job Scheduler SchedulerIds.OUTBOX_PUBLISHER (S8-05).
   PUBLISH_OUTBOX: 'publish-outbox',
+  // REFUNDS: no data, from the Job Scheduler SchedulerIds.REFUND_PROCESSING (S9-03).
+  PROCESS_REFUNDS: 'process-refunds',
 });
 
 // Job Scheduler ids (BullMQ upserts by id, so registering again on every worker start keeps one).
@@ -48,6 +53,7 @@ export const SchedulerIds = Object.freeze({
   WEBHOOK_REDRIVE: 'webhook-redrive',
   PAYMENT_RECONCILIATION: 'payment-reconciliation',
   OUTBOX_PUBLISHER: 'outbox-publisher',
+  REFUND_PROCESSING: 'refund-processing',
 });
 
 /** One processing job per stored webhook (S7-06); a second add with the same id is ignored. */

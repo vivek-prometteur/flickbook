@@ -161,6 +161,9 @@ export async function cleanupSeeded() {
     await sequelize.query(`DELETE FROM outbox_events WHERE aggregate_id IN (${refunds})`, {
       replacements: params,
     });
+    await sequelize.query(`DELETE FROM refund_events WHERE refund_id IN (${refunds})`, {
+      replacements: params,
+    });
     await sequelize.query(`DELETE FROM refunds WHERE payment_id IN (${payments})`, {
       replacements: params,
     });

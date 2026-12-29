@@ -61,6 +61,20 @@ export async function findPaymentIds({ gatewayOrderId, paymentId }, transaction)
 }
 
 /**
+ * The captured Razorpay payment (pay_…) of a SUCCEEDED payment; it never changes.
+ * @param {string} paymentId
+ * @returns {Promise<string | undefined>}
+ */
+export async function findGatewayPaymentId(paymentId) {
+  const [row] = await sequelize.query(
+    `SELECT gateway_payment_id AS "gatewayPaymentId" FROM payments
+     WHERE id = :paymentId AND status = 'SUCCEEDED'`,
+    { replacements: { paymentId }, type: QueryTypes.SELECT },
+  );
+  return row?.gatewayPaymentId;
+}
+
+/**
  * Links a locked SUCCEEDED payment to the booking it paid for (R1). The database accepts only the
  * booking of the payment's own reservation, and one payment per booking.
  * @param {string} paymentId

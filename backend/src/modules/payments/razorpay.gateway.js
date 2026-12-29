@@ -237,3 +237,72 @@ export async function fetchOrderPayments(orderId) {
     throw toGatewayError(error);
   }
 }
+
+/**
+ * Maps a Razorpay refund entity to the fields we use.
+ * @returns {{ refundId: string, paymentId: string, status: string, amountPaise: number,
+ *   currency: string }} status: pending | processed | failed
+ */
+export function mapRefundEntity(entity) {
+  return {
+    refundId: entity.id,
+    paymentId: entity.payment_id,
+    status: entity.status,
+    amountPaise: entity.amount,
+    currency: entity.currency,
+  };
+}
+
+/**
+ * Refunds a captured payment at normal speed (S9-03). Razorpay treats `receipt` as an
+ * idempotency key: a second refund of the payment with the same receipt is REFUSED (docs checked
+ * 2026-12-29). A refusal carries Razorpay's text as `reason` (e.g. balance too low), because all
+ * of them share one code.
+ * @param {{ gatewayPaymentId: string, amountPaise: number, receipt: string,
+ *   notes: Record<string, string> }} refund notes: ids only.
+ * @returns {Promise<ReturnType<typeof mapRefundEntity>>}
+ * @throws {GatewayError}
+ */
+export async function createRefund({ gatewayPaymentId, amountPaise, receipt, notes }) {
+  const razorpay = getClient();
+  try {
+    return mapRefundEntity(
+      requireEntity(
+        await withDeadline(
+          razorpay.payments.refund(gatewayPaymentId, {
+            amount: amountPaise,
+            speed: 'normal',
+            receipt,
+            notes,
+          }),
+        ),
+      ),
+    );
+  } catch (error) {
+    const mapped = toGatewayError(error);
+    if (mapped.kind === GatewayErrorKind.REFUSED && error?.error?.description) {
+      mapped.reason = String(error.error.description).slice(0, 200);
+    }
+    throw mapped;
+  }
+}
+
+/**
+ * The refund of a payment that was created with this receipt, if any (S9-03).
+ * @param {string} gatewayPaymentId
+ * @param {string} receipt
+ * @returns {Promise<ReturnType<typeof mapRefundEntity> | undefined>}
+ * @throws {GatewayError}
+ */
+export async function findRefundByReceipt(gatewayPaymentId, receipt) {
+  const razorpay = getClient();
+  try {
+    const { items } = await withDeadline(
+      razorpay.payments.fetchMultipleRefund(gatewayPaymentId, { count: 100 }),
+    );
+    const refund = items.find((item) => item.receipt === receipt);
+    return refund && mapRefundEntity(requireEntity(refund));
+  } catch (error) {
+    throw toGatewayError(error);
+  }
+}

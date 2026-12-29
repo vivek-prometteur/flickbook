@@ -18,6 +18,7 @@ import {
   registerWebhookRedrive,
 } from './modules/payments/payments.jobs.js';
 import { createOutboxHandlers, registerOutboxPublisher } from './modules/outbox/outbox.jobs.js';
+import { refundHandlers, registerRefundProcessing } from './modules/refunds/refunds.jobs.js';
 import { startWorkers } from './shared/queue/workers.js';
 import { registerGracefulShutdown } from './shared/utils/gracefulShutdown.js';
 import { withTimeout } from './shared/utils/withTimeout.js';
@@ -42,6 +43,7 @@ const handlers = {
   },
   [QueueNames.PAYMENT_WEBHOOKS]: paymentWebhookHandlers,
   [QueueNames.OUTBOX]: createOutboxHandlers(outboxSubscribers),
+  [QueueNames.REFUNDS]: refundHandlers,
 };
 
 async function main() {
@@ -56,6 +58,7 @@ async function main() {
       registerWebhookRedrive(),
       registerPaymentReconciliation(),
       registerOutboxPublisher(),
+      registerRefundProcessing(),
     ]),
     SCHEDULER_REGISTER_TIMEOUT_MS,
     'job scheduler registration',

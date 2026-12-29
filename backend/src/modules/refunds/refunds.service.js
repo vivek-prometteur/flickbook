@@ -1,4 +1,5 @@
 import * as outboxService from '../outbox/outbox.service.js';
+import { RefundEventSource, RefundStatus } from './refund.model.js';
 import * as refundsRepository from './refunds.repository.js';
 
 export { RefundReason } from './refund.model.js';
@@ -18,7 +19,7 @@ export function requestFullRefund({ payment, reason }, transaction) {
 
 /**
  * Records that `amountPaise` of a captured payment goes back to the customer. Writes the PENDING
- * refund and its outbox event in the caller's transaction, which holds the payment row lock. No
+ * refund, its first history row and its outbox event in the caller's transaction, which holds the payment row lock. No
  * gateway call here (CLAUDE.md §4.3): the refund worker (S9-03) sends it. The amount comes from
  * the policy (D5, D8, D10), never from a client.
  * @param {{ payment: { id: string, reservationId: string, amountPaise: number,
@@ -36,6 +37,15 @@ export async function requestRefund({ payment, amountPaise, reason }, transactio
       amountPaise,
       currency: payment.currency,
       reason,
+    },
+    transaction,
+  );
+  await refundsRepository.insertRefundEvent(
+    {
+      refundId: refund.id,
+      source: RefundEventSource.SYSTEM,
+      eventType: 'refund.requested',
+      toStatus: RefundStatus.PENDING,
     },
     transaction,
   );
