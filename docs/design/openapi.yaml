@@ -1697,8 +1697,9 @@ paths:
         `REQUIRES_RECONCILIATION`. A mismatch alerts operations once per Razorpay payment.
         An already `SUCCEEDED` payment is returned without a gateway call.
         Gateway timeout / 5xx → 503 `PAYMENT_GATEWAY_UNAVAILABLE`, refusal → 502
-        `PAYMENT_GATEWAY_ERROR`; the payment is unchanged in both cases. Clients keep polling
-        `GET /payments/{paymentId}` either way.
+        `PAYMENT_GATEWAY_ERROR`; the payment's status is unchanged in both cases (never assumed
+        failed) and the server checks it with Razorpay again on its own, within about a minute.
+        Clients keep polling `GET /payments/{paymentId}` either way.
         Idempotent by nature (no Idempotency-Key). Rate limited per customer
         (`PAYMENT_VERIFY_RATE_LIMIT` per `PAYMENT_VERIFY_RATE_LIMIT_WINDOW_SECONDS`, default 30 per
         10 minutes; else 429).

@@ -8,8 +8,9 @@
 //    open → apply in one short transaction, which looks at the payment again.
 // 2. SUCCEEDED payments with neither a booking nor a refund: settled from our own data.
 //
-// Nothing is guessed: no clear answer from Razorpay changes nothing, and the payment is checked
-// again after a wait that doubles each time.
+// Nothing is guessed: no clear answer from Razorpay changes nothing. The wait between checks of a
+// payment doubles each time, but only for checks Razorpay answered: an outage must not leave
+// payments waiting for hours after it ends (S8-07).
 import { env } from '../../config/env.js';
 import { sequelize } from '../../config/database.js';
 import { logger } from '../../config/logger.js';
@@ -228,6 +229,9 @@ async function reconcileWithGateway(counts) {
         error instanceof gateway.GatewayError &&
         error.kind !== gateway.GatewayErrorKind.REFUSED
       ) {
+        await paymentsRepository.scheduleReconciliation(claimed.id, {
+          inMs: env.PAYMENT_RECONCILE_AFTER_MS,
+        });
         logger.warn(fields, 'Razorpay gave no clear answer; reconciliation continues next run');
         return;
       }

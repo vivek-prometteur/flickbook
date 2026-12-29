@@ -320,6 +320,24 @@ export async function claimPaymentToReconcile({ afterMs, maxWaitMs }) {
 }
 
 /**
+ * Brings the next check of an unresolved payment forward to `inMs` from now; an earlier one stays
+ * (S8-07). A settled payment is left alone.
+ * @param {string} paymentId
+ * @param {{ inMs: number, restart?: boolean }} options restart: the wait between checks starts
+ *   short again; otherwise only the last check is taken back, because it got no answer
+ */
+export async function scheduleReconciliation(paymentId, { inMs, restart = false }) {
+  await sequelize.query(
+    `UPDATE payments
+     SET next_reconcile_at = LEAST(next_reconcile_at, now() + make_interval(secs => :in)),
+         reconcile_attempts = CASE WHEN :restart THEN 0
+                                   ELSE GREATEST(reconcile_attempts - 1, 0) END
+     WHERE id = :paymentId AND status IN ('CREATED', 'PENDING', 'REQUIRES_RECONCILIATION')`,
+    { replacements: { paymentId, in: inMs / 1000, restart }, type: QueryTypes.UPDATE },
+  );
+}
+
+/**
  * Captured payments that got neither a booking nor a refund (S8-06): their webhook and job were
  * lost. Only those unchanged for `olderThanMs`, oldest first. Read-only look at refunds, the same
  * kind as findPaymentOfUser's look at reservations.

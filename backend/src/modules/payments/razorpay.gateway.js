@@ -2,10 +2,10 @@
 //
 // Every call runs OUTSIDE any database transaction (CLAUDE.md §4.3) and ends in one of:
 // - a result;
-// - GatewayError kind REFUSED: Razorpay answered with a 4xx (other than 429), so the request
-//   was definitely not carried out (bad request, auth) → the caller may mark it FAILED;
-// - GatewayError kind AMBIGUOUS: timeout, network error, 429 or 5xx: it may or may not have
-//   happened at Razorpay → never FAILED, the caller records REQUIRES_RECONCILIATION (§4.7);
+// - GatewayError kind REFUSED: Razorpay answered with a 4xx (other than 408 and 429), so the
+//   request was definitely not carried out (bad request, auth) → the caller may mark it FAILED;
+// - GatewayError kind AMBIGUOUS: timeout, network error, 408, 429, 5xx or an answer we cannot
+//   read: it may or may not have happened at Razorpay → never FAILED (§4.7, S8-07);
 // - GatewayError kind NOT_CONFIGURED: no keys; nothing was sent.
 // Keys and responses are never logged here.
 import { createHmac, timingSafeEqual } from 'node:crypto';
@@ -72,6 +72,20 @@ function withDeadline(promise) {
   return Promise.race([promise, deadline]).finally(() => clearTimeout(timer));
 }
 
+/** 4xx answers that say nothing about the request itself: timeout, rate limit. */
+const UNCLEAR_4XX = [408, 429];
+
+/**
+ * A 2xx answer without the entity we asked for (e.g. a proxy's HTML page during an outage) is no
+ * answer at all; read as data it would look like an amount or order mismatch (S8-07).
+ */
+function requireEntity(entity) {
+  if (typeof entity?.id !== 'string') {
+    throw new GatewayError(GatewayErrorKind.AMBIGUOUS, { reason: 'invalid_response' });
+  }
+  return entity;
+}
+
 /**
  * Maps whatever the SDK threw to a GatewayError. The SDK rethrows HTTP errors as
  * `{ statusCode, error: { code, description } }`; on a timeout or network error it fails inside
@@ -79,12 +93,13 @@ function withDeadline(promise) {
  * statusCode is AMBIGUOUS.
  */
 function toGatewayError(error) {
+  if (error instanceof GatewayError) return error;
   const httpStatus = typeof error?.statusCode === 'number' ? error.statusCode : undefined;
   const gatewayCode = typeof error?.error?.code === 'string' ? error.error.code : undefined;
   if (httpStatus === undefined) {
     return new GatewayError(GatewayErrorKind.AMBIGUOUS, { reason: 'no_response', cause: error });
   }
-  if (httpStatus >= 400 && httpStatus < 500 && httpStatus !== 429) {
+  if (httpStatus >= 400 && httpStatus < 500 && !UNCLEAR_4XX.includes(httpStatus)) {
     return new GatewayError(GatewayErrorKind.REFUSED, { httpStatus, gatewayCode, cause: error });
   }
   return new GatewayError(GatewayErrorKind.AMBIGUOUS, {
@@ -105,8 +120,8 @@ function toGatewayError(error) {
 export async function createOrder({ amountPaise, currency, receipt, notes }) {
   const razorpay = getClient();
   try {
-    const order = await withDeadline(
-      razorpay.orders.create({ amount: amountPaise, currency, receipt, notes }),
+    const order = requireEntity(
+      await withDeadline(razorpay.orders.create({ amount: amountPaise, currency, receipt, notes })),
     );
     return {
       orderId: order.id,
@@ -183,7 +198,7 @@ export function mapPaymentEntity(entity) {
 export async function fetchPayment(paymentId) {
   const razorpay = getClient();
   try {
-    return mapPaymentEntity(await withDeadline(razorpay.payments.fetch(paymentId)));
+    return mapPaymentEntity(requireEntity(await withDeadline(razorpay.payments.fetch(paymentId))));
   } catch (error) {
     throw toGatewayError(error);
   }

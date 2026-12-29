@@ -188,7 +188,8 @@ export async function getPayment({ userId, paymentId }) {
  * 3. Already SUCCEEDED → returned as is (no gateway call).
  * 4. No transaction: fetch the payment from Razorpay (the signature proves only that Razorpay
  *    issued the id). Timeout / 5xx → 503 PAYMENT_GATEWAY_UNAVAILABLE, refusal → 502, and in both
- *    cases nothing changes (the webhook or reconciliation will settle it).
+ *    cases the status stays and the next reconciliation run checks the payment (S8-07): the
+ *    customer has probably paid, and only a check before the hold ends can still book the seats.
  * 5. One short transaction: lock the payment, applyGatewayPayment (source VERIFY).
  * 6. After commit, SUCCEEDED without a booking → a worker job confirms it from the stored payment
  *    (S8-02, confirmPaidPayment). The capture webhook does the same on its own, whichever is first.
@@ -243,8 +244,9 @@ export async function verifyPayment({
     if (!(error instanceof gateway.GatewayError)) throw error;
     logger.warn(
       { paymentId, kind: error.kind, httpStatus: error.httpStatus, gatewayCode: error.gatewayCode },
-      'Razorpay payment fetch failed during verification',
+      'Razorpay payment fetch failed during verification; reconciliation will check it',
     );
+    await paymentsRepository.scheduleReconciliation(paymentId, { inMs: 0, restart: true });
     if (error.kind === gateway.GatewayErrorKind.REFUSED) {
       throw new AppError({
         code: ErrorCodes.PAYMENT_GATEWAY_ERROR,
@@ -586,8 +588,9 @@ function recordOrderOutcome(
 
 /**
  * The order call failed. A definite refusal → FAILED (502); anything unclear → never FAILED
- * (CLAUDE.md §4.7): REQUIRES_RECONCILIATION (503); the customer may try again, which opens a new
- * attempt (a REQUIRES_RECONCILIATION payment is not "open").
+ * (CLAUDE.md §4.7): REQUIRES_RECONCILIATION (503), because PENDING needs an order id. That status
+ * is what schedules the check: the reconciliation job looks the order up by its receipt (S8-06).
+ * The customer may try again, which opens a new attempt (such a payment is not "open").
  */
 async function failOrder(payment, error) {
   const refused = error.kind === gateway.GatewayErrorKind.REFUSED;
