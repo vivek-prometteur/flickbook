@@ -6,6 +6,8 @@ import * as showsService from '../shows/shows.service.js';
 import * as bookingsRepository from './bookings.repository.js';
 import { cancellableUntil } from './cancellationPolicy.js';
 
+export { BookingStatus } from './booking.model.js';
+
 export const ConfirmOutcome = Object.freeze({
   CONFIRMED: 'CONFIRMED',
   // The reservation already has a booking, paid by another payment.
@@ -95,8 +97,7 @@ export async function confirmBooking({ reservation, payment }, transaction) {
     transaction,
   );
   await showsService.bookSeatsOfReservation(
-    seats.map((seat) => seat.showSeatId),
-    reservation.id,
+    { showId: reservation.showId, reservationId: reservation.id, seats },
     transaction,
   );
   await reservationsService.confirmReservation(reservation, transaction);
@@ -114,19 +115,6 @@ export async function confirmBooking({ reservation, payment }, transaction) {
     },
     transaction,
   );
-  await outboxService.addEvent(
-    {
-      aggregateType: 'show',
-      aggregateId: reservation.showId,
-      eventType: outboxService.OutboxEventType.SEAT_BOOKED,
-      payload: {
-        showId: reservation.showId,
-        seatIds: seats.map((seat) => seat.seatId),
-        status: 'BOOKED',
-      },
-    },
-    transaction,
-  );
   return {
     outcome: ConfirmOutcome.CONFIRMED,
     bookingId: booking.id,
@@ -140,6 +128,41 @@ export function bookingNotFound() {
     status: 404,
     message: 'Booking not found',
   });
+}
+
+/**
+ * For a notification (S10-04): the customer a booking belongs to.
+ * @param {string} bookingId
+ * @returns {Promise<string>} user id
+ */
+export async function getBookingOwner(bookingId) {
+  const booking = await bookingsRepository.findBooking(bookingId);
+  if (!booking) throw bookingNotFound();
+  return booking.userId;
+}
+
+/**
+ * For a notification (S10-05): a booking with its show and seats, whoever owns it. Never call it
+ * for a customer's request; that is getBooking.
+ * @param {string} bookingId
+ */
+export async function describeBooking(bookingId) {
+  const booking = await bookingsRepository.findBooking(bookingId);
+  if (!booking) throw bookingNotFound();
+  const [show, seats] = await Promise.all([
+    showsService.describeShow(booking.showId),
+    bookingsRepository.findBookingSeats(booking.id),
+  ]);
+  return { ...booking, show, seats };
+}
+
+/**
+ * The show's CONFIRMED bookings made before an instant (S10-06).
+ * @param {{ showId: string, createdBefore: string }} params createdBefore: database timestamp
+ * @returns {Promise<Array<{ id: string, userId: string }>>}
+ */
+export function findConfirmedBookingsOfShow({ showId, createdBefore }) {
+  return bookingsRepository.findConfirmedBookingsOfShow({ showId, createdBefore });
 }
 
 /**

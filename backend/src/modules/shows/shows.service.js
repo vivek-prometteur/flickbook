@@ -37,6 +37,7 @@ import * as moviesService from '../movies/movies.service.js';
 import * as outboxService from '../outbox/outbox.service.js';
 import * as screensService from '../screens/screens.service.js';
 import * as theatresService from '../theatres/theatres.service.js';
+import { addSeatEvent, addShowCancelledEvent } from './showEvents.js';
 import * as showsRepository from './shows.repository.js';
 
 import { ShowSeatStatus, ShowStatus, canTransitionShow } from './show.model.js';
@@ -282,8 +283,8 @@ export async function createShow(
  * - The new start obeys the creation rules (cutoff, release date, archived movie); end and
  *   blocked_until are recomputed; overlaps are rechecked by the exclusion constraint (the
  *   show's own old slot does not count) → 409 SHOW_OVERLAP.
- * - version + 1 and an audit row (reason required) in the same transaction. Customer
- *   notifications come with S10-06 (outbox).
+ * - version + 1 and an audit row (reason required) in the same transaction, and when the start
+ *   really changed the outbox event that notifies the customers with a booking (S10-06).
  * @param {{ actorUserId: string, showId: string, version: number, localStart: string,
  *   reason: string, requestId?: string }} params
  * @param {{ now?: DateTime }} [options] Injected clock.
@@ -352,6 +353,25 @@ export async function rescheduleShow(
         },
         { transaction },
       );
+      if (before.startTime !== updated.startTime.toISOString()) {
+        await outboxService.addEvent(
+          {
+            aggregateType: 'show',
+            aggregateId: showId,
+            eventType: outboxService.OutboxEventType.SHOW_RESCHEDULED,
+            payload: {
+              showId,
+              showVersion: updated.version,
+              previousStartTime: before.startTime,
+              startTime: updated.startTime.toISOString(),
+              // Bookings made before this instant saw the old time. Read under the show lock,
+              // which a booking confirmation needs too.
+              rescheduledAt: await showsRepository.readClock(transaction),
+            },
+          },
+          transaction,
+        );
+      }
       const prices = await showsRepository.findPrices(showId, transaction);
       return toShow(updated, { theatreId: theatre.id, timezone: theatre.timezone, prices });
     });
@@ -416,15 +436,7 @@ export async function cancelShow(
           },
           { transaction },
         );
-        await outboxService.addEvent(
-          {
-            aggregateType: 'show',
-            aggregateId: showId,
-            eventType: outboxService.OutboxEventType.SHOW_CANCELLED,
-            payload: { showId, ...after },
-          },
-          transaction,
-        );
+        await addShowCancelledEvent(updated, transaction);
         return { show: updated, prices: currentPrices };
       }),
     {
@@ -646,6 +658,8 @@ export async function rebuildFutureShowSeats({ screenId, seats }, transaction) {
  * PostgreSQL, not cached. Same 404s as getPublicShow (unknown show, archived movie).
  * A RESERVED seat whose ACTIVE reservation has passed expires_at is reported AVAILABLE, even
  * before the sweeper runs (S5-08, R2).
+ * `version` is the show's event number this map includes (S10-02): an event with a higher one is
+ * newer than the map, any other is already in it.
  * @param {string} showId
  * @param {{ now?: DateTime }} [options] Injected clock.
  */
@@ -657,6 +671,7 @@ export async function getSeatMap(showId, { now = DateTime.now() } = {}) {
   return {
     showId: row.id,
     bookable: isBookable(row, now),
+    version: seats[0]?.version ?? 0,
     seats: seats.map((seat) => ({
       seatId: seat.seatId,
       rowLabel: seat.rowLabel,
@@ -673,6 +688,7 @@ export async function getSeatMap(showId, { now = DateTime.now() } = {}) {
 // Seat claims for reservations (S5-03, R2, CLAUDE.md §4.2). The reservations service calls these
 // inside its own short transaction, in this order: show, then seats, then the claim. Lock order
 // (show row, then show_seats by seat_id) matches reschedule and the layout rebuild.
+// Every function that changes seats also writes the event about it (S10-02, showEvents.js).
 
 /**
  * Locks the show FOR SHARE and checks it can take a new hold now: it exists and its movie is not
@@ -735,16 +751,21 @@ export async function lockSeatsForReservation(showId, seatIds, transaction) {
 
 /**
  * Marks seats locked and checked by lockSeatsForReservation as RESERVED by the reservation.
- * @param {string[]} showSeatIds
- * @param {string} reservationId
+ * @param {{ showId: string, reservationId: string,
+ *   seats: Array<{ showSeatId: string, seatId: string }> }} params
  * @param {import('sequelize').Transaction} transaction
  */
-export async function claimSeatsForReservation(showSeatIds, reservationId, transaction) {
+export async function claimSeatsForReservation({ showId, reservationId, seats }, transaction) {
+  const showSeatIds = seats.map((seat) => seat.showSeatId);
   const changed = await showsRepository.markSeatsReserved(showSeatIds, reservationId, transaction);
   // Cannot happen while the rows stay locked; if it does, roll back rather than hold part.
   if (changed !== showSeatIds.length) {
     throw new Error(`Seat claim changed ${changed} of ${showSeatIds.length} locked seats`);
   }
+  await addSeatEvent(
+    { showId, seatIds: seats.map((seat) => seat.seatId), status: ShowSeatStatus.RESERVED },
+    transaction,
+  );
 }
 
 /**
@@ -762,16 +783,21 @@ export function lockSeatsHeldByReservation(reservationId, transaction) {
 
 /**
  * Marks seats locked by lockSeatsHeldByReservation BOOKED; they keep the reservation id (R2).
- * @param {string[]} showSeatIds
- * @param {string} reservationId
+ * @param {{ showId: string, reservationId: string,
+ *   seats: Array<{ showSeatId: string, seatId: string }> }} params
  * @param {import('sequelize').Transaction} transaction
  */
-export async function bookSeatsOfReservation(showSeatIds, reservationId, transaction) {
+export async function bookSeatsOfReservation({ showId, reservationId, seats }, transaction) {
+  const showSeatIds = seats.map((seat) => seat.showSeatId);
   const changed = await showsRepository.markSeatsBooked(showSeatIds, reservationId, transaction);
   // Cannot happen while the rows stay locked; if it does, roll back rather than book part.
   if (changed !== showSeatIds.length) {
     throw new Error(`Seat booking changed ${changed} of ${showSeatIds.length} locked seats`);
   }
+  await addSeatEvent(
+    { showId, seatIds: seats.map((seat) => seat.seatId), status: ShowSeatStatus.BOOKED },
+    transaction,
+  );
 }
 
 /**
@@ -808,7 +834,12 @@ export async function releaseBookedSeats(reservationId, transaction) {
   if (changed !== seats.length) {
     throw new Error(`Seat release changed ${changed} of ${seats.length} booked seats`);
   }
-  return seats.map((seat) => seat.seatId);
+  const seatIds = seats.map((seat) => seat.seatId);
+  await addSeatEvent(
+    { showId: seats[0].showId, seatIds, status: ShowSeatStatus.AVAILABLE },
+    transaction,
+  );
+  return seatIds;
 }
 
 /**
@@ -844,6 +875,15 @@ export async function releaseSeatsOfReservations(reservationIds, transaction) {
   // Cannot happen while the rows stay locked; if it does, roll back rather than release part.
   if (changed !== showSeatIds.length) {
     throw new Error(`Seat release changed ${changed} of ${showSeatIds.length} locked seats`);
+  }
+  // One event per show, in the order of the rows (show id), so two batches cannot deadlock.
+  const seatIdsByShow = new Map();
+  for (const { showId, seatId } of rows) {
+    if (!seatIdsByShow.has(showId)) seatIdsByShow.set(showId, []);
+    seatIdsByShow.get(showId).push(seatId);
+  }
+  for (const [showId, seatIds] of seatIdsByShow) {
+    await addSeatEvent({ showId, seatIds, status: ShowSeatStatus.AVAILABLE }, transaction);
   }
   return changed;
 }

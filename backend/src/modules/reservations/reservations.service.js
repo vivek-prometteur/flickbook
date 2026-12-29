@@ -103,7 +103,7 @@ function toReservation(reservation, showId, seats) {
  * ACTIVE-but-expired until DELETE or the sweeper marks it EXPIRED.
  * After commit (S6-02): the hold's expiry job is scheduled for expires_at. Best effort: if the
  * queue is down the hold still stands and the request succeeds (see scheduleReservationExpiry).
- * Not yet here: seat events (Sprint 8+).
+ * The shows module writes the seat events of holds and releases (S10-02).
  * @param {{ userId: string, showId: string, seatIds: string[] }} params
  */
 export async function createReservation({ userId, showId, seatIds }) {
@@ -144,8 +144,7 @@ function holdSeats({ userId, showId, seatIds }) {
       transaction,
     );
     await showsService.claimSeatsForReservation(
-      seats.map((seat) => seat.showSeatId),
-      reservation.id,
+      { showId, reservationId: reservation.id, seats },
       transaction,
     );
     return toReservation(reservation, showId, seats);
@@ -264,7 +263,6 @@ export async function confirmReservation(reservation, transaction) {
  * - CONFIRMED → 409 RESERVATION_STATE_CONFLICT (a booking is not cancelled here; 12.5.10 is out
  *   of scope);
  * - not the caller's, or unknown → 404 RESERVATION_NOT_FOUND.
- * Seat-released events come with the outbox (Sprint 6); clients refetch the seat map.
  * @param {{ userId: string, reservationId: string }} params
  */
 export async function releaseReservation({ userId, reservationId }) {
@@ -297,7 +295,6 @@ export const ExpiryOutcome = Object.freeze({
  *    carries that hold's id and is not touched.
  * Lock order reservation row → its seats (seat_id order), the same as releaseReservation after
  * its user lock, and create never locks an old reservation row, so no lock cycle is possible.
- * Seat-released events come with the outbox (Sprint 8); until then clients refetch.
  * @param {string} reservationId
  * @returns {Promise<{ outcome: string, status?: string, seatsReleased?: number,
  *   msUntilExpiry?: number }>}
@@ -350,7 +347,6 @@ function expireHold(reservationId) {
  * Same lock order as expireReservation (reservation rows → seats), so it never deadlocks with
  * it, a DELETE or a new hold. Idempotent: a hold already ended is not selected. Stops after a
  * short batch or RESERVATION_SWEEP_MAX_BATCHES (the next run, a minute later, continues).
- * Seat-released events come with the outbox (Sprint 8).
  * @returns {Promise<{ expired: number, seatsReleased: number, batches: number }>}
  */
 export async function sweepExpiredReservations() {

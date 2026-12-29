@@ -18,6 +18,11 @@ const testEnv = {
   RAZORPAY_KEY_ID: 'rzp_test_vitest',
   RAZORPAY_KEY_SECRET: 'test-only-razorpay-key-secret',
   RAZORPAY_WEBHOOK_SECRET: 'test-only-razorpay-webhook-secret',
+  // The notification tests run their own small mail server on this port; waits are short.
+  SMTP_URL: 'smtp://127.0.0.1:2526',
+  SMTP_TIMEOUT_MS: '500',
+  NOTIFICATION_MAX_ATTEMPTS: '3',
+  NOTIFICATION_BACKOFF_MS: '1000',
   // High enough that suites logging in many times from one IP are never limited; rate-limit
   // tests set their own low limits.
   AUTH_LOGIN_IP_LIMIT: '10000',

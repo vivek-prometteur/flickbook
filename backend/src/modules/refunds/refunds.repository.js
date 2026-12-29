@@ -59,6 +59,20 @@ export async function findDetailByPayment(paymentId) {
 }
 
 /**
+ * What a refund's email needs (S10-05).
+ * @param {string} refundId
+ * @returns {Promise<{ paymentId: string, reason: string, amountPaise: number } | undefined>}
+ */
+export async function findById(refundId) {
+  const [row] = await sequelize.query(
+    `SELECT payment_id AS "paymentId", reason, amount_paise AS "amountPaise" FROM refunds
+     WHERE id = :refundId`,
+    { replacements: { refundId }, type: QueryTypes.SELECT },
+  );
+  return row;
+}
+
+/**
  * When a refund first reached each status, oldest first (S9-06). Uses
  * refund_events_refund_created_idx.
  * @param {string} refundId

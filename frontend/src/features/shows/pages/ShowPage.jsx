@@ -10,6 +10,7 @@ import { useShowReservation } from '@/features/reservations/hooks/useShowReserva
 import { getSeatMap, getShow } from '../api/showsApi';
 import { ShowSeatMap } from '../components/ShowSeatMap';
 import { localDate, localTime } from '../format';
+import { useLiveSeatMap } from '../hooks/useLiveSeatMap';
 
 const NOT_FOUND_CODES = ['SHOW_NOT_FOUND', 'VALIDATION_ERROR'];
 // A 404 (unknown show, archived movie) or 400 (malformed id) will not change on retry.
@@ -17,7 +18,8 @@ const retry = (count, error) => !NOT_FOUND_CODES.includes(getErrorCode(error)) &
 
 /**
  * Show details and its seat map (S4-10). Customers pick seats and hold them here (S6-07): the
- * map is the only source of availability; the hold and its countdown come from the server.
+ * map is the only source of availability; the hold and its countdown come from the server. For
+ * signed-in visitors the map follows other people's holds and bookings live (S10-03).
  */
 export function ShowPage() {
   const { showId } = useParams();
@@ -34,6 +36,7 @@ export function ShowPage() {
     queryFn: () => getSeatMap(showId),
     retry,
   });
+  useLiveSeatMap(showId, { enabled: status === 'authenticated' && show.isSuccess, seatMap });
 
   if (show.isPending) return <p>Loading…</p>;
   if (show.isError) {

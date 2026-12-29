@@ -1,4 +1,5 @@
-// Requires `Authorization: Bearer <access token>`. On success sets req.auth = { userId, role }.
+// Requires `Authorization: Bearer <access token>`. On success sets
+// req.auth = { userId, role, expiresAt }.
 // The role in the token can be up to 15 minutes old (D13); routes that must see the current
 // role read the user from the database. Role checks: authorize() in ./authorize.js.
 import { verifyAccessToken } from '../modules/auth/accessToken.js';

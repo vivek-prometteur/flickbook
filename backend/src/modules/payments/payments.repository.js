@@ -102,6 +102,21 @@ export async function findIdByBooking(bookingId) {
 }
 
 /**
+ * Who paid and for what (S10-04). Read-only join of reservations, as in findPaymentOfUser.
+ * @param {string} paymentId
+ * @returns {Promise<{ userId: string, showId: string, bookingId: string | null } | undefined>}
+ */
+export async function findPaymentContext(paymentId) {
+  const [row] = await sequelize.query(
+    `SELECT r.user_id AS "userId", r.show_id AS "showId", p.booking_id AS "bookingId"
+     FROM payments p JOIN reservations r ON r.id = p.reservation_id
+     WHERE p.id = :paymentId`,
+    { replacements: { paymentId }, type: QueryTypes.SELECT },
+  );
+  return row;
+}
+
+/**
  * Links a locked SUCCEEDED payment to the booking it paid for (R1). The database accepts only the
  * booking of the payment's own reservation, and one payment per booking.
  * @param {string} paymentId

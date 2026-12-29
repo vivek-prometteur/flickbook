@@ -18,7 +18,10 @@ export async function getShow(showId) {
   return data.data.show;
 }
 
-/** @returns {Promise<{ showId: string, bookable: boolean, seats: object[] }>} */
+/**
+ * `version`: the show's event number this map includes (S10-03, useLiveSeatMap).
+ * @returns {Promise<{ showId: string, bookable: boolean, version: number, seats: object[] }>}
+ */
 export async function getSeatMap(showId) {
   const { data } = await api.get(`/shows/${showId}/seats`);
   return data.data;

@@ -118,6 +118,23 @@ export const envSchema = z.object({
   OUTBOX_MAX_ATTEMPTS: z.coerce.number().int().min(1).max(50).default(10),
   OUTBOX_BACKOFF_MS: z.coerce.number().int().min(100).max(600000).default(2000),
 
+  // Email (S10-04, R13). Optional outside production: without it mail goes to the local Mailpit
+  // (smtp://localhost:1025). Credentials go in the URL: smtps://user:password@host:465.
+  SMTP_URL: z
+    .string()
+    .trim()
+    .optional()
+    .transform((value) => value || undefined)
+    .pipe(z.url({ protocol: /^smtps?$/ }).optional()),
+  MAIL_FROM: z.string().trim().min(1).default('FlickBook <no-reply@flickbook.test>'),
+  // Longest wait for each step of talking to the mail server.
+  SMTP_TIMEOUT_MS: z.coerce.number().int().min(100).max(30000).default(10000),
+  // Notification sender: how often it looks for due emails; attempts in all before one is FAILED;
+  // first retry wait (doubles each time, at most 1 hour). The defaults keep trying for ~3 hours.
+  NOTIFICATION_SEND_EVERY_MS: z.coerce.number().int().min(500).max(600000).default(5000),
+  NOTIFICATION_MAX_ATTEMPTS: z.coerce.number().int().min(1).max(50).default(10),
+  NOTIFICATION_BACKOFF_MS: z.coerce.number().int().min(100).max(3600000).default(30000),
+
   // Payments (S7). Razorpay TEST keys only: a live key is refused (real-money payments are out
   // of scope before a security/compliance review, CLAUDE.md §2). Optional outside production:
   // without them POST /payments/orders answers 503 and writes nothing.
@@ -193,6 +210,13 @@ const configSchema = envSchema.superRefine((config, ctx) => {
       code: 'custom',
       path: ['RAZORPAY_KEY_ID'],
       message: 'Razorpay keys are required in production',
+    });
+  }
+  if (config.NODE_ENV === 'production' && !config.SMTP_URL) {
+    ctx.addIssue({
+      code: 'custom',
+      path: ['SMTP_URL'],
+      message: 'A mail server is required in production',
     });
   }
   if (config.NODE_ENV === 'production' && !config.RAZORPAY_WEBHOOK_SECRET) {

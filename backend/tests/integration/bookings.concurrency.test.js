@@ -132,10 +132,11 @@ async function stateOf({ reservationId, showId }) {
      WHERE p.reservation_id = :reservationId`,
     { reservationId },
   );
+  // Not the holds' own events (S10-02): this is about what a confirmation or expiry writes.
   const events = await sql(
     `SELECT event_type AS "type" FROM outbox_events
      WHERE payload ->> 'reservationId' = :reservationId
-        OR (aggregate_type = 'show' AND aggregate_id = :showId)
+        OR (aggregate_type = 'show' AND aggregate_id = :showId AND event_type <> 'seat:reserved')
      ORDER BY event_type`,
     { reservationId, showId },
   );

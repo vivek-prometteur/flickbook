@@ -100,6 +100,36 @@ export async function deleteShowSeatsOfShows(showIds, transaction) {
   await ShowSeat.destroy({ where: { showId: showIds }, transaction });
 }
 
+/**
+ * Takes the show's next event number (S10-02) and keeps its row locked until the transaction ends.
+ * @param {string} showId
+ * @param {import('sequelize').Transaction} transaction
+ * @returns {Promise<number>}
+ */
+export async function nextEventVersion(showId, transaction) {
+  const [row] = await sequelize.query(
+    `INSERT INTO show_event_versions AS v (show_id, version) VALUES (:showId, 1)
+     ON CONFLICT (show_id) DO UPDATE SET version = v.version + 1
+     RETURNING version`,
+    { replacements: { showId }, type: QueryTypes.SELECT, transaction },
+  );
+  return row.version;
+}
+
+/**
+ * The database clock now, as text with its full precision. Unlike now(), which is the
+ * transaction's start, it is not before a lock this transaction waited for.
+ * @param {import('sequelize').Transaction} transaction
+ * @returns {Promise<string>}
+ */
+export async function readClock(transaction) {
+  const [row] = await sequelize.query('SELECT CAST(clock_timestamp() AS text) AS "at"', {
+    type: QueryTypes.SELECT,
+    transaction,
+  });
+  return row.at;
+}
+
 // Seat claims (S5-03, R2, CLAUDE.md §4.2). All run in the reservation transaction.
 
 // Request-time expiry (S5-08, R2, CLAUDE.md §4.2): a seat RESERVED by an ACTIVE reservation whose
@@ -274,12 +304,12 @@ export async function completeEndedShows(limit, transaction) {
  * across shows it is one fixed order, so a batch (the S6-04 sweeper) cannot lock in a cycle.
  * @param {string[]} reservationIds At least one.
  * @param {import('sequelize').Transaction} transaction
- * @returns {Promise<Array<{ id: string }>>}
+ * @returns {Promise<Array<{ id: string, showId: string, seatId: string }>>}
  */
 export function lockShowSeatsHeldBy(reservationIds, transaction) {
   return sequelize.query(
     `
-    SELECT id FROM show_seats
+    SELECT id, show_id AS "showId", seat_id AS "seatId" FROM show_seats
     WHERE reservation_id IN (:reservationIds) AND status = 'RESERVED'
     ORDER BY show_id, seat_id
     FOR UPDATE
@@ -313,12 +343,12 @@ export async function markSeatsAvailable(showSeatIds, reservationIds, transactio
  * Locks the show_seats BOOKED through a reservation FOR UPDATE in seat_id order (S9-02).
  * @param {string} reservationId
  * @param {import('sequelize').Transaction} transaction
- * @returns {Promise<Array<{ id: string, seatId: string }>>}
+ * @returns {Promise<Array<{ id: string, showId: string, seatId: string }>>}
  */
 export function lockSeatsBookedBy(reservationId, transaction) {
   return sequelize.query(
     `
-    SELECT id, seat_id AS "seatId" FROM show_seats
+    SELECT id, show_id AS "showId", seat_id AS "seatId" FROM show_seats
     WHERE reservation_id = :reservationId AND status = 'BOOKED'
     ORDER BY seat_id
     FOR UPDATE
@@ -503,6 +533,8 @@ export function findBookableShowsForMovie({ movieId, cityId, date, startsAfter }
  * show_seats status and price snapshot; disabled seats have neither (null). The layout version is
  * taken from the show's own seats, not the screen's current one, so a later layout change cannot
  * mix two layouts. Empty if the show has no seats. Selects no holder or booking column.
+ * `version` (the same on every row) is the show's event number these seats include (S10-02); it
+ * must stay in this statement, so that both come from one snapshot.
  * @param {string} showId
  */
 export function findSeatMap(showId) {
@@ -518,7 +550,9 @@ export function findSeatMap(showId) {
     SELECT se.id AS "seatId", se.row_label AS "rowLabel", se.seat_number AS "seatNumber",
            se.grid_row AS "gridRow", se.grid_col AS "gridCol", se.category,
            se.is_disabled AS "isDisabled", ${EFFECTIVE_SEAT_STATUS} AS status,
-           ss.price_paise AS "pricePaise"
+           ss.price_paise AS "pricePaise",
+           COALESCE((SELECT v.version FROM show_event_versions v WHERE v.show_id = :showId), 0)
+             AS version
     FROM layout l
     JOIN seats se ON se.screen_id = l.screen_id AND se.layout_version = l.layout_version
     LEFT JOIN show_seats ss ON ss.show_id = :showId AND ss.seat_id = se.id

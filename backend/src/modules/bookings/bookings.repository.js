@@ -54,6 +54,34 @@ export async function findBookingOfUser(bookingId, userId) {
 }
 
 /**
+ * One booking, whoever owns it (S10-04); not for a customer's request.
+ * @param {string} bookingId
+ */
+export async function findBooking(bookingId) {
+  const [row] = await sequelize.query(
+    `SELECT id, reference, user_id AS "userId", show_id AS "showId", status,
+            total_paise AS "totalPaise"
+     FROM bookings WHERE id = :bookingId`,
+    { replacements: { bookingId }, type: QueryTypes.SELECT },
+  );
+  return row;
+}
+
+/**
+ * A show's CONFIRMED bookings made before an instant (S10-06). Uses bookings_show_status_idx.
+ * @param {{ showId: string, createdBefore: string }} params
+ * @returns {Promise<Array<{ id: string, userId: string }>>}
+ */
+export function findConfirmedBookingsOfShow({ showId, createdBefore }) {
+  return sequelize.query(
+    `SELECT id, user_id AS "userId" FROM bookings
+     WHERE show_id = :showId AND status = 'CONFIRMED'
+       AND created_at < CAST(:createdBefore AS timestamptz)`,
+    { replacements: { showId, createdBefore }, type: QueryTypes.SELECT },
+  );
+}
+
+/**
  * A booking's seats as sold (snapshots), rows A..Z then AA.., by seat number.
  * @param {string} bookingId
  * @returns {Promise<Array<{ rowLabel: string, seatNumber: number, category: string,

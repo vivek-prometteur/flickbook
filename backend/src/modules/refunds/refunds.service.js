@@ -74,6 +74,17 @@ export async function hasRefund(paymentId, transaction) {
   return refundsRepository.existsForPayment(paymentId, transaction);
 }
 
+/**
+ * For a notification (S10-05).
+ * @param {string} refundId
+ * @returns {Promise<{ paymentId: string, reason: string, amountPaise: number }>}
+ */
+export async function describeRefund(refundId) {
+  const refund = await refundsRepository.findById(refundId);
+  if (!refund) throw new Error(`Unknown refund ${refundId}`);
+  return refund;
+}
+
 /** What a stored status means to the customer. Retries are our business, not theirs. */
 const TIMELINE_STEPS = Object.freeze({
   [RefundStatus.PENDING]: 'REQUESTED',

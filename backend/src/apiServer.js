@@ -7,6 +7,7 @@ import { closeRedis, connectRedis, pingRedis, redisCache, redisQueue } from './c
 import { createApp } from './app.js';
 import { closeQueues } from './shared/queue/queues.js';
 import { registerGracefulShutdown } from './shared/utils/gracefulShutdown.js';
+import { startSocketServer } from './sockets/socketServer.js';
 
 async function main() {
   await connectRedis(logger);
@@ -25,18 +26,21 @@ async function main() {
   // Must exceed the host load balancer's idle timeout to avoid dropped keep-alive requests.
   server.keepAliveTimeout = 65_000;
   server.headersTimeout = 66_000;
+  const sockets = startSocketServer({ httpServer: server, logger });
 
   registerGracefulShutdown({
     logger,
     timeoutMs: env.SHUTDOWN_TIMEOUT_MS,
     steps: [
       {
-        // Stop accepting connections and wait for in-flight requests to finish.
+        // Stop accepting connections, then drop the open sockets (they would keep the server open
+        // for ever; the clients reconnect elsewhere) and wait for in-flight requests to finish.
         name: 'http',
         run: () =>
           new Promise((resolve, reject) => {
             server.close((error) => (error ? reject(error) : resolve()));
             server.closeIdleConnections();
+            sockets.close();
           }),
       },
       { name: 'queues', run: closeQueues },

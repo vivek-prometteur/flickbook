@@ -514,6 +514,21 @@ paths:
         at request time, not cached. A seat whose hold has passed its `expiresAt` is
         `AVAILABLE` at once, without waiting for any background job. Same 404s as
         `GET /shows/{showId}`.
+
+        **Live updates (Socket.IO, path `/socket.io`, WebSocket transport only).** Connect with
+        `auth: { token: <access token> }`; a missing or expired token gives `connect_error` with
+        `data.code` `UNAUTHENTICATED`, and the server disconnects when the token expires. Then
+        emit `show:join` `{ showId }` (at most 5 shows per connection; `show:leave` ends it). It
+        is acknowledged with `{ ok: true }` or `{ ok: false, error: { code, message } }`: codes
+        `VALIDATION_ERROR`, `SHOW_NOT_FOUND`, `TOO_MANY_SHOWS_WATCHED`, `INTERNAL_ERROR`. Events:
+        - `seat:reserved`, `seat:booked`, `seat:released`: `{ showId, seatIds, status, version }`
+          with status `RESERVED`, `BOOKED`, `AVAILABLE`;
+        - `show:cancelled`: `{ showId, status, version }`.
+
+        Events are hints that data changed, sent after the change is committed; they can be
+        repeated, reordered or lost. Compare their `version` with the one of this response: not
+        higher = already included, exactly one higher = the next change, more = some were missed,
+        so read this endpoint again. Also read it again after every connect and join.
       operationId: getShowSeatMap
       parameters:
         - name: showId
@@ -2539,12 +2554,16 @@ components:
 
     SeatMap:
       type: object
-      required: [showId, bookable, seats]
+      required: [showId, bookable, version, seats]
       properties:
         showId: { type: string, format: uuid }
         bookable:
           type: boolean
           description: SCHEDULED and before the booking cutoff, at request time.
+        version:
+          type: integer
+          minimum: 0
+          description: Number of the last live event these seats include (see the endpoint).
         seats:
           type: array
           items: { $ref: '#/components/schemas/SeatMapSeat' }

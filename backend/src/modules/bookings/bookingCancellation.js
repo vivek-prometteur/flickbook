@@ -65,21 +65,12 @@ function cancelOnce({ userId, bookingId }) {
     }
 
     // Subtotal only (D8). Tax is 0 while GST is deferred (D9); refunding it needs a decision.
-    const { seatIds, refundId } = await cancelLockedBooking(
+    const refundId = await cancelLockedBooking(
       {
         booking,
         payment,
         amountPaise: booking.subtotalPaise,
         reason: refundsService.RefundReason.BOOKING_CANCELLED,
-      },
-      transaction,
-    );
-    await outboxService.addEvent(
-      {
-        aggregateType: 'show',
-        aggregateId: booking.showId,
-        eventType: outboxService.OutboxEventType.SEAT_RELEASED,
-        payload: { showId: booking.showId, seatIds, status: 'AVAILABLE' },
       },
       transaction,
     );
@@ -94,7 +85,7 @@ function cancelOnce({ userId, bookingId }) {
  * @param {{ booking: { id: string, reservationId: string, showId: string, status: string },
  *   payment: object, amountPaise: number, reason: string }} params
  * @param {import('sequelize').Transaction} transaction
- * @returns {Promise<{ seatIds: string[], refundId: string }>} seatIds: physical seats released
+ * @returns {Promise<string>} the refund id
  */
 export async function cancelLockedBooking({ booking, payment, amountPaise, reason }, transaction) {
   const decision = decideBookingTransition(booking.status, BookingStatus.CANCELLED);
@@ -117,5 +108,5 @@ export async function cancelLockedBooking({ booking, payment, amountPaise, reaso
     },
     transaction,
   );
-  return { seatIds, refundId: refund.id };
+  return refund.id;
 }

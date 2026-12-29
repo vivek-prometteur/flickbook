@@ -71,6 +71,8 @@ export const ErrorCodes = Object.freeze({
   IDEMPOTENCY_REQUEST_IN_PROGRESS: 'IDEMPOTENCY_REQUEST_IN_PROGRESS',
   // Lock contention (S5-06)
   RESOURCE_BUSY: 'RESOURCE_BUSY',
+  // Sockets (S10-01)
+  TOO_MANY_SHOWS_WATCHED: 'TOO_MANY_SHOWS_WATCHED',
   // Background jobs (S6-01)
   QUEUE_UNAVAILABLE: 'QUEUE_UNAVAILABLE',
 });

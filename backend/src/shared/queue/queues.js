@@ -22,6 +22,9 @@ export const QueueNames = Object.freeze({
   // The refund worker's runs (S9-03). Its own queue: gateway calls can be slow, and many refunds
   // at once (a cancelled show) must not hold up the maintenance jobs.
   REFUNDS: 'refunds',
+  // The notification sender's runs (S10-04). Its own queue: a slow mail server holds up nothing
+  // else.
+  NOTIFICATIONS: 'notifications',
 });
 
 // Job names inside the queues; the worker picks the handler by name (workers.js).
@@ -48,6 +51,8 @@ export const JobNames = Object.freeze({
   PROCESS_REFUNDS: 'process-refunds',
   // REFUNDS: no data, from the Job Scheduler SchedulerIds.REFUND_RECONCILIATION (S9-04).
   RECONCILE_REFUNDS: 'reconcile-refunds',
+  // NOTIFICATIONS: no data, from the Job Scheduler SchedulerIds.NOTIFICATION_SENDING (S10-04).
+  SEND_NOTIFICATIONS: 'send-notifications',
 });
 
 // Job Scheduler ids (BullMQ upserts by id, so registering again on every worker start keeps one).
@@ -60,6 +65,7 @@ export const SchedulerIds = Object.freeze({
   OUTBOX_PUBLISHER: 'outbox-publisher',
   REFUND_PROCESSING: 'refund-processing',
   REFUND_RECONCILIATION: 'refund-reconciliation',
+  NOTIFICATION_SENDING: 'notification-sending',
 });
 
 /** One processing job per stored webhook (S7-06); a second add with the same id is ignored. */

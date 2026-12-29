@@ -37,7 +37,7 @@ function cancelBookingOfCancelledShow(bookingId) {
         const booking = await bookingsRepository.lockBookingOfCancelledShow(bookingId, transaction);
         if (!booking) return null;
         const payment = await paymentsService.lockPaymentOfBooking(booking.id, transaction);
-        const { refundId } = await cancelLockedBooking(
+        return cancelLockedBooking(
           {
             booking,
             payment,
@@ -46,7 +46,6 @@ function cancelBookingOfCancelledShow(bookingId) {
           },
           transaction,
         );
-        return refundId;
       }),
     {
       label: 'bookings:cancel-of-show',

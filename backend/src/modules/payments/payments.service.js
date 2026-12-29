@@ -392,6 +392,17 @@ export async function getPaymentIdOfBooking(bookingId) {
 }
 
 /**
+ * For a notification (S10-04): who paid, for which show, and the booking if it became one.
+ * @param {string} paymentId
+ * @returns {Promise<{ userId: string, showId: string, bookingId: string | null }>}
+ */
+export async function getPaymentContext(paymentId) {
+  const context = await paymentsRepository.findPaymentContext(paymentId);
+  if (!context) throw new Error(`Unknown payment ${paymentId}`);
+  return context;
+}
+
+/**
  * Razorpay's id of a captured payment, for sending its refund (S9-03).
  * @param {string} paymentId
  * @returns {Promise<string>}

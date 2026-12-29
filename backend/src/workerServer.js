@@ -27,6 +27,12 @@ import {
   registerRefundProcessing,
   registerRefundReconciliation,
 } from './modules/refunds/refunds.jobs.js';
+import {
+  notificationHandlers,
+  registerNotificationSending,
+} from './modules/notifications/notifications.jobs.js';
+import { createOutboxSubscribers } from './outboxSubscribers.js';
+import { createShowBroadcaster } from './sockets/showBroadcaster.js';
 import { startWorkers } from './shared/queue/workers.js';
 import { registerGracefulShutdown } from './shared/utils/gracefulShutdown.js';
 import { withTimeout } from './shared/utils/withTimeout.js';
@@ -36,10 +42,7 @@ const logger = createLogger({ service: 'worker' });
 // Longest the worker waits at start to register its Job Schedulers on the queue Redis.
 const SCHEDULER_REGISTER_TIMEOUT_MS = 10000;
 
-// Who listens to outbox events: event type → subscribers, each idempotent by event.id (S8-05).
-// None yet: Socket.IO events come with S10-02, notifications with S10-04. Until then events are
-// marked PUBLISHED without a delivery, so those features do not start with a backlog of old news.
-const outboxSubscribers = {};
+const outboxSubscribers = createOutboxSubscribers({ broadcast: createShowBroadcaster() });
 
 // Queue → { jobName: handler }.
 const handlers = {
@@ -53,6 +56,7 @@ const handlers = {
   [QueueNames.PAYMENT_WEBHOOKS]: paymentWebhookHandlers,
   [QueueNames.OUTBOX]: createOutboxHandlers(outboxSubscribers),
   [QueueNames.REFUNDS]: refundHandlers,
+  [QueueNames.NOTIFICATIONS]: notificationHandlers,
 };
 
 async function main() {
@@ -70,6 +74,7 @@ async function main() {
       registerOutboxPublisher(),
       registerRefundProcessing(),
       registerRefundReconciliation(),
+      registerNotificationSending(),
     ]),
     SCHEDULER_REGISTER_TIMEOUT_MS,
     'job scheduler registration',

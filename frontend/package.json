@@ -36,6 +36,7 @@
     "react-dom": "^19.3.1",
     "react-hook-form": "^7.93.0",
     "react-router": "^8.5.4",
+    "socket.io-client": "^4.8.4",
     "tailwind-merge": "^3.7.3",
     "zod": "^4.6.7"
   }

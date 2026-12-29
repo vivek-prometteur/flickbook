@@ -171,6 +171,9 @@ export async function cleanupSeeded() {
     const reservations = await sql(`SELECT id FROM reservations WHERE user_id IN (:users)`, params);
     const expiryQueue = getQueue(QueueNames.RESERVATION_EXPIRY);
     await Promise.all(reservations.map(({ id }) => expiryQueue.remove(reservationExpiryJobId(id))));
+    await sequelize.query(`DELETE FROM notifications WHERE user_id IN (:users)`, {
+      replacements: params,
+    });
     const payments = `SELECT p.id FROM payments p JOIN reservations r ON r.id = p.reservation_id
                       WHERE r.user_id IN (:users)`;
     await sequelize.query(`DELETE FROM payment_events WHERE payment_id IN (${payments})`, {

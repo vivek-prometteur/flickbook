@@ -24,7 +24,7 @@ export function signAccessToken(user) {
  * Verifies signature, algorithm, issuer, audience and expiry. Throws (jsonwebtoken errors) when
  * any check fails. The algorithm is pinned so a token signed with "none" or RS256 is rejected.
  * @param {string} token
- * @returns {{ userId: string, role: string }}
+ * @returns {{ userId: string, role: string, expiresAt: number }} expiresAt in epoch ms
  */
 export function verifyAccessToken(token) {
   const payload = jwt.verify(token, env.JWT_ACCESS_SECRET, {
@@ -32,5 +32,5 @@ export function verifyAccessToken(token) {
     issuer: ISSUER,
     audience: AUDIENCE,
   });
-  return { userId: payload.sub, role: payload.role };
+  return { userId: payload.sub, role: payload.role, expiresAt: payload.exp * 1000 };
 }
