@@ -3,7 +3,8 @@ import * as outboxRepository from './outbox.repository.js';
 /** Event types written to the outbox. The seat and show ones are the S10-02 Socket.IO names. */
 export const OutboxEventType = Object.freeze({
   BOOKING_CONFIRMED: 'booking:confirmed', // { bookingId, reservationId, showId }
-  BOOKING_CANCELLED: 'booking:cancelled', // { bookingId, showId, refundId }
+  BOOKING_CANCELLED: 'booking:cancelled', // { bookingId, showId, refundId, reason }
+  SHOW_CANCELLED: 'show:cancelled', // { showId, status, version }
   SEAT_BOOKED: 'seat:booked', // { showId, seatIds, status }
   SEAT_RELEASED: 'seat:released', // { showId, seatIds, status }
   REFUND_INITIATED: 'refund:initiated', // { refundId, paymentId, reservationId }

@@ -34,6 +34,7 @@ import { bookableStartsAfter, bookingClosesAt } from '../../shared/utils/booking
 import { setLockTimeout, withLockRetry } from '../../shared/utils/lockRetry.js';
 import * as audit from '../audit/audit.service.js';
 import * as moviesService from '../movies/movies.service.js';
+import * as outboxService from '../outbox/outbox.service.js';
 import * as screensService from '../screens/screens.service.js';
 import * as theatresService from '../theatres/theatres.service.js';
 import * as showsRepository from './shows.repository.js';
@@ -42,6 +43,13 @@ import { ShowSeatStatus, ShowStatus, canTransitionShow } from './show.model.js';
 
 export { ShowStatus, canTransitionShow } from './show.model.js';
 export { bookingClosesAt } from '../../shared/utils/bookingCutoff.js';
+
+const versionConflict = () =>
+  new AppError({
+    code: ErrorCodes.SHOW_VERSION_CONFLICT,
+    status: 409,
+    message: 'This show was changed by someone else; reload it and try again',
+  });
 
 const LOCAL_FORMAT = "yyyy-MM-dd'T'HH:mm";
 
@@ -298,13 +306,7 @@ export async function rescheduleShow(
     return await sequelize.transaction(async (transaction) => {
       const show = await showsRepository.findShowByIdForUpdate(showId, transaction);
       if (!show) throw showNotFound();
-      if (show.version !== version) {
-        throw new AppError({
-          code: ErrorCodes.SHOW_VERSION_CONFLICT,
-          status: 409,
-          message: 'This show was changed by someone else; reload it and try again',
-        });
-      }
+      if (show.version !== version) throw versionConflict();
       if (!isBookable(show, now)) {
         throw new AppError({
           code: ErrorCodes.SHOW_NOT_EDITABLE,
@@ -357,6 +359,83 @@ export async function rescheduleShow(
     if (error instanceof ExclusionConstraintError) throw overlapError(error);
     throw error;
   }
+}
+
+/**
+ * Admin cancellation (S9-05; spec §11.1, 12.5.3; D10). One short transaction: the show is
+ * CANCELLED (final), version + 1, with an audit row (reason required) and outbox
+ * `show:cancelled`. The FOR UPDATE lock waits for holds and confirmations in progress (FOR SHARE);
+ * from the commit on neither is possible and the screen's slot is free. Its holds and bookings are
+ * ended and refunded in the worker (bookings/showCancellation.js), however many there are.
+ * - Already cancelled → returned as it is, nothing written, so a repeated request is safe.
+ * - Changed since the admin read it → 409 SHOW_VERSION_CONFLICT.
+ * - Started, or COMPLETED → 409 SHOW_NOT_CANCELLABLE. The booking cutoff does not matter.
+ * @param {{ actorUserId: string, showId: string, version: number, reason: string,
+ *   requestId?: string }} params
+ * @param {{ now?: () => DateTime }} [options] Injected clock, read once the lock is held.
+ */
+export async function cancelShow(
+  { actorUserId, showId, version, reason, requestId },
+  { now = DateTime.now } = {},
+) {
+  const { show, prices } = await withLockRetry(
+    () =>
+      sequelize.transaction(async (transaction) => {
+        await setLockTimeout(transaction, env.DB_LOCK_TIMEOUT_MS);
+        const current = await showsRepository.findShowByIdForUpdate(showId, transaction);
+        if (!current) throw showNotFound();
+        const currentPrices = await showsRepository.findPrices(showId, transaction);
+        if (current.status === ShowStatus.CANCELLED) {
+          return { show: current, prices: currentPrices };
+        }
+        if (current.version !== version) throw versionConflict();
+        const started = DateTime.fromJSDate(current.startTime) <= now();
+        if (started || !canTransitionShow(current.status, ShowStatus.CANCELLED)) {
+          throw new AppError({
+            code: ErrorCodes.SHOW_NOT_CANCELLABLE,
+            status: 409,
+            message: 'Only a scheduled show that has not started can be cancelled',
+          });
+        }
+        const before = { status: current.status, version: current.version };
+        const updated = await showsRepository.updateShow(
+          current,
+          { status: ShowStatus.CANCELLED, version: current.version + 1 },
+          transaction,
+        );
+        const after = { status: updated.status, version: updated.version };
+        await audit.record(
+          {
+            actor: audit.userActor(actorUserId),
+            action: audit.AuditActions.SHOW_CANCELLED,
+            entity: { type: audit.AuditEntities.SHOW, id: showId },
+            before,
+            after,
+            reason,
+            requestId,
+          },
+          { transaction },
+        );
+        await outboxService.addEvent(
+          {
+            aggregateType: 'show',
+            aggregateId: showId,
+            eventType: outboxService.OutboxEventType.SHOW_CANCELLED,
+            payload: { showId, ...after },
+          },
+          transaction,
+        );
+        return { show: updated, prices: currentPrices };
+      }),
+    {
+      label: 'shows:cancel',
+      retries: env.DB_LOCK_RETRY_MAX,
+      baseDelayMs: env.DB_LOCK_RETRY_BASE_DELAY_MS,
+    },
+  );
+  const screen = await screensService.getScreen(show.screenId);
+  const theatre = await theatresService.getTheatre(screen.theatreId);
+  return toShow(show, { theatreId: theatre.id, timezone: theatre.timezone, prices });
 }
 
 /** Most shows listed by listShowsOfScreen (weeks of shows on one screen). */
@@ -669,19 +748,6 @@ export async function claimSeatsForReservation(showSeatIds, reservationId, trans
 }
 
 /**
- * For booking confirmation (S8-02): locks the show FOR SHARE, so it cannot be cancelled,
- * rescheduled or get a new layout meanwhile, and tells whether it is still SCHEDULED. The booking
- * cutoff and an archived movie do not matter here: they stop new holds, not one being paid.
- * @param {string} showId
- * @param {import('sequelize').Transaction} transaction
- * @returns {Promise<boolean>}
- */
-export async function lockScheduledShow(showId, transaction) {
-  const show = await showsRepository.lockShowForShare(showId, transaction);
-  return show?.status === ShowStatus.SCHEDULED;
-}
-
-/**
  * Locks the seats a reservation still holds (RESERVED by it) FOR UPDATE in seat_id order, with
  * their labels (S8-02). Seats released or taken over by a newer hold are not returned; the
  * caller compares with the reservation's seat lines.
@@ -709,8 +775,9 @@ export async function bookSeatsOfReservation(showSeatIds, reservationId, transac
 }
 
 /**
- * For a booking cancellation (S9-02): locks the show FOR SHARE, so it cannot be cancelled or
- * rescheduled meanwhile, and returns it in any status.
+ * For a booking confirmation (S8-02) or cancellation (S9-02): locks the show FOR SHARE, so it
+ * cannot be cancelled, rescheduled or get a new layout meanwhile, and returns it in any status.
+ * The booking cutoff and an archived movie do not matter here: they stop new holds only.
  * @param {string} showId
  * @param {import('sequelize').Transaction} transaction
  * @returns {Promise<{ id: string, status: string, startTime: Date }>}

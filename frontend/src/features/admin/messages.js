@@ -22,6 +22,8 @@ export const ADMIN_MESSAGES = {
   SHOW_VERSION_CONFLICT:
     'Someone else changed this show. Cancel, then try again on the fresh list.',
   SHOW_NOT_EDITABLE: 'Booking for this show has closed, so it can no longer be rescheduled.',
+  SHOW_NOT_CANCELLABLE: 'This show has already started or ended, so it cannot be cancelled.',
+  RESOURCE_BUSY: 'The system is busy. Please try again in a moment.',
   LAYOUT_HAS_ACTIVE_SEATS:
     'An upcoming show has seats held or booked, so the layout cannot change now.',
   QUEUE_UNAVAILABLE: 'The job queue cannot be reached right now. Try again shortly.',

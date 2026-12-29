@@ -109,6 +109,8 @@ export const envSchema = z.object({
   RESERVATION_SWEEP_MAX_BATCHES: z.coerce.number().int().min(1).max(100).default(20),
   // Show lifecycle job (S6-05): how often ended SCHEDULED shows are marked COMPLETED.
   SHOW_LIFECYCLE_EVERY_MS: z.coerce.number().int().min(10000).max(3600000).default(300000),
+  // Cancelled shows (S9-05): how often their remaining holds and bookings are ended and refunded.
+  SHOW_CANCELLATION_EVERY_MS: z.coerce.number().int().min(1000).max(600000).default(10000),
 
   // Outbox publisher (S8-05): how often it looks for due events; attempts in all before an event
   // is FAILED; first retry wait (doubles each time, at most 10 minutes).

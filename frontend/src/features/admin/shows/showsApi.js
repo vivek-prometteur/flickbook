@@ -20,3 +20,9 @@ export async function rescheduleShow(showId, values) {
   const { data } = await api.patch(`/admin/shows/${showId}`, values);
   return data.data.show;
 }
+
+/** @param {string} showId @param {{ version: number, reason: string }} values */
+export async function cancelShow(showId, values) {
+  const { data } = await api.post(`/admin/shows/${showId}/cancel`, values);
+  return data.data.show;
+}

@@ -64,29 +64,13 @@ function cancelOnce({ userId, bookingId }) {
       });
     }
 
-    const seatIds = await showsService.releaseBookedSeats(booking.reservationId, transaction);
-    const lines = await bookingsRepository.cancelBooking(booking.id, transaction);
-    // Cannot happen; if our own rows disagree, roll back rather than release part of a booking.
-    if (seatIds.length === 0 || seatIds.length !== lines) {
-      throw new Error(`Cancelling booking: ${seatIds.length} booked seats, ${lines} seat lines`);
-    }
     // Subtotal only (D8). Tax is 0 while GST is deferred (D9); refunding it needs a decision.
-    const refund = await refundsService.requestRefund(
+    const { seatIds, refundId } = await cancelLockedBooking(
       {
+        booking,
         payment,
         amountPaise: booking.subtotalPaise,
         reason: refundsService.RefundReason.BOOKING_CANCELLED,
-      },
-      transaction,
-    );
-
-    const { OutboxEventType } = outboxService;
-    await outboxService.addEvent(
-      {
-        aggregateType: 'booking',
-        aggregateId: booking.id,
-        eventType: OutboxEventType.BOOKING_CANCELLED,
-        payload: { bookingId: booking.id, showId: booking.showId, refundId: refund.id },
       },
       transaction,
     );
@@ -94,11 +78,44 @@ function cancelOnce({ userId, bookingId }) {
       {
         aggregateType: 'show',
         aggregateId: booking.showId,
-        eventType: OutboxEventType.SEAT_RELEASED,
+        eventType: outboxService.OutboxEventType.SEAT_RELEASED,
         payload: { showId: booking.showId, seatIds, status: 'AVAILABLE' },
       },
       transaction,
     );
-    return { paymentId: payment.id, refundId: refund.id };
+    return { paymentId: payment.id, refundId };
   });
+}
+
+/**
+ * Cancels a CONFIRMED booking the caller has locked, with its payment: seats released, booking and
+ * seat lines CANCELLED, PENDING refund of `amountPaise`, outbox `booking:cancelled`. The policy
+ * (whether, how much, why) is the caller's: the customer (S9-02) or a cancelled show (S9-05).
+ * @param {{ booking: { id: string, reservationId: string, showId: string, status: string },
+ *   payment: object, amountPaise: number, reason: string }} params
+ * @param {import('sequelize').Transaction} transaction
+ * @returns {Promise<{ seatIds: string[], refundId: string }>} seatIds: physical seats released
+ */
+export async function cancelLockedBooking({ booking, payment, amountPaise, reason }, transaction) {
+  const decision = decideBookingTransition(booking.status, BookingStatus.CANCELLED);
+  if (decision !== TransitionDecision.APPLY) {
+    throw new Error(`Booking ${booking.id} is ${booking.status} and cannot be cancelled`);
+  }
+  const seatIds = await showsService.releaseBookedSeats(booking.reservationId, transaction);
+  const lines = await bookingsRepository.cancelBooking(booking.id, transaction);
+  // Cannot happen; if our own rows disagree, roll back rather than release part of a booking.
+  if (seatIds.length === 0 || seatIds.length !== lines) {
+    throw new Error(`Cancelling booking: ${seatIds.length} booked seats, ${lines} seat lines`);
+  }
+  const refund = await refundsService.requestRefund({ payment, amountPaise, reason }, transaction);
+  await outboxService.addEvent(
+    {
+      aggregateType: 'booking',
+      aggregateId: booking.id,
+      eventType: outboxService.OutboxEventType.BOOKING_CANCELLED,
+      payload: { bookingId: booking.id, showId: booking.showId, refundId: refund.id, reason },
+    },
+    transaction,
+  );
+  return { seatIds, refundId: refund.id };
 }

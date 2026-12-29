@@ -9,8 +9,13 @@ import { applyServerError, errorMessage } from '@/lib/formErrors';
 import { formatPaise, localDate, localTime } from '@/features/shows/format';
 import { listMovies } from '../movies/moviesApi';
 import { ADMIN_MESSAGES } from '../messages';
-import { createShowSchema, rescheduleShowSchema, rupeesToPaise } from './showSchemas';
-import { createShow, listScreenShows, rescheduleShow } from './showsApi';
+import {
+  cancelShowSchema,
+  createShowSchema,
+  rescheduleShowSchema,
+  rupeesToPaise,
+} from './showSchemas';
+import { cancelShow, createShow, listScreenShows, rescheduleShow } from './showsApi';
 
 function FormError({ errors }) {
   if (!errors.root?.server) return null;
@@ -169,6 +174,49 @@ function RescheduleForm({ show, onDone, onCancel }) {
   );
 }
 
+/** Reason + confirmation (S9-05). Final; the server refunds every booking in full. */
+function CancelShowForm({ show, onDone, onClose }) {
+  const {
+    register,
+    handleSubmit,
+    setError,
+    formState: { errors, isSubmitting },
+  } = useForm({ resolver: zodResolver(cancelShowSchema), defaultValues: { reason: '' } });
+
+  const onSubmit = async (values) => {
+    try {
+      await cancelShow(show.id, { version: show.version, ...values });
+      await onDone();
+    } catch (error) {
+      applyServerError(error, setError, ['reason'], ADMIN_MESSAGES);
+    }
+  };
+
+  return (
+    <form noValidate onSubmit={handleSubmit(onSubmit)} className="max-w-xl space-y-4 py-2">
+      <FormError errors={errors} />
+      <p className="text-sm">
+        This cannot be undone. All holds end and every booking is cancelled and refunded in full,
+        including the convenience fee.
+      </p>
+      <FormField
+        id={`cancel-reason-${show.id}`}
+        label="Reason (kept in the audit log)"
+        error={errors.reason}
+        registration={register('reason')}
+      />
+      <div className="flex gap-2">
+        <Button type="submit" variant="destructive" disabled={isSubmitting}>
+          {isSubmitting ? 'Cancelling…' : 'Yes, cancel this show'}
+        </Button>
+        <Button type="button" variant="outline" onClick={onClose}>
+          Keep show
+        </Button>
+      </div>
+    </form>
+  );
+}
+
 function showLabel(show) {
   const prices = Object.entries(show.prices)
     .map(([category, paise]) => `${category} ${formatPaise(paise)}`)
@@ -188,6 +236,7 @@ function showLabel(show) {
 export function ScreenShows({ screen }) {
   const queryClient = useQueryClient();
   const [editing, setEditing] = useState(null); // null | 'new' | show id
+  const [cancelling, setCancelling] = useState(null); // null | show id
   const queryKey = ['admin', 'shows', screen.id];
   const shows = useQuery({ queryKey, queryFn: () => listScreenShows(screen.id) });
   const categories = [
@@ -197,7 +246,9 @@ export function ScreenShows({ screen }) {
   const refresh = async () => {
     await queryClient.invalidateQueries({ queryKey });
     setEditing(null);
+    setCancelling(null);
   };
+  const idle = editing === null && cancelling === null;
 
   return (
     <section className="space-y-4">
@@ -208,7 +259,7 @@ export function ScreenShows({ screen }) {
             not ended yet{shows.data?.[0] ? `, times in ${shows.data[0].timezone}` : ''}
           </span>
         </h2>
-        {editing === null && (
+        {idle && (
           <Button onClick={() => setEditing('new')} disabled={categories.length === 0}>
             Schedule a show
           </Button>
@@ -252,12 +303,27 @@ export function ScreenShows({ screen }) {
                       {prices} · v{show.version}
                     </p>
                   </div>
-                  {editing === null && show.bookable && (
-                    <Button variant="outline" onClick={() => setEditing(show.id)}>
-                      Reschedule
-                    </Button>
+                  {idle && show.status === 'SCHEDULED' && (
+                    <div className="flex gap-2">
+                      {show.bookable && (
+                        <Button variant="outline" onClick={() => setEditing(show.id)}>
+                          Reschedule
+                        </Button>
+                      )}
+                      {/* Refused by the server once the show has started. */}
+                      <Button variant="outline" onClick={() => setCancelling(show.id)}>
+                        Cancel show
+                      </Button>
+                    </div>
                   )}
                 </div>
+                {cancelling === show.id && (
+                  <CancelShowForm
+                    show={show}
+                    onDone={refresh}
+                    onClose={() => setCancelling(null)}
+                  />
+                )}
                 {editing === show.id && (
                   <RescheduleForm show={show} onDone={refresh} onCancel={() => setEditing(null)} />
                 )}

@@ -88,6 +88,43 @@ export async function lockBookingOfUser(bookingId, userId, transaction) {
 }
 
 /**
+ * Bookings still CONFIRMED on CANCELLED shows (S9-05), by id, after `afterId`. Read-only join of
+ * shows for the status.
+ * @param {{ afterId: string | null, limit: number }} params
+ * @returns {Promise<string[]>}
+ */
+export async function findBookingsOfCancelledShows({ afterId, limit }) {
+  const rows = await sequelize.query(
+    `SELECT b.id FROM bookings b JOIN shows s ON s.id = b.show_id
+     WHERE s.status = 'CANCELLED' AND b.status = 'CONFIRMED'
+       AND (CAST(:afterId AS uuid) IS NULL OR b.id > CAST(:afterId AS uuid))
+     ORDER BY b.id
+     LIMIT :limit`,
+    { replacements: { afterId, limit }, type: QueryTypes.SELECT },
+  );
+  return rows.map((row) => row.id);
+}
+
+/**
+ * Locks a booking FOR UPDATE if it is still CONFIRMED and its show is CANCELLED (S9-05). One that
+ * another transaction holds is skipped, not waited for.
+ * @param {string} bookingId
+ * @param {import('sequelize').Transaction} transaction
+ * @returns {Promise<{ id: string, reservationId: string, showId: string,
+ *   status: string } | undefined>}
+ */
+export async function lockBookingOfCancelledShow(bookingId, transaction) {
+  const [row] = await sequelize.query(
+    `SELECT b.id, b.reservation_id AS "reservationId", b.show_id AS "showId", b.status
+     FROM bookings b JOIN shows s ON s.id = b.show_id
+     WHERE b.id = :bookingId AND b.status = 'CONFIRMED' AND s.status = 'CANCELLED'
+     FOR UPDATE OF b SKIP LOCKED`,
+    { replacements: { bookingId }, type: QueryTypes.SELECT, transaction },
+  );
+  return row;
+}
+
+/**
  * Marks a locked CONFIRMED booking and its seat lines CANCELLED. The lines keep their snapshots
  * and leave the one-confirmed-booking-per-seat index (R2), so the seats can be sold again.
  * @param {string} bookingId

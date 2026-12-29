@@ -11,6 +11,7 @@ export const ConfirmOutcome = Object.freeze({
   // The reservation already has a booking, paid by another payment.
   ALREADY_BOOKED: 'ALREADY_BOOKED',
   // Expired (also when no job has marked it yet) or cancelled: a late payment (D5, R7).
+  // SHOW_NOT_SCHEDULED instead when the show was cancelled: that is what the customer is told.
   RESERVATION_ENDED: 'RESERVATION_ENDED',
   SHOW_NOT_SCHEDULED: 'SHOW_NOT_SCHEDULED',
   // Not every seat is still held by this reservation.
@@ -45,12 +46,13 @@ export async function confirmBooking({ reservation, payment }, transaction) {
   if (reservation.status === ReservationStatus.CONFIRMED) {
     return { outcome: ConfirmOutcome.ALREADY_BOOKED };
   }
+  const { ShowStatus } = showsService;
+  const show = await showsService.lockShow(reservation.showId, transaction);
+  if (show.status === ShowStatus.CANCELLED) return { outcome: ConfirmOutcome.SHOW_NOT_SCHEDULED };
   if (reservation.status !== ReservationStatus.ACTIVE) {
     return { outcome: ConfirmOutcome.RESERVATION_ENDED };
   }
-  if (!(await showsService.lockScheduledShow(reservation.showId, transaction))) {
-    return { outcome: ConfirmOutcome.SHOW_NOT_SCHEDULED };
-  }
+  if (show.status !== ShowStatus.SCHEDULED) return { outcome: ConfirmOutcome.SHOW_NOT_SCHEDULED };
 
   const prices = await reservationsService.getSeatPrices(reservation.id, transaction);
   const seats = await showsService.lockSeatsHeldByReservation(reservation.id, transaction);

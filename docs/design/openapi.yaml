@@ -1432,6 +1432,63 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/ErrorResponse' }
 
+  /api/v1/admin/shows/{showId}/cancel:
+    post:
+      tags: [Admin, Shows]
+      summary: Cancel a show (ADMIN only)
+      description: |
+        Cancels a `SCHEDULED` show that has not started (else 409 `SHOW_NOT_CANCELLABLE`); this is
+        final. `version` is the show version the admin last read; if the show has changed since,
+        409 `SHOW_VERSION_CONFLICT`. The answer comes as soon as the show is `CANCELLED`: from then
+        on it takes no holds or bookings, and the screen is free at that time. Within seconds, in
+        the background, its holds are released and every confirmed booking is `CANCELLED` with a
+        full refund, convenience fee included (D10; refund reason `SHOW_CANCELLED`). A payment that
+        arrives later is refunded in full too. Audited with `reason`. A show that is already
+        cancelled → 200 with its current state, so repeating the request is safe. Customer
+        notifications come later (S10).
+      operationId: cancelShow
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: showId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/CancelShowRequest' }
+            example: { version: 1, reason: Projector failure }
+      responses:
+        '200':
+          description: Show cancelled (now or earlier)
+          headers:
+            X-Request-Id: { $ref: '#/components/headers/XRequestId' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ShowResponse' }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404':
+          description: SHOW_NOT_FOUND
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+        '409':
+          description: SHOW_VERSION_CONFLICT or SHOW_NOT_CANCELLABLE
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+        '503':
+          description: RESOURCE_BUSY (lock contention; retry after Retry-After seconds)
+          headers:
+            Retry-After: { schema: { type: integer } }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+
   /api/v1/reservations:
     post:
       tags: [Reservations]
@@ -2662,7 +2719,12 @@ components:
         reason:
           type: string
           enum:
-            [LATE_PAYMENT, DUPLICATE_PAYMENT, SHOW_NOT_SCHEDULED, BOOKING_FAILED, BOOKING_CANCELLED]
+            - LATE_PAYMENT
+            - DUPLICATE_PAYMENT
+            - SHOW_NOT_SCHEDULED
+            - BOOKING_FAILED
+            - BOOKING_CANCELLED
+            - SHOW_CANCELLED
         amountPaise: { type: integer, minimum: 1 }
 
     CancelBookingResponse:
@@ -2771,6 +2833,20 @@ components:
           pattern: '^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$'
           description: New theatre-local wall-clock start, minute precision, no offset.
           example: '2026-12-21T19:30'
+        reason:
+          type: string
+          minLength: 3
+          maxLength: 500
+          description: Stored in the audit log. Do not include personal data.
+
+    CancelShowRequest:
+      type: object
+      required: [version, reason]
+      properties:
+        version:
+          type: integer
+          minimum: 1
+          description: The show version the admin last read (optimistic check).
         reason:
           type: string
           minLength: 3
@@ -2944,6 +3020,7 @@ components:
         - SHOW_NOT_FOUND # 404
         - SHOW_VERSION_CONFLICT # 409
         - SHOW_NOT_EDITABLE # 409
+        - SHOW_NOT_CANCELLABLE # 409
         - LAYOUT_HAS_ACTIVE_SEATS # 409
         - SHOW_PRICE_MISSING # 409
         - RESERVATION_STATE_CONFLICT # 409

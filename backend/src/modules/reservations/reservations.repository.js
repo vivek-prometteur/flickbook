@@ -133,6 +133,27 @@ export async function lockDueReservations(limit, transaction) {
 }
 
 /**
+ * Locks up to `limit` live holds on CANCELLED shows FOR UPDATE SKIP LOCKED (S9-05). Read-only join
+ * of shows for the status.
+ * @param {number} limit
+ * @param {import('sequelize').Transaction} transaction
+ * @returns {Promise<string[]>} Locked reservation ids.
+ */
+export async function lockHoldsOfCancelledShows(limit, transaction) {
+  const rows = await sequelize.query(
+    `
+    SELECT r.id FROM reservations r JOIN shows s ON s.id = r.show_id
+    WHERE r.status = 'ACTIVE' AND r.expires_at > now() AND s.status = 'CANCELLED'
+    ORDER BY r.id
+    LIMIT :limit
+    FOR UPDATE OF r SKIP LOCKED
+    `,
+    { replacements: { limit }, type: QueryTypes.SELECT, transaction },
+  );
+  return rows.map((row) => row.id);
+}
+
+/**
  * Sets locked ACTIVE reservations to a new status at once. The caller has locked the rows and
  * checked the transition; the ACTIVE condition is a guard.
  * @param {string[]} reservationIds

@@ -29,7 +29,8 @@ export function createShowSchema(categories) {
   });
 }
 
-export const rescheduleShowSchema = z.object({
-  localStart,
-  reason: z.string().trim().min(3, 'At least 3 characters').max(500, 'At most 500 characters'),
-});
+const reason = z.string().trim().min(3, 'At least 3 characters').max(500, 'At most 500 characters');
+
+export const rescheduleShowSchema = z.object({ localStart, reason });
+
+export const cancelShowSchema = z.object({ reason });

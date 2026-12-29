@@ -10,6 +10,10 @@ import {
   reservationExpiryHandlers,
   reservationMaintenanceHandlers,
 } from './modules/reservations/reservations.jobs.js';
+import {
+  bookingMaintenanceHandlers,
+  registerShowCancellation,
+} from './modules/bookings/bookings.jobs.js';
 import { registerShowLifecycle, showMaintenanceHandlers } from './modules/shows/shows.jobs.js';
 import {
   paymentMaintenanceHandlers,
@@ -43,6 +47,7 @@ const handlers = {
   [QueueNames.MAINTENANCE]: {
     ...reservationMaintenanceHandlers,
     ...showMaintenanceHandlers,
+    ...bookingMaintenanceHandlers,
     ...paymentMaintenanceHandlers,
   },
   [QueueNames.PAYMENT_WEBHOOKS]: paymentWebhookHandlers,
@@ -59,6 +64,7 @@ async function main() {
     Promise.all([
       registerReservationSweeper(),
       registerShowLifecycle(),
+      registerShowCancellation(),
       registerWebhookRedrive(),
       registerPaymentReconciliation(),
       registerOutboxPublisher(),

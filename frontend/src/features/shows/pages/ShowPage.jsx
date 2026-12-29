@@ -74,7 +74,11 @@ export function ShowPage() {
           {theatre.name} · {screen.name} · {theatre.address}
         </p>
         {!show.data.bookable && (
-          <p className="text-sm font-medium text-destructive">Booking is closed for this show.</p>
+          <p className="text-sm font-medium text-destructive">
+            {show.data.status === 'CANCELLED'
+              ? 'This show has been cancelled.'
+              : 'Booking is closed for this show.'}
+          </p>
         )}
       </div>
 

@@ -20,6 +20,16 @@ export async function reschedule(req, res) {
   res.json({ data: { show } });
 }
 
+export async function cancel(req, res) {
+  const show = await showsService.cancelShow({
+    actorUserId: req.auth.userId,
+    showId: req.valid.params.showId,
+    ...req.valid.body,
+    requestId: req.id,
+  });
+  res.json({ data: { show } });
+}
+
 export async function listForMovie(req, res) {
   const result = await showsService.listShowsForMovie({
     movieId: req.valid.params.movieId,

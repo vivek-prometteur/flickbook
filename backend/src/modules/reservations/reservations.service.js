@@ -371,6 +371,49 @@ export async function sweepExpiredReservations() {
   return totals;
 }
 
+// Holds released per transaction by cancelHoldsOfCancelledShows; a full batch means look again.
+const CANCELLED_SHOW_BATCH_SIZE = 100;
+const CANCELLED_SHOW_MAX_BATCHES = 20;
+
+/**
+ * Ends every live hold on a CANCELLED show (S9-05): ACTIVE → CANCELLED, seats released, in
+ * batches, each one short transaction with the sweeper's lock order (reservation rows → seats).
+ * Holds past expires_at are left to the sweeper; a row someone else holds is skipped until the
+ * next run. Idempotent: a hold already ended is not selected.
+ * @returns {Promise<number>} Holds ended.
+ */
+export async function cancelHoldsOfCancelledShows() {
+  checkReservationTransition(ReservationStatus.ACTIVE, ReservationStatus.CANCELLED);
+  let total = 0;
+  for (let batch = 0; batch < CANCELLED_SHOW_MAX_BATCHES; batch += 1) {
+    const ended = await withLockRetry(
+      () =>
+        sequelize.transaction(async (transaction) => {
+          await setLockTimeout(transaction, env.DB_LOCK_TIMEOUT_MS);
+          const ids = await reservationsRepository.lockHoldsOfCancelledShows(
+            CANCELLED_SHOW_BATCH_SIZE,
+            transaction,
+          );
+          if (ids.length === 0) return 0;
+          await showsService.releaseSeatsOfReservations(ids, transaction);
+          return reservationsRepository.updateActiveReservationsStatus(
+            ids,
+            ReservationStatus.CANCELLED,
+            transaction,
+          );
+        }),
+      {
+        label: 'reservations:cancel-of-show',
+        retries: env.DB_LOCK_RETRY_MAX,
+        baseDelayMs: env.DB_LOCK_RETRY_BASE_DELAY_MS,
+      },
+    );
+    total += ended;
+    if (ended < CANCELLED_SHOW_BATCH_SIZE) break;
+  }
+  return total;
+}
+
 /** One batch of sweepExpiredReservations: a single transaction. */
 function sweepBatch(limit) {
   return sequelize.transaction(async (transaction) => {

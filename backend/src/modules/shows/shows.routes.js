@@ -4,6 +4,7 @@ import { authorize } from '../../middleware/authorize.js';
 import { validate } from '../../middleware/validate.js';
 import { Roles } from '../users/users.service.js';
 import {
+  cancelShowBodySchema,
   createShowBodySchema,
   listAdminShowsQuerySchema,
   listMovieShowsQuerySchema,
@@ -23,6 +24,11 @@ export function adminShowsRoutes() {
     '/:showId',
     validate({ params: showIdParamsSchema, body: rescheduleShowBodySchema }),
     showsController.reschedule,
+  );
+  router.post(
+    '/:showId/cancel',
+    validate({ params: showIdParamsSchema, body: cancelShowBodySchema }),
+    showsController.cancel,
   );
   return router;
 }

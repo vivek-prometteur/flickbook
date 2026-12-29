@@ -19,6 +19,7 @@ export const AuditActions = Object.freeze({
   SCREEN_DELETED: 'screen.deleted',
   SCREEN_LAYOUT_CHANGED: 'screen.layout_changed',
   SHOW_RESCHEDULED: 'show.rescheduled',
+  SHOW_CANCELLED: 'show.cancelled',
 });
 
 /** Entity types used in audit rows. */

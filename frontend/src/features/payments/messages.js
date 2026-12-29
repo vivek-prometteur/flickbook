@@ -31,6 +31,7 @@ export const refundReasonText = {
   SHOW_NOT_SCHEDULED: 'This show is no longer taking place.',
   BOOKING_FAILED: 'Something went wrong on our side while booking your seats.',
   BOOKING_CANCELLED: 'You cancelled this booking. The convenience fee is not refunded.',
+  SHOW_CANCELLED: 'The theatre cancelled this show. You get the full amount back, fee included.',
 };
 
 /** Followed by the amount, by refund status. */

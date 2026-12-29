@@ -34,6 +34,8 @@ export const JobNames = Object.freeze({
   COMPLETE_ENDED_SHOWS: 'complete-ended-shows',
   // PAYMENT_WEBHOOKS: { webhookEventId }, jobId webhookJobId(id) (S7-06).
   PROCESS_WEBHOOK: 'process-webhook',
+  // MAINTENANCE: no data, from the Job Scheduler SchedulerIds.SHOW_CANCELLATION (S9-05).
+  SETTLE_CANCELLED_SHOWS: 'settle-cancelled-shows',
   // PAYMENT_WEBHOOKS: { paymentId }, jobId bookingConfirmationJobId(id) (S8-02).
   CONFIRM_BOOKING: 'confirm-booking',
   // MAINTENANCE: no data, from the Job Scheduler SchedulerIds.WEBHOOK_REDRIVE (S7-06).
@@ -52,6 +54,7 @@ export const JobNames = Object.freeze({
 export const SchedulerIds = Object.freeze({
   RESERVATION_SWEEPER: 'reservation-sweeper',
   SHOW_LIFECYCLE: 'show-lifecycle',
+  SHOW_CANCELLATION: 'show-cancellation',
   WEBHOOK_REDRIVE: 'webhook-redrive',
   PAYMENT_RECONCILIATION: 'payment-reconciliation',
   OUTBOX_PUBLISHER: 'outbox-publisher',
