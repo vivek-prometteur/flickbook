@@ -27,6 +27,11 @@ export function loadCheckout() {
   return loading;
 }
 
+/** Colours Checkout's button, but also its text and icons on white: so never the bright gold. */
+function brandColor() {
+  return getComputedStyle(document.documentElement).getPropertyValue('--brand-on-light').trim();
+}
+
 /**
  * Opens Checkout for a server-created order. Everything shown to the customer (amount, order)
  * comes from the server's response. No customer details are sent to Razorpay from here.
@@ -47,6 +52,7 @@ export async function openCheckout({ checkout, description, onPaid, onDismiss })
     currency: checkout.currency,
     name: 'FlickBook',
     description,
+    theme: { color: brandColor() },
     handler: onPaid,
     modal: { ondismiss: onDismiss, confirm_close: true },
   });

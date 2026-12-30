@@ -17,7 +17,8 @@
   --card-foreground: #202126;
   --popover: #ffffff;
   --popover-foreground: #202126;
-  --primary: #7f5b2a;
+  --brand-on-light: #7f5b2a; /* gold that is readable on white, in both themes; hex for Razorpay */
+  --primary: var(--brand-on-light);
   --primary-hover: #6e4d23;
   --primary-foreground: #ffffff;
   --primary-soft: #f2e8d8;
@@ -154,4 +155,12 @@
 /* Set by lib/theme.js only while the theme changes. */
 .theme-switching * {
   transition: none !important;
+}
+
+/*
+ * Razorpay's window is a light page in a transparent frame. Inside our dark theme the browser
+ * would paint that frame solid white and hide the page behind it.
+ */
+.razorpay-container {
+  color-scheme: light;
 }
