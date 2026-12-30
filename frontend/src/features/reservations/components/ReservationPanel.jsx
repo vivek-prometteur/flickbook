@@ -6,14 +6,13 @@ import { Loading } from '@/components/common/QueryState';
 import { seatCategoryName } from '@/lib/catalogue';
 import { getErrorCode } from '@/lib/axios';
 import { errorMessage } from '@/lib/formErrors';
-import { cn } from '@/lib/utils';
 import { useAuth } from '@/features/auth/hooks/useAuth';
 import { Roles } from '@/features/auth/roles';
 import { formatPaise } from '@/features/shows/format';
 import { PayButton, PaymentNotice } from '@/features/payments/components/PaymentSection';
 import { usePayment } from '@/features/payments/hooks/usePayment';
-import { formatCountdown } from '../hooks/useCountdown';
 import { reservationMessages } from '../messages';
+import { Countdown } from './Countdown';
 
 const seatName = (seat) => `${seat.rowLabel}${seat.seatNumber}`;
 
@@ -28,8 +27,6 @@ const ENDED = {
   CANCELLED: { Icon: CircleAlert, text: 'Your hold was released.' },
   CONFIRMED: { Icon: CircleCheck, iconClass: 'text-success', text: 'These seats are booked.' },
 };
-
-const LAST_MINUTE_MS = 60000;
 
 /**
  * The countdown for screen readers: read out once a minute and in the last 30 seconds, not every
@@ -47,20 +44,6 @@ function ErrorLine({ error }) {
     <Notice role="alert" Icon={CircleAlert} className="text-sm text-destructive">
       {errorMessage(error, reservationMessages)}
     </Notice>
-  );
-}
-
-/** The time left; in the last minute with an icon and words as well as a colour. */
-function Countdown({ msLeft }) {
-  const lastMinute = msLeft <= LAST_MINUTE_MS;
-  return (
-    <p className={cn('flex shrink-0 items-center gap-1.5 text-sm', lastMinute && 'text-warning')}>
-      {lastMinute && <TriangleAlert aria-hidden="true" className="size-4 shrink-0" />}
-      <span className={lastMinute ? 'font-semibold' : 'text-muted-foreground'}>
-        {lastMinute ? 'Last minute' : 'Time left'}
-      </span>
-      <span className="text-base font-semibold tabular-nums">{formatCountdown(msLeft)}</span>
-    </p>
   );
 }
 

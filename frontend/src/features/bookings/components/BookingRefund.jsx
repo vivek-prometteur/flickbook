@@ -3,15 +3,22 @@ import { refundReasonText, refundStatusText } from '@/features/payments/messages
 import { useBookingRefund } from '../hooks/useBookingRefund';
 import { RefundTimeline } from './RefundTimeline';
 
+/** How far a refund is and how much. */
+export function RefundAmount({ refund }) {
+  return (
+    <p className="font-medium">
+      {refundStatusText[refund.status] ?? refundStatusText.PENDING}{' '}
+      {formatPaise(refund.amountPaise)}
+    </p>
+  );
+}
+
 /** Why the money goes back, how far it is and how much. */
-export function RefundInfo({ refund }) {
+function RefundInfo({ refund }) {
   return (
     <>
       <p>{refundReasonText[refund.reason] ?? refundReasonText.BOOKING_FAILED}</p>
-      <p className="font-medium">
-        {refundStatusText[refund.status] ?? refundStatusText.PENDING}{' '}
-        {formatPaise(refund.amountPaise)}
-      </p>
+      <RefundAmount refund={refund} />
     </>
   );
 }

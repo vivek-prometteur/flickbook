@@ -45,3 +45,10 @@ export const refundStatusText = {
   FAILED: 'Your refund is delayed; we are working on it:',
   REQUIRES_RECONCILIATION: 'Your refund is delayed; we are working on it:',
 };
+
+/** What became of the seats of a failed payment, by the state of their hold. */
+export const FailedSeats = Object.freeze({
+  HELD: 'Still held for you. You can pay again until the timer ends.',
+  BOOKED: 'Booked, with another payment of yours.',
+  LOST: 'No longer held. You can pick seats again.',
+});
