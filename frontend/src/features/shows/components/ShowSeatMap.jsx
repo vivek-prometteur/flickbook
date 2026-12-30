@@ -147,7 +147,8 @@ export function ShowSeatMap({ seats, selectedSeatIds = EMPTY, mySeatIds = EMPTY,
     if (!next) return;
     event.preventDefault(); // no page scrolling
     const button = map.current.querySelector(`[data-seat-id="${next.seatId}"]`);
-    // focus() alone may leave the seat half behind the row letters: it ignores scroll padding.
+    // focus() alone may leave the seat half behind the row letters or the booking bar: it ignores
+    // scroll padding and margin.
     button.focus({ preventScroll: true });
     button.scrollIntoView({ block: 'nearest', inline: 'nearest' });
   };
@@ -228,7 +229,7 @@ export function ShowSeatMap({ seats, selectedSeatIds = EMPTY, mySeatIds = EMPTY,
                         onFocus={() => setCurrentSeatId(seat.seatId)}
                         onClick={pickable ? () => onToggleSeat(seat.seatId) : undefined}
                         className={cn(
-                          'relative flex h-(--seat) items-center justify-center rounded-md border text-xs tabular-nums pointer-coarse:text-sm',
+                          'relative flex h-(--seat) scroll-mb-48 items-center justify-center rounded-md border text-xs tabular-nums pointer-coarse:text-sm',
                           CATEGORY_LINES[seat.category] && 'pb-1.5',
                           STATUS[status].classes,
                           pickable ? 'cursor-pointer hover:border-primary' : 'cursor-default',

@@ -1,6 +1,7 @@
 import { Link, useLocation } from 'react-router';
 import { Button } from '@/components/ui/button';
 import { Loading } from '@/components/common/QueryState';
+import { seatCategoryName } from '@/lib/catalogue';
 import { errorMessage } from '@/lib/formErrors';
 import { useAuth } from '@/features/auth/hooks/useAuth';
 import { Roles } from '@/features/auth/roles';
@@ -38,9 +39,42 @@ function ErrorLine({ error }) {
 }
 
 /**
- * Under the seat map (S6-07): what is picked and the button to hold it, or the live hold with
+ * Beside the seat map on a wide screen. Below that a bar that sticks to the bottom of the window
+ * while the map is in view; at the end of the map it takes its own place, so it covers no seat.
+ * Not on a phone held sideways, where it would leave no room for the map.
+ */
+function Panel({ children }) {
+  return (
+    <aside
+      aria-label="Your seats"
+      className="sticky bottom-0 z-20 -mx-4 space-y-3 border-t bg-card px-4 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] md:-mx-6 md:px-6 lg:top-6 lg:bottom-auto lg:mx-0 lg:self-start lg:rounded-lg lg:border lg:p-5 max-lg:[@media(max-height:30rem)]:static"
+    >
+      {children}
+    </aside>
+  );
+}
+
+/** Each seat with its price; only where there is room for a list. */
+function SeatList({ seats }) {
+  return (
+    <ul className="hidden space-y-1 border-y py-3 text-sm lg:block">
+      {seats.map((seat) => (
+        <li key={seat.seatId} className="flex justify-between gap-4">
+          <span>
+            <span className="font-medium">{seatName(seat)}</span>{' '}
+            <span className="text-muted-foreground">{seatCategoryName(seat.category)}</span>
+          </span>
+          <span className="tabular-nums">{formatPaise(seat.pricePaise)}</span>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+/**
+ * With the seat map (S6-07): what is picked and the button to hold it, or the live hold with
  * its countdown and a release button, or what happened to a hold that ended.
- * Minimal UI until the full redesign. Paying starts here (S7-04); its result has its own page
+ * Paying starts here (S7-04); its result has its own page
  * (S8-09).
  * @param {{ seats: object[], booking: ReturnType<typeof import('../hooks/useShowReservation').useShowReservation> }} props
  */
@@ -54,59 +88,79 @@ export function ReservationPanel({ seats, booking }) {
   if (status === 'anonymous') {
     const redirect = encodeURIComponent(`${location.pathname}${location.search}`);
     return (
-      <p className="text-sm">
-        <Link to={`/login?redirect=${redirect}`} className="font-medium underline">
-          Sign in
-        </Link>{' '}
-        to pick seats.
-      </p>
+      <Panel>
+        <div className="flex items-center justify-between gap-4 lg:flex-col lg:items-stretch">
+          <p>Sign in to pick seats.</p>
+          <Button asChild>
+            <Link to={`/login?redirect=${redirect}`}>Sign in</Link>
+          </Button>
+        </div>
+      </Panel>
     );
   }
   if (user.role !== Roles.CUSTOMER) {
-    return <p className="text-sm text-muted-foreground">Only customer accounts can book seats.</p>;
+    return (
+      <Panel>
+        <p className="text-sm text-muted-foreground">Only customer accounts can book seats.</p>
+      </Panel>
+    );
   }
 
   // A hold we know the id of but have not loaded yet (resumed after SHOW_RESERVATION_EXISTS).
   if (booking.reservationId && !reservation) {
-    if (reservationQuery.isError) {
-      return (
-        <div className="space-y-2">
-          <ErrorLine error={reservationQuery.error} />
-          <Button variant="outline" onClick={booking.startOver}>
-            Pick seats again
-          </Button>
-        </div>
-      );
-    }
-    return <Loading>Loading your hold…</Loading>;
+    return (
+      <Panel>
+        {reservationQuery.isError ? (
+          <>
+            <ErrorLine error={reservationQuery.error} />
+            <Button variant="outline" onClick={booking.startOver}>
+              Pick seats again
+            </Button>
+          </>
+        ) : (
+          <Loading>Loading your hold…</Loading>
+        )}
+      </Panel>
+    );
   }
 
   if (booking.isActive) {
     return (
-      <div className="space-y-2 rounded border p-3">
-        <p className="font-medium">
-          Held for you: {reservation.seats.map(seatName).join(', ')} ·{' '}
-          {formatPaise(reservation.totalPaise)}
-        </p>
-        <p className="text-sm">
-          Time left:{' '}
-          <span className="font-mono font-semibold">{formatCountdown(booking.msLeft)}</span>{' '}
-          <span className="text-muted-foreground">(reference {reservation.reference})</span>
-        </p>
+      <Panel>
+        <div className="flex items-start justify-between gap-4 lg:flex-col lg:gap-2">
+          <p className="font-medium">
+            Held for you: {reservation.seats.map(seatName).join(', ')} ·{' '}
+            <span className="whitespace-nowrap tabular-nums">
+              {formatPaise(reservation.totalPaise)}
+            </span>
+          </p>
+          <p className="shrink-0 text-sm">
+            <span className="text-muted-foreground">Time left</span>{' '}
+            <span className="text-base font-semibold tabular-nums">
+              {formatCountdown(booking.msLeft)}
+            </span>
+          </p>
+        </div>
         <p role="status" className="sr-only">
           {timeLeftText(booking.msLeft)}
         </p>
-        <PaymentSection payment={payment} canPay />
-        {/* Releasing while a payment is under way would only lead to a refund. */}
-        <Button
-          variant="outline"
-          onClick={booking.release}
-          disabled={releaseMutation.isPending || payment.busy}
-        >
-          {releaseMutation.isPending ? 'Releasing…' : 'Release seats'}
-        </Button>
+        <SeatList seats={reservation.seats} />
+        <div className="flex items-start justify-between gap-3 lg:flex-col lg:items-stretch">
+          <PaymentSection payment={payment} canPay />
+          {/* Releasing while a payment is under way would only lead to a refund. */}
+          <Button
+            variant="outline"
+            onClick={booking.release}
+            disabled={releaseMutation.isPending || payment.busy}
+          >
+            {releaseMutation.isPending ? 'Releasing…' : 'Release seats'}
+          </Button>
+        </div>
         <ErrorLine error={releaseMutation.error} />
-      </div>
+        <p className="hidden text-xs text-muted-foreground lg:block">
+          Reference {reservation.reference}
+        </p>
+      </Panel>
     );
   }
 
@@ -116,7 +170,7 @@ export function ReservationPanel({ seats, booking }) {
         ? 'Your hold has run out. Checking with the server…'
         : ENDED_TEXT[reservation.status];
     return (
-      <div className="space-y-2 rounded border p-3">
+      <Panel>
         <p role="status" className="font-medium">
           {text}
         </p>
@@ -125,7 +179,7 @@ export function ReservationPanel({ seats, booking }) {
             Pick seats again
           </Button>
         )}
-      </div>
+      </Panel>
     );
   }
 
@@ -135,28 +189,41 @@ export function ReservationPanel({ seats, booking }) {
   );
   const total = picked.reduce((sum, seat) => sum + (seat.pricePaise ?? 0), 0);
   return (
-    <div className="space-y-2">
-      {picked.length === 0 ? (
-        <p className="text-sm text-muted-foreground">Tap available seats to pick them.</p>
-      ) : (
-        <p className="text-sm">
-          Selected: {picked.map(seatName).join(', ')} · {formatPaise(total)}
+    <Panel>
+      <div className="flex items-center justify-between gap-4 lg:flex-col lg:items-stretch">
+        <p role="status" className="min-w-0">
+          {picked.length === 0 ? (
+            <span className="text-sm text-muted-foreground">Tap available seats to pick them.</span>
+          ) : (
+            <>
+              <span className="block text-sm text-muted-foreground">
+                Selected: {picked.map(seatName).join(', ')}
+              </span>
+              <span className="text-lg font-semibold tabular-nums">{formatPaise(total)}</span>
+            </>
+          )}
         </p>
-      )}
-      <div className="flex gap-2">
-        <Button
-          onClick={() => booking.hold(picked.map((seat) => seat.seatId))}
-          disabled={picked.length === 0 || reserve.isPending}
-        >
-          {reserve.isPending ? 'Holding…' : 'Hold seats'}
-        </Button>
-        {picked.length > 0 && (
-          <Button variant="outline" onClick={booking.clearSelection} disabled={reserve.isPending}>
-            Clear
+        {picked.length > 0 && <SeatList seats={picked} />}
+        <div className="flex shrink-0 gap-2 lg:flex-col">
+          {picked.length > 0 && (
+            <Button
+              variant="ghost"
+              onClick={booking.clearSelection}
+              disabled={reserve.isPending}
+              className="lg:order-last"
+            >
+              Clear
+            </Button>
+          )}
+          <Button
+            onClick={() => booking.hold(picked.map((seat) => seat.seatId))}
+            disabled={picked.length === 0 || reserve.isPending}
+          >
+            {reserve.isPending ? 'Holding…' : 'Hold seats'}
           </Button>
-        )}
+        </div>
       </div>
       <ErrorLine error={reserve.error} />
-    </div>
+    </Panel>
   );
 }

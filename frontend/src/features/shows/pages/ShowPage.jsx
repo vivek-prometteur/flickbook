@@ -3,6 +3,7 @@ import { useLocation, useParams } from 'react-router';
 import { NotFoundPage } from '@/components/common/NotFoundPage';
 import { LoadError, Loading } from '@/components/common/QueryState';
 import { getErrorCode } from '@/lib/axios';
+import { cn } from '@/lib/utils';
 import { useAuth } from '@/features/auth/hooks/useAuth';
 import { Roles } from '@/features/auth/roles';
 import { ReservationPanel } from '@/features/reservations/components/ReservationPanel';
@@ -50,6 +51,7 @@ export function ShowPage() {
     user.role === Roles.CUSTOMER &&
     show.data.bookable &&
     booking.reservationId === null;
+  const hasPanel = show.data.bookable || Boolean(booking.reservationId);
   const mySeatIds = booking.isActive
     ? new Set(booking.reservation.seats.map((seat) => seat.seatId))
     : undefined;
@@ -63,17 +65,20 @@ export function ShowPage() {
         {seatMap.isPending && <Loading skeleton={<SeatMapSkeleton />}>Loading seats…</Loading>}
         {seatMap.isError && <LoadError query={seatMap} />}
         {seatMap.isSuccess && (
-          <>
+          <div
+            className={cn(
+              'space-y-6',
+              hasPanel && 'lg:grid lg:grid-cols-[minmax(0,1fr)_18rem] lg:gap-8 lg:space-y-0',
+            )}
+          >
             <ShowSeatMap
               seats={seatMap.data.seats}
               selectedSeatIds={booking.selectedSeatIds}
               mySeatIds={mySeatIds}
               onToggleSeat={canPick ? booking.toggleSeat : undefined}
             />
-            {(show.data.bookable || booking.reservationId) && (
-              <ReservationPanel seats={seatMap.data.seats} booking={booking} />
-            )}
-          </>
+            {hasPanel && <ReservationPanel seats={seatMap.data.seats} booking={booking} />}
+          </div>
         )}
       </section>
     </article>
