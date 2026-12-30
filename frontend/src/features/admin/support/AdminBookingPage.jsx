@@ -1,10 +1,13 @@
 import { useQuery } from '@tanstack/react-query';
 import { Link, useParams } from 'react-router';
+import { FieldError } from '@/components/common/FieldError';
 import { LoadError, Loading } from '@/components/common/QueryState';
 import { BookingSummary } from '@/features/bookings/components/BookingSummary';
 import { formatInstant, formatPaise } from '@/features/shows/format';
+import { Facts } from '../components/Facts';
+import { PageHeader } from '../components/PageHeader';
 import { ADMIN_MESSAGES } from '../messages';
-import { Facts, PaymentHistory, RawStatus, RefundCell } from './parts';
+import { PaymentHistory, RawStatus, RefundCell } from './parts';
 import { ReasonForm } from './ReasonForm';
 import { cancelBooking, getBooking } from './supportApi';
 
@@ -24,10 +27,10 @@ export function AdminBookingPage() {
   const { reference, show, seats, user, ticket, payment, ...booking } = query.data;
   return (
     <article className="space-y-6">
-      <Link to="/admin/bookings" className="text-sm underline">
-        ← Bookings
-      </Link>
-      <h1 className="type-page">Booking {reference}</h1>
+      <PageHeader
+        title={`Booking ${reference}`}
+        back={{ to: '/admin/bookings', name: 'Bookings' }}
+      />
       <Facts
         rows={[
           ['Status', <RawStatus>{booking.status}</RawStatus>],
@@ -47,7 +50,9 @@ export function AdminBookingPage() {
           ['Refund', <RefundCell refund={payment.refund} />],
         ]}
       />
-      <BookingSummary reference={reference} show={show} seats={seats} amounts={booking} />
+      <div className="max-w-3xl rounded-lg border bg-card p-4">
+        <BookingSummary reference={reference} show={show} seats={seats} amounts={booking} />
+      </div>
       {booking.status === 'CONFIRMED' && (
         <ReasonForm
           label="Cancel and refund"
@@ -69,7 +74,7 @@ export function AdminBookingPage() {
                 ['all', `Everything paid: ${formatPaise(booking.totalPaise)}`],
                 ['tickets', `Tickets only, without the fee: ${formatPaise(booking.subtotalPaise)}`],
               ].map(([value, text]) => (
-                <label key={value} className="flex items-center gap-2">
+                <label key={value} className="flex items-center gap-2 pointer-coarse:py-3">
                   <input
                     type="radio"
                     value={value}
@@ -78,11 +83,7 @@ export function AdminBookingPage() {
                   {text}
                 </label>
               ))}
-              {errors.refund && (
-                <p role="alert" className="text-destructive">
-                  {errors.refund.message}
-                </p>
-              )}
+              <FieldError error={errors.refund} />
             </fieldset>
           )}
         </ReasonForm>

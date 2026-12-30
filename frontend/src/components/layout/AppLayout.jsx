@@ -1,9 +1,10 @@
 import { CircleUser, LogOut } from 'lucide-react';
-import { Link, NavLink, Outlet, useNavigate } from 'react-router';
+import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router';
 import { Button } from '@/components/ui/button';
 import { useAuth } from '@/features/auth/hooks/useAuth';
 import { Roles } from '@/features/auth/roles';
 import { useRouteTheme } from '@/lib/theme';
+import { cn } from '@/lib/utils';
 
 // The page a role comes for, next to its account.
 const HOME_LINKS = {
@@ -64,6 +65,8 @@ function AuthNav() {
 
 export function AppLayout() {
   useRouteTheme();
+  const { pathname } = useLocation();
+  const width = /^\/admin(\/|$)/i.test(pathname) ? 'max-w-[90rem]' : 'max-w-6xl'; // room for tables
   return (
     <div className="flex min-h-screen flex-col">
       <a
@@ -73,7 +76,12 @@ export function AppLayout() {
         Skip to content
       </a>
       <header className="border-b bg-card">
-        <div className="mx-auto flex min-h-16 max-w-6xl items-center justify-between gap-2 px-4 md:px-6">
+        <div
+          className={cn(
+            'mx-auto flex min-h-16 items-center justify-between gap-2 px-4 md:px-6',
+            width,
+          )}
+        >
           <Link to="/" className="rounded-sm py-2 text-lg font-bold tracking-tight">
             FlickBook
           </Link>
@@ -83,7 +91,7 @@ export function AppLayout() {
       <main
         id="main"
         tabIndex={-1}
-        className="mx-auto w-full max-w-6xl flex-1 px-4 py-8 outline-none md:px-6"
+        className={cn('mx-auto w-full flex-1 px-4 py-8 outline-none md:px-6', width)}
       >
         <Outlet />
       </main>

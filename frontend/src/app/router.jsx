@@ -11,6 +11,7 @@ import { RequireAuth } from '@/features/auth/components/RequireAuth';
 import { LoginPage } from '@/features/auth/pages/LoginPage';
 import { RegisterPage } from '@/features/auth/pages/RegisterPage';
 import { AccountPage } from '@/features/auth/pages/AccountPage';
+import { AdminLayout } from '@/features/admin/components/AdminLayout';
 import { AdminHomePage } from '@/features/admin/pages/AdminHomePage';
 import { AdminMoviesPage } from '@/features/admin/movies/AdminMoviesPage';
 import { MovieCreatePage } from '@/features/admin/movies/MovieCreatePage';
@@ -69,23 +70,29 @@ export const routes = [
       {
         element: <RequireAuth roles={[Roles.ADMIN]} />,
         children: [
-          { path: 'admin', element: <AdminHomePage /> },
-          { path: 'admin/movies', element: <AdminMoviesPage /> },
-          { path: 'admin/movies/new', element: <MovieCreatePage /> },
-          { path: 'admin/movies/:movieId/edit', element: <MovieEditPage /> },
-          { path: 'admin/cities', element: <AdminCitiesPage /> },
-          { path: 'admin/cities/:cityId/theatres', element: <AdminTheatresPage /> },
-          { path: 'admin/theatres/:theatreId/screens', element: <AdminScreensPage /> },
-          { path: 'admin/theatres/:theatreId/screens/new', element: <ScreenCreatePage /> },
-          { path: 'admin/screens/:screenId', element: <ScreenDetailPage /> },
-          { path: 'admin/bookings', element: <AdminBookingsPage /> },
-          { path: 'admin/bookings/:bookingId', element: <AdminBookingPage /> },
-          { path: 'admin/payments', element: <AdminPaymentsPage /> },
-          { path: 'admin/payments/:paymentId', element: <AdminPaymentPage /> },
-          { path: 'admin/reconciliation', element: <AdminReconciliationPage /> },
-          { path: 'admin/audit-log', element: <AdminAuditLogPage /> },
-          { path: 'admin/jobs/failed', element: <AdminFailedJobsPage /> },
-          { path: 'admin/monitoring', element: <AdminMonitoringPage /> },
+          {
+            path: 'admin',
+            element: <AdminLayout />,
+            children: [
+              { index: true, element: <AdminHomePage /> },
+              { path: 'movies', element: <AdminMoviesPage /> },
+              { path: 'movies/new', element: <MovieCreatePage /> },
+              { path: 'movies/:movieId/edit', element: <MovieEditPage /> },
+              { path: 'cities', element: <AdminCitiesPage /> },
+              { path: 'cities/:cityId/theatres', element: <AdminTheatresPage /> },
+              { path: 'theatres/:theatreId/screens', element: <AdminScreensPage /> },
+              { path: 'theatres/:theatreId/screens/new', element: <ScreenCreatePage /> },
+              { path: 'screens/:screenId', element: <ScreenDetailPage /> },
+              { path: 'bookings', element: <AdminBookingsPage /> },
+              { path: 'bookings/:bookingId', element: <AdminBookingPage /> },
+              { path: 'payments', element: <AdminPaymentsPage /> },
+              { path: 'payments/:paymentId', element: <AdminPaymentPage /> },
+              { path: 'reconciliation', element: <AdminReconciliationPage /> },
+              { path: 'audit-log', element: <AdminAuditLogPage /> },
+              { path: 'jobs/failed', element: <AdminFailedJobsPage /> },
+              { path: 'monitoring', element: <AdminMonitoringPage /> },
+            ],
+          },
         ],
       },
       { path: '*', element: <NotFoundPage /> },

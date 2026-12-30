@@ -3,8 +3,9 @@ import { Link } from 'react-router';
 import { Pagination } from '@/components/common/Pagination';
 import { EmptyState, LoadError, Loading } from '@/components/common/QueryState';
 import { useUrlFilters } from '@/lib/useUrlFilters';
+import { PageHeader } from '../components/PageHeader';
+import { SearchForm } from '../components/SearchForm';
 import { PaymentsTable } from './PaymentsTable';
-import { SearchForm } from './SearchForm';
 import { PAYMENT_STATUSES, searchPayments } from './supportApi';
 
 const FIELDS = [
@@ -12,7 +13,7 @@ const FIELDS = [
   { name: 'status', label: 'Status', options: PAYMENT_STATUSES },
 ];
 
-// ADMIN only: also payments that never became a booking. Minimal UI until the redesign.
+// ADMIN only: also payments that never became a booking.
 export function AdminPaymentsPage() {
   const [filters, update] = useUrlFilters(['search', 'status']);
   const query = useQuery({
@@ -22,9 +23,9 @@ export function AdminPaymentsPage() {
   });
   return (
     <section className="space-y-4">
-      <h1 className="type-page">Payments</h1>
+      <PageHeader title="Payments" />
       <p className="text-sm">
-        <Link to="/admin/reconciliation" className="underline">
+        <Link to="/admin/reconciliation" className="inline-block underline pointer-coarse:py-3">
           Payments and refunds that need a person
         </Link>
       </p>

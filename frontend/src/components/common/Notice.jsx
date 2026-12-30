@@ -5,7 +5,7 @@ export function Notice({ Icon, iconClass, className, children, ...props }) {
   return (
     <p className={cn('flex items-start gap-2', className)} {...props}>
       <Icon aria-hidden="true" className={cn('mt-0.5 size-4 shrink-0', iconClass)} />
-      <span>{children}</span>
+      <span className="min-w-0 break-words">{children}</span>
     </p>
   );
 }

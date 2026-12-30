@@ -1,6 +1,7 @@
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { Button } from '@/components/ui/button';
+import { FormError } from '@/components/common/FormError';
 import { FormField } from '@/components/common/FormField';
 import { SelectField } from '@/components/common/SelectField';
 import { TextareaField } from '@/components/common/TextareaField';
@@ -33,12 +34,12 @@ export function MovieForm({ defaultValues, submitLabel, onSubmit }) {
   };
 
   return (
-    <form noValidate onSubmit={handleSubmit(submit)} className="max-w-xl space-y-4">
-      {errors.root?.server && (
-        <p role="alert" className="text-sm text-destructive">
-          {errors.root.server.message}
-        </p>
-      )}
+    <form
+      noValidate
+      onSubmit={handleSubmit(submit)}
+      className="max-w-2xl space-y-4 rounded-lg border bg-card p-4 md:p-6"
+    >
+      <FormError error={errors.root?.server} />
       <FormField id="title" label="Title" error={errors.title} registration={register('title')} />
       <TextareaField
         id="description"
@@ -46,7 +47,7 @@ export function MovieForm({ defaultValues, submitLabel, onSubmit }) {
         error={errors.description}
         registration={register('description')}
       />
-      <div className="grid grid-cols-2 gap-4">
+      <div className="grid gap-4 sm:grid-cols-2">
         <SelectField
           id="language"
           label="Language"

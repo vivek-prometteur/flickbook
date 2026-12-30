@@ -1,9 +1,11 @@
 import { useQuery } from '@tanstack/react-query';
 import { Link } from 'react-router';
-import { LoadError, Loading } from '@/components/common/QueryState';
+import { EmptyState, LoadError, Loading } from '@/components/common/QueryState';
 import { Button } from '@/components/ui/button';
 import { formatInstant, formatPaise } from '@/features/shows/format';
-import { RawStatus, Table } from './parts';
+import { PageHeader } from '../components/PageHeader';
+import { NumberCell, Table } from '../components/Table';
+import { RawStatus } from './parts';
 import { PaymentsTable } from './PaymentsTable';
 import { ReasonForm } from './ReasonForm';
 import { getReconciliationQueue, retryRefund } from './supportApi';
@@ -33,8 +35,7 @@ export function AdminReconciliationPage() {
   const { payments, paymentsTotal, refunds, refundsTotal } = query.data;
   return (
     <section className="space-y-6">
-      <div className="flex flex-wrap items-center gap-3">
-        <h1 className="type-page">Reconciliation queue</h1>
+      <PageHeader title="Reconciliation queue">
         <Button
           variant="outline"
           size="sm"
@@ -43,7 +44,7 @@ export function AdminReconciliationPage() {
         >
           Refresh
         </Button>
-      </div>
+      </PageHeader>
 
       <section className="space-y-2">
         <h2 className="type-section">Payments ({paymentsTotal})</h2>
@@ -51,7 +52,11 @@ export function AdminReconciliationPage() {
           Unclear or wrong payments, and captured ones without a booking or refund. Open one to see
           its history and to close it.
         </p>
-        {payments.length === 0 ? <p>None.</p> : <PaymentsTable payments={payments} />}
+        {payments.length === 0 ? (
+          <EmptyState>No payments wait for a person.</EmptyState>
+        ) : (
+          <PaymentsTable payments={payments} />
+        )}
         {paymentsTotal > payments.length && <p>Only the oldest {payments.length} are shown.</p>}
       </section>
 
@@ -61,11 +66,19 @@ export function AdminReconciliationPage() {
           FAILED ones are still tried again by themselves; the others wait for a person.
         </p>
         {refunds.length === 0 ? (
-          <p>None.</p>
+          <EmptyState>No refunds are stuck.</EmptyState>
         ) : (
           <Table
             label="Refunds"
-            columns={['Refund', 'Status', 'Amount', 'Booking', 'Attempts', 'Created', 'Action']}
+            columns={[
+              'Refund',
+              'Status',
+              { name: 'Amount', number: true },
+              'Booking',
+              { name: 'Attempts', number: true },
+              'Created',
+              'Action',
+            ]}
           >
             {refunds.map((refund) => (
               <tr key={refund.id}>
@@ -79,10 +92,10 @@ export function AdminReconciliationPage() {
                 <td>
                   <RawStatus>{refund.status}</RawStatus>
                 </td>
-                <td>{formatPaise(refund.amountPaise)}</td>
-                <td className="font-mono">{refund.bookingReference ?? '–'}</td>
-                <td>{refund.attempts}</td>
-                <td>{formatInstant(refund.createdAt)}</td>
+                <NumberCell>{formatPaise(refund.amountPaise)}</NumberCell>
+                <td className="font-mono whitespace-nowrap">{refund.bookingReference ?? '–'}</td>
+                <NumberCell>{refund.attempts}</NumberCell>
+                <td className="whitespace-nowrap">{formatInstant(refund.createdAt)}</td>
                 <td className="min-w-64">
                   <RetryRefund refund={refund} />
                 </td>

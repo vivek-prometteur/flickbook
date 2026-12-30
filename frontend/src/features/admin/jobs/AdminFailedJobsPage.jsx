@@ -1,14 +1,18 @@
+import { CircleX } from 'lucide-react';
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import { useSearchParams } from 'react-router';
 import { Button } from '@/components/ui/button';
+import { formatInstant } from '@/features/shows/format';
 import { Select } from '@/components/ui/select';
+import { Notice } from '@/components/common/Notice';
 import { EmptyState, LoadError, Loading } from '@/components/common/QueryState';
+import { PageHeader } from '../components/PageHeader';
 import { ADMIN_MESSAGES } from '../messages';
 import { listFailedJobs, QUEUES } from './jobsApi';
 
 const PAGE_SIZE = 50;
 
-// ADMIN only (guarded by RequireAuth). Read-only list; minimal UI until the redesign.
+// ADMIN only (guarded by RequireAuth). Read-only list.
 export function AdminFailedJobsPage() {
   const [searchParams, setSearchParams] = useSearchParams();
   const queue = QUEUES.includes(searchParams.get('queue')) ? searchParams.get('queue') : QUEUES[0];
@@ -25,9 +29,9 @@ export function AdminFailedJobsPage() {
 
   return (
     <section className="space-y-4">
-      <h1 className="type-page">Failed jobs</h1>
+      <PageHeader title="Failed jobs" />
 
-      <div className="flex items-center gap-2">
+      <div className="flex flex-wrap items-center gap-2">
         <label htmlFor="queue" className="text-sm font-medium">
           Queue
         </label>
@@ -43,7 +47,7 @@ export function AdminFailedJobsPage() {
             </option>
           ))}
         </Select>
-        <Button variant="outline" size="sm" onClick={() => query.refetch()}>
+        <Button variant="outline" disabled={query.isFetching} onClick={() => query.refetch()}>
           Refresh
         </Button>
       </div>
@@ -57,17 +61,19 @@ export function AdminFailedJobsPage() {
           <p className="text-sm text-muted-foreground">
             {offset + 1}–{offset + query.data.jobs.length} of {total}
           </p>
-          <ul className="divide-y rounded-md border">
+          <ul className="divide-y rounded-lg border bg-card">
             {query.data.jobs.map((job) => (
-              <li key={job.id} className="space-y-1 p-3 text-sm">
-                <p className="font-mono">
+              <li key={job.id} className="space-y-2 p-4 text-sm">
+                <p className="font-mono font-medium break-all">
                   {job.name} · {job.id}
                 </p>
-                <p className="text-destructive">{job.failedReason}</p>
+                <Notice Icon={CircleX} className="break-words text-destructive">
+                  {job.failedReason}
+                </Notice>
                 <p className="text-muted-foreground">
                   Attempts {job.attemptsMade}/{job.maxAttempts} · created{' '}
-                  {new Date(job.createdAt).toLocaleString('en-IN')}
-                  {job.failedAt && ` · failed ${new Date(job.failedAt).toLocaleString('en-IN')}`}
+                  {formatInstant(job.createdAt)}
+                  {job.failedAt && ` · failed ${formatInstant(job.failedAt)}`}
                 </p>
                 <pre className="overflow-x-auto rounded bg-muted p-2 text-xs">
                   {JSON.stringify(job.data)}

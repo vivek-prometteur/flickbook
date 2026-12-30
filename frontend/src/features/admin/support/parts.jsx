@@ -1,5 +1,6 @@
 import { StatusBadge } from '@/components/common/StatusBadge';
 import { formatInstant, formatPaise } from '@/features/shows/format';
+import { Table } from '../components/Table';
 
 const TONES = {
   CONFIRMED: 'good',
@@ -17,56 +18,30 @@ export function RawStatus({ children }) {
   return <StatusBadge tone={TONES[children]}>{children}</StatusBadge>;
 }
 
-/** "SUCCEEDED ₹472.00 (BOOKING_CANCELLED)", or a dash without a refund. */
+/** Status, amount and reason of a refund, or a dash without one. */
 export function RefundCell({ refund }) {
   if (!refund) return '–';
   return (
     <>
-      <RawStatus>{refund.status}</RawStatus> {formatPaise(refund.amountPaise)} ({refund.reason})
+      <RawStatus>{refund.status}</RawStatus>{' '}
+      <span className="whitespace-nowrap tabular-nums">{formatPaise(refund.amountPaise)}</span>{' '}
+      <span className="text-muted-foreground">({refund.reason})</span>
     </>
   );
 }
 
-/**
- * A table that scrolls sideways on its own on a small screen.
- * @param {{ label: string, columns: string[], children: import('react').ReactNode }} props
- */
-export function Table({ label, columns, children }) {
+/** Recorded data, one "name: value" per line. @param {{ value?: object | null }} props */
+export function Recorded({ value }) {
+  if (!value) return null;
   return (
-    // Focusable, so that the keyboard can scroll it.
-    <div
-      role="region"
-      aria-label={label}
-      tabIndex={0}
-      className="overflow-x-auto rounded border outline-none focus-visible:ring-2 focus-visible:ring-ring"
-    >
-      <table className="w-full text-left text-sm">
-        <thead className="border-b bg-muted">
-          <tr>
-            {columns.map((column) => (
-              <th key={column} scope="col" className="p-2 font-medium">
-                {column}
-              </th>
-            ))}
-          </tr>
-        </thead>
-        <tbody className="divide-y align-top [&_td]:p-2">{children}</tbody>
-      </table>
-    </div>
-  );
-}
-
-/** Label and value pairs. @param {{ rows: Array<[string, import('react').ReactNode] | false> }} p */
-export function Facts({ rows }) {
-  return (
-    <dl className="grid max-w-3xl grid-cols-[auto_1fr] gap-x-6 gap-y-2 text-sm">
-      {rows.filter(Boolean).map(([label, value]) => (
-        <div key={label} className="contents">
-          <dt className="text-muted-foreground">{label}</dt>
-          <dd className="min-w-0 break-words">{value ?? '–'}</dd>
-        </div>
+    <ul className="min-w-40 font-mono text-xs">
+      {Object.entries(value).map(([name, item]) => (
+        <li key={name} className="break-words">
+          <span className="text-muted-foreground">{name}:</span>{' '}
+          {typeof item === 'string' ? item : JSON.stringify(item)}
+        </li>
       ))}
-    </dl>
+    </ul>
   );
 }
 
@@ -88,7 +63,9 @@ export function PaymentHistory({ history }) {
             <td>
               {entry.fromStatus ?? '–'} → {entry.toStatus}
             </td>
-            <td className="font-mono text-xs">{entry.details && JSON.stringify(entry.details)}</td>
+            <td>
+              <Recorded value={entry.details} />
+            </td>
           </tr>
         ))}
       </Table>

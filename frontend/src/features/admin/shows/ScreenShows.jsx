@@ -3,11 +3,15 @@ import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Button } from '@/components/ui/button';
+import { FormError } from '@/components/common/FormError';
 import { FormField } from '@/components/common/FormField';
 import { SelectField } from '@/components/common/SelectField';
+import { StatusBadge } from '@/components/common/StatusBadge';
 import { EmptyState, LoadError, Loading } from '@/components/common/QueryState';
 import { applyServerError } from '@/lib/formErrors';
 import { formatPaise, localDate, localTime } from '@/features/shows/format';
+import { seatCategoryName } from '@/lib/catalogue';
+import { FormPanel } from '../components/FormPanel';
 import { listMovies } from '../movies/moviesApi';
 import { ADMIN_MESSAGES } from '../messages';
 import {
@@ -17,15 +21,6 @@ import {
   rupeesToPaise,
 } from './showSchemas';
 import { cancelShow, createShow, listScreenShows, rescheduleShow } from './showsApi';
-
-function FormError({ errors }) {
-  if (!errors.root?.server) return null;
-  return (
-    <p role="alert" className="text-sm text-destructive">
-      {errors.root.server.message}
-    </p>
-  );
-}
 
 /** Schedule a show on this screen: movie, theatre-local start, a price per sold category. */
 function ScheduleShowForm({ screenId, categories, onDone, onCancel }) {
@@ -78,13 +73,8 @@ function ScheduleShowForm({ screenId, categories, onDone, onCancel }) {
   ];
 
   return (
-    <form
-      noValidate
-      onSubmit={handleSubmit(onSubmit)}
-      className="max-w-xl space-y-4 rounded-md border p-4"
-    >
-      <h3 className="font-semibold">Schedule a show</h3>
-      <FormError errors={errors} />
+    <FormPanel title="Schedule a show" onSubmit={handleSubmit(onSubmit)}>
+      <FormError error={errors.root?.server} />
       {movies.isError && <LoadError query={movies} messages={ADMIN_MESSAGES} />}
       <SelectField
         id="show-movie"
@@ -105,12 +95,12 @@ function ScheduleShowForm({ screenId, categories, onDone, onCancel }) {
           key={category}
           id={`show-price-${category}`}
           inputMode="decimal"
-          label={`${category} price (₹)`}
+          label={`${seatCategoryName(category)} price (₹)`}
           error={errors.prices?.[category]}
           registration={register(`prices.${category}`)}
         />
       ))}
-      <div className="flex gap-2">
+      <div className="flex flex-wrap gap-2">
         <Button type="submit" disabled={isSubmitting}>
           {isSubmitting ? 'Scheduling…' : 'Schedule'}
         </Button>
@@ -118,7 +108,7 @@ function ScheduleShowForm({ screenId, categories, onDone, onCancel }) {
           Cancel
         </Button>
       </div>
-    </form>
+    </FormPanel>
   );
 }
 
@@ -144,8 +134,8 @@ function RescheduleForm({ show, onDone, onCancel }) {
   };
 
   return (
-    <form noValidate onSubmit={handleSubmit(onSubmit)} className="max-w-xl space-y-4 py-2">
-      <FormError errors={errors} />
+    <FormPanel title="Reschedule this show" onSubmit={handleSubmit(onSubmit)}>
+      <FormError error={errors.root?.server} />
       <FormField
         id={`reschedule-start-${show.id}`}
         type="datetime-local"
@@ -159,7 +149,7 @@ function RescheduleForm({ show, onDone, onCancel }) {
         error={errors.reason}
         registration={register('reason')}
       />
-      <div className="flex gap-2">
+      <div className="flex flex-wrap gap-2">
         <Button type="submit" disabled={isSubmitting}>
           {isSubmitting ? 'Saving…' : 'Reschedule'}
         </Button>
@@ -167,7 +157,7 @@ function RescheduleForm({ show, onDone, onCancel }) {
           Cancel
         </Button>
       </div>
-    </form>
+    </FormPanel>
   );
 }
 
@@ -190,19 +180,21 @@ function CancelShowForm({ show, onDone, onClose }) {
   };
 
   return (
-    <form noValidate onSubmit={handleSubmit(onSubmit)} className="max-w-xl space-y-4 py-2">
-      <FormError errors={errors} />
-      <p className="text-sm">
-        This cannot be undone. All holds end and every booking is cancelled and refunded in full,
-        including the convenience fee.
-      </p>
+    <FormPanel danger title="Cancel this show for good?" onSubmit={handleSubmit(onSubmit)}>
+      <FormError error={errors.root?.server} />
+      <ul className="list-disc space-y-1 pl-5 text-sm">
+        <li>Every booking is cancelled and refunded in full, including the convenience fee.</li>
+        <li>Seats being held are released, and nobody can book this show any more.</li>
+        <li>Customers with a booking get an email.</li>
+        <li>This cannot be undone.</li>
+      </ul>
       <FormField
         id={`cancel-reason-${show.id}`}
         label="Reason (kept in the audit log)"
         error={errors.reason}
         registration={register('reason')}
       />
-      <div className="flex gap-2">
+      <div className="flex flex-wrap gap-2">
         <Button type="submit" variant="destructive" disabled={isSubmitting}>
           {isSubmitting ? 'Cancelling…' : 'Yes, cancel this show'}
         </Button>
@@ -210,13 +202,13 @@ function CancelShowForm({ show, onDone, onClose }) {
           Keep show
         </Button>
       </div>
-    </form>
+    </FormPanel>
   );
 }
 
 function showLabel(show) {
   const prices = Object.entries(show.prices)
-    .map(([category, paise]) => `${category} ${formatPaise(paise)}`)
+    .map(([category, paise]) => `${seatCategoryName(category)} ${formatPaise(paise)}`)
     .join(', ');
   return {
     when: `${localDate(show.localStart)}, ${localTime(show.localStart)}–${localTime(show.localEnd)}`,
@@ -249,11 +241,11 @@ export function ScreenShows({ screen }) {
 
   return (
     <section className="space-y-4">
-      <div className="flex items-center justify-between">
+      <div className="flex flex-wrap items-center justify-between gap-3">
         <h2 className="type-section">
           Shows
-          <span className="ml-2 text-sm font-normal text-muted-foreground">
-            not ended yet{shows.data?.[0] ? `, times in ${shows.data[0].timezone}` : ''}
+          <span className="block text-sm font-normal text-muted-foreground">
+            Not ended yet{shows.data?.[0] ? `, times in ${shows.data[0].timezone}` : ''}
           </span>
         </h2>
         {idle && (
@@ -276,33 +268,39 @@ export function ScreenShows({ screen }) {
       {shows.isError && <LoadError query={shows} messages={ADMIN_MESSAGES} />}
       {shows.data?.length === 0 && <EmptyState>No upcoming shows on this screen.</EmptyState>}
       {shows.data && shows.data.length > 0 && (
-        <ul className="divide-y rounded-md border">
+        <ul className="divide-y rounded-lg border bg-card">
           {shows.data.map((show) => {
             const { when, prices } = showLabel(show);
             return (
-              <li key={show.id} className="space-y-1 p-3">
-                <div className="flex items-center justify-between gap-4">
-                  <div>
+              <li key={show.id} className="space-y-4 p-4">
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <div className="min-w-0 space-y-1">
                     <p className="font-medium">
                       {when} · {show.movieTitle}
                     </p>
-                    <p className="text-sm text-muted-foreground">
-                      {show.status}
-                      {show.status === 'SCHEDULED' &&
-                        (show.bookable ? ' · booking open' : ' · booking closed')}
-                      {' · '}
-                      {prices} · v{show.version}
+                    <p className="flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
+                      <StatusBadge tone={show.status === 'CANCELLED' ? 'bad' : 'neutral'}>
+                        {show.status}
+                      </StatusBadge>
+                      {show.status === 'SCHEDULED' && (
+                        <StatusBadge tone={show.bookable ? 'good' : 'neutral'}>
+                          {show.bookable ? 'Booking open' : 'Booking closed'}
+                        </StatusBadge>
+                      )}
+                      <span className="tabular-nums">
+                        {prices} · v{show.version}
+                      </span>
                     </p>
                   </div>
                   {idle && show.status === 'SCHEDULED' && (
-                    <div className="flex gap-2">
+                    <div className="flex flex-wrap gap-2">
                       {show.bookable && (
-                        <Button variant="outline" onClick={() => setEditing(show.id)}>
+                        <Button variant="outline" size="sm" onClick={() => setEditing(show.id)}>
                           Reschedule
                         </Button>
                       )}
                       {/* Refused by the server once the show has started. */}
-                      <Button variant="outline" onClick={() => setCancelling(show.id)}>
+                      <Button variant="outline" size="sm" onClick={() => setCancelling(show.id)}>
                         Cancel show
                       </Button>
                     </div>

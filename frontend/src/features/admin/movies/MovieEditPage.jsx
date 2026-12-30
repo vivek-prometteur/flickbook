@@ -1,6 +1,8 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { Link, useNavigate, useParams } from 'react-router';
+import { useNavigate, useParams } from 'react-router';
+import { FormError } from '@/components/common/FormError';
 import { LoadError, Loading } from '@/components/common/QueryState';
+import { PageHeader } from '../components/PageHeader';
 import { ADMIN_MESSAGES } from '../messages';
 import { MovieForm } from './MovieForm';
 import { movieToForm } from './movieSchema';
@@ -24,17 +26,14 @@ export function MovieEditPage() {
 
   return (
     <section className="space-y-4">
-      <Link to="/admin/movies" className="text-sm underline">
-        ← Movies
-      </Link>
-      <h1 className="type-page">Edit movie</h1>
+      <PageHeader
+        title="Edit movie"
+        note={query.data?.title}
+        back={{ to: '/admin/movies', name: 'Movies' }}
+      />
       {query.isPending && <Loading />}
       {query.isError && <LoadError query={query} messages={ADMIN_MESSAGES} />}
-      {query.data?.archivedAt && (
-        <p role="alert" className="text-destructive">
-          {ADMIN_MESSAGES.MOVIE_ARCHIVED}
-        </p>
-      )}
+      {query.data?.archivedAt && <FormError error={{ message: ADMIN_MESSAGES.MOVIE_ARCHIVED }} />}
       {query.data && !query.data.archivedAt && (
         <MovieForm
           defaultValues={movieToForm(query.data)}

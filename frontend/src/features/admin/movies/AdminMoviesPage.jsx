@@ -1,185 +1,80 @@
-import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Link, useSearchParams } from 'react-router';
-import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
-import { Select } from '@/components/ui/select';
+import { keepPreviousData, useQuery } from '@tanstack/react-query';
+import { Link } from 'react-router';
+import { Pagination } from '@/components/common/Pagination';
 import { EmptyState, LoadError, Loading } from '@/components/common/QueryState';
-import { errorMessage } from '@/lib/formErrors';
-import { MOVIE_STATUSES, languageName } from '@/lib/catalogue';
+import { StatusBadge } from '@/components/common/StatusBadge';
+import { Button } from '@/components/ui/button';
+import { MOVIE_STATUSES, formatReleaseDate, languageName } from '@/lib/catalogue';
+import { useUrlFilters } from '@/lib/useUrlFilters';
+import { PageHeader } from '../components/PageHeader';
+import { SearchForm } from '../components/SearchForm';
+import { Table } from '../components/Table';
 import { ADMIN_MESSAGES } from '../messages';
-import { listMovies, setMovieArchived } from './moviesApi';
+import { ArchiveMovie } from './ArchiveMovie';
+import { listMovies } from './moviesApi';
 
 const PAGE_SIZE = 20;
-
-/** Filters and page live in the URL, so a reload or a shared link shows the same list. */
-function useListParams() {
-  const [searchParams, setSearchParams] = useSearchParams();
-  const params = {
-    search: searchParams.get('search') ?? '',
-    status: searchParams.get('status') ?? '',
-    page: Math.max(1, Number(searchParams.get('page')) || 1),
-  };
-  const update = (changes) => {
-    const next = { ...params, ...changes };
-    const query = {};
-    if (next.search) query.search = next.search;
-    if (next.status) query.status = next.status;
-    if (next.page > 1) query.page = String(next.page);
-    setSearchParams(query);
-  };
-  return [params, update];
-}
-
-function ArchiveButton({ movie }) {
-  const queryClient = useQueryClient();
-  const archive = !movie.archivedAt;
-  const mutation = useMutation({
-    mutationFn: setMovieArchived,
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: ['admin', 'movies'] }),
-    onError: (error) => window.alert(errorMessage(error, ADMIN_MESSAGES)),
-  });
-
-  const onClick = () => {
-    const reason = window.prompt(
-      `${archive ? 'Archive' : 'Unarchive'} "${movie.title}"? Reason (at least 3 characters):`,
-    );
-    if (reason === null) return;
-    if (reason.trim().length < 3) {
-      window.alert('The reason must be at least 3 characters.');
-      return;
-    }
-    mutation.mutate({ movieId: movie.id, archive, reason: reason.trim() });
-  };
-
-  return (
-    <Button variant="outline" size="sm" onClick={onClick} disabled={mutation.isPending}>
-      {archive ? 'Archive' : 'Unarchive'}
-    </Button>
-  );
-}
+const FIELDS = [
+  { name: 'search', label: 'Title', maxLength: 100 },
+  { name: 'status', label: 'Status', options: MOVIE_STATUSES },
+];
+const TONES = { ACTIVE: 'good', UPCOMING: 'waiting' };
 
 export function AdminMoviesPage() {
-  const [params, updateParams] = useListParams();
+  const [filters, update] = useUrlFilters(['search', 'status']);
   const query = useQuery({
-    queryKey: ['admin', 'movies', params],
+    queryKey: ['admin', 'movies', filters],
     queryFn: () =>
       listMovies({
-        search: params.search || undefined,
-        status: params.status || undefined,
-        page: params.page,
+        search: filters.search || undefined,
+        status: filters.status || undefined,
+        page: filters.page,
         pageSize: PAGE_SIZE,
       }),
     placeholderData: keepPreviousData,
   });
-
-  const onSearch = (event) => {
-    event.preventDefault();
-    const search = new FormData(event.currentTarget).get('search').trim();
-    updateParams({ search, page: 1 });
-  };
-
-  const pagination = query.data?.pagination;
+  const movies = query.data?.movies ?? [];
 
   return (
     <section className="space-y-4">
-      <div className="flex items-center justify-between">
-        <h1 className="type-page">Movies</h1>
+      <PageHeader title="Movies">
         <Button asChild>
           <Link to="/admin/movies/new">Add movie</Link>
         </Button>
-      </div>
-
-      <div className="flex flex-wrap items-end gap-2">
-        <form onSubmit={onSearch} className="flex gap-2">
-          {/* key resets the box when the URL changes (back button). */}
-          <Input
-            key={params.search}
-            name="search"
-            defaultValue={params.search}
-            placeholder="Search title"
-            aria-label="Search title"
-            maxLength={100}
-            className="w-56"
-          />
-          <Button type="submit" variant="outline">
-            Search
-          </Button>
-        </form>
-        <Select
-          aria-label="Status"
-          className="w-40"
-          value={params.status}
-          onChange={(event) => updateParams({ status: event.target.value, page: 1 })}
-        >
-          <option value="">All statuses</option>
-          {MOVIE_STATUSES.map((status) => (
-            <option key={status} value={status}>
-              {status}
-            </option>
-          ))}
-        </Select>
-      </div>
-
+      </PageHeader>
+      <SearchForm fields={FIELDS} filters={filters} onSubmit={update} />
       {query.isPending && <Loading />}
       {query.isError && <LoadError query={query} messages={ADMIN_MESSAGES} />}
-      {query.data && query.data.movies.length === 0 && <EmptyState>No movies found.</EmptyState>}
-      {query.data && query.data.movies.length > 0 && (
-        <table className="w-full text-left text-sm">
-          <thead className="border-b">
-            <tr>
-              <th className="py-2">Title</th>
-              <th>Language</th>
-              <th>Release</th>
-              <th>Cert.</th>
-              <th>Status</th>
-              <th />
-            </tr>
-          </thead>
-          <tbody>
-            {query.data.movies.map((movie) => (
-              <tr key={movie.id} className="border-b">
-                <td className="py-2">{movie.title}</td>
-                <td>{languageName(movie.language)}</td>
-                <td>{movie.releaseDate}</td>
-                <td>{movie.certification}</td>
-                <td>{movie.status}</td>
-                <td className="space-x-2 text-right">
+      {query.data && movies.length === 0 && <EmptyState>No movies found.</EmptyState>}
+      {movies.length > 0 && (
+        <Table
+          label="Movies"
+          columns={['Title', 'Language', 'Release', 'Certificate', 'Status', 'Actions']}
+        >
+          {movies.map((movie) => (
+            <tr key={movie.id}>
+              <td className="min-w-48 font-medium">{movie.title}</td>
+              <td>{languageName(movie.language)}</td>
+              <td className="whitespace-nowrap">{formatReleaseDate(movie.releaseDate)}</td>
+              <td className="whitespace-nowrap">{movie.certification}</td>
+              <td>
+                <StatusBadge tone={TONES[movie.status]}>{movie.status}</StatusBadge>
+              </td>
+              <td>
+                <div className="flex gap-2">
                   {!movie.archivedAt && (
                     <Button asChild variant="outline" size="sm">
                       <Link to={`/admin/movies/${movie.id}/edit`}>Edit</Link>
                     </Button>
                   )}
-                  <ArchiveButton movie={movie} />
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
+                  <ArchiveMovie movie={movie} />
+                </div>
+              </td>
+            </tr>
+          ))}
+        </Table>
       )}
-
-      {pagination && pagination.totalPages > 1 && (
-        <div className="flex items-center gap-2 text-sm">
-          <Button
-            variant="outline"
-            size="sm"
-            disabled={params.page <= 1}
-            onClick={() => updateParams({ page: params.page - 1 })}
-          >
-            Previous
-          </Button>
-          <span>
-            Page {pagination.page} of {pagination.totalPages} ({pagination.totalItems} movies)
-          </span>
-          <Button
-            variant="outline"
-            size="sm"
-            disabled={params.page >= pagination.totalPages}
-            onClick={() => updateParams({ page: params.page + 1 })}
-          >
-            Next
-          </Button>
-        </div>
-      )}
+      <Pagination pagination={query.data?.pagination} onPage={(page) => update({ page })} />
     </section>
   );
 }

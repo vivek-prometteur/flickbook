@@ -1,5 +1,4 @@
-import { CircleAlert } from 'lucide-react';
-import { Notice } from '@/components/common/Notice';
+import { FormError } from '@/components/common/FormError';
 
 /** The card around sign-in and register: heading, form-level error, form, link to the other page. */
 export function AuthCard({ title, text, error, footer, children }) {
@@ -10,15 +9,7 @@ export function AuthCard({ title, text, error, footer, children }) {
           <h1 className="type-page">{title}</h1>
           <p className="text-sm text-muted-foreground">{text}</p>
         </header>
-        {error && (
-          <Notice
-            role="alert"
-            Icon={CircleAlert}
-            className="rounded-md border border-destructive p-3 text-sm text-destructive"
-          >
-            {error.message}
-          </Notice>
-        )}
+        <FormError error={error} />
         {children}
         <p className="border-t pt-4 text-sm text-muted-foreground">{footer}</p>
       </div>

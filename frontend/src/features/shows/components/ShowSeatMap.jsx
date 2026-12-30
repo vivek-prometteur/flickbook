@@ -1,5 +1,6 @@
 import { useLayoutEffect, useRef, useState } from 'react';
 import { Check, Lock, X } from 'lucide-react';
+import { SeatCategoryMark } from '@/components/common/SeatCategoryMark';
 import { SEAT_CATEGORIES, seatCategoryName } from '@/lib/catalogue';
 import { cn } from '@/lib/utils';
 import { formatPaise } from '../format';
@@ -28,22 +29,6 @@ const STATUS = {
     Icon: X,
   },
 };
-
-// Lines along the bottom edge of a seat (A4). None for STANDARD.
-const CATEGORY_LINES = { PREMIUM: 1, RECLINER: 2 };
-
-/** The mark of a seat's category, in the text colour of its state. Its parent is `relative`. */
-function CategoryMark({ category }) {
-  const lines = CATEGORY_LINES[category];
-  if (!lines) return null;
-  return (
-    <span aria-hidden="true" className="absolute inset-x-1.5 bottom-[3px] space-y-[2px]">
-      {Array.from({ length: lines }, (_, index) => (
-        <span key={index} className="block h-[2px] rounded-full bg-current" />
-      ))}
-    </span>
-  );
-}
 
 /** What a seat shows: the icon of its state, else its number. */
 function SeatFace({ status, children }) {
@@ -168,7 +153,7 @@ export function ShowSeatMap({ seats, selectedSeatIds = EMPTY, mySeatIds = EMPTY,
               aria-hidden="true"
               className={cn('relative size-7 rounded-md border', STATUS.AVAILABLE.classes)}
             >
-              <CategoryMark category={category} />
+              <SeatCategoryMark category={category} />
             </span>
             {seatCategoryName(category)}{' '}
             <span className="font-semibold tabular-nums">{formatPaise(prices.get(category))}</span>
@@ -230,14 +215,14 @@ export function ShowSeatMap({ seats, selectedSeatIds = EMPTY, mySeatIds = EMPTY,
                         onClick={pickable ? () => onToggleSeat(seat.seatId) : undefined}
                         className={cn(
                           'relative flex h-(--seat) scroll-mb-60 items-center justify-center rounded-md border text-xs tabular-nums pointer-coarse:text-sm',
-                          CATEGORY_LINES[seat.category] && 'pb-1.5',
+                          seat.category !== 'STANDARD' && 'pb-1.5',
                           STATUS[status].classes,
                           pickable ? 'cursor-pointer hover:border-primary' : 'cursor-default',
                         )}
                         style={{ gridColumn: seat.gridCol }}
                       >
                         <SeatFace status={status}>{seat.seatNumber}</SeatFace>
-                        <CategoryMark category={seat.category} />
+                        <SeatCategoryMark category={seat.category} />
                       </button>
                     );
                   })}

@@ -2,10 +2,12 @@ import { FormProvider, useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { useQueryClient } from '@tanstack/react-query';
 import { z } from 'zod';
-import { Link, useNavigate, useParams } from 'react-router';
+import { useNavigate, useParams } from 'react-router';
 import { Button } from '@/components/ui/button';
+import { FormError } from '@/components/common/FormError';
 import { FormField } from '@/components/common/FormField';
 import { applyServerError } from '@/lib/formErrors';
+import { PageHeader } from '../components/PageHeader';
 import { ADMIN_MESSAGES } from '../messages';
 import { LayoutBuilder } from './LayoutBuilder';
 import { emptyRow, layoutRowsSchema } from './layout';
@@ -43,17 +45,13 @@ export function ScreenCreatePage() {
 
   return (
     <section className="space-y-6">
-      <Link to={`/admin/theatres/${theatreId}/screens`} className="text-sm underline">
-        ← Screens
-      </Link>
-      <h1 className="type-page">Add screen</h1>
+      <PageHeader
+        title="Add screen"
+        back={{ to: `/admin/theatres/${theatreId}/screens`, name: 'Screens' }}
+      />
       <FormProvider {...form}>
         <form noValidate onSubmit={handleSubmit(onSubmit)} className="space-y-6">
-          {errors.root?.server && (
-            <p role="alert" className="text-sm text-destructive">
-              {errors.root.server.message}
-            </p>
-          )}
+          <FormError error={errors.root?.server} />
           <div className="max-w-sm">
             <FormField
               id="screen-name"

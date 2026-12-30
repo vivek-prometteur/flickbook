@@ -1,6 +1,7 @@
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { Button } from '@/components/ui/button';
+import { FormError } from '@/components/common/FormError';
 import { FormField } from '@/components/common/FormField';
 import { applyServerError } from '@/lib/formErrors';
 import { ADMIN_MESSAGES } from '../messages';
@@ -44,12 +45,8 @@ export function InlineForm({
 
   return (
     <form noValidate onSubmit={handleSubmit(submit)} className="space-y-3">
-      {errors.root?.server && (
-        <p role="alert" className="text-sm text-destructive">
-          {errors.root.server.message}
-        </p>
-      )}
-      <div className="flex flex-wrap items-start gap-3">
+      <FormError error={errors.root?.server} />
+      <div className="grid items-start gap-3 sm:grid-cols-2 xl:grid-cols-3">
         {fields.map((field) => (
           <FormField
             key={field.name}
@@ -60,7 +57,7 @@ export function InlineForm({
           />
         ))}
       </div>
-      <div className="flex gap-2">
+      <div className="flex flex-wrap gap-2">
         <Button type="submit" size="sm" disabled={isSubmitting}>
           {isSubmitting ? 'Saving…' : submitLabel}
         </Button>

@@ -1,6 +1,11 @@
 import { useQuery } from '@tanstack/react-query';
+import { Link } from 'react-router';
+import { FormError } from '@/components/common/FormError';
 import { LoadError, Loading } from '@/components/common/QueryState';
-import { Facts, Table } from '../support/parts';
+import { StatusBadge } from '@/components/common/StatusBadge';
+import { Facts } from '../components/Facts';
+import { PageHeader } from '../components/PageHeader';
+import { NumberCell, Table } from '../components/Table';
 import { getMonitoringOverview } from './monitoringApi';
 
 const REFRESH_MS = 30000;
@@ -12,15 +17,36 @@ const counts = (byName) =>
     .join(', ') || 'None';
 
 const ms = (value) => (value === null ? '–' : `≤ ${value} ms`);
-const backlog = ({ pending, overdueSeconds }) =>
-  `${pending} waiting${overdueSeconds > 0 ? `, ${overdueSeconds} s late` : ''}`;
+const timeFormat = new Intl.DateTimeFormat('en-IN', { timeStyle: 'medium' });
+
+/** A number that should be 0: a red mark when it is not, with a way to look closer. */
+function Problems({ count, to }) {
+  if (count === 0) return 0;
+  const badge = <StatusBadge tone="bad">{count}</StatusBadge>;
+  return to ? (
+    <Link to={to} className="inline-flex items-center gap-2 underline">
+      {badge} Look
+    </Link>
+  ) : (
+    badge
+  );
+}
+
+/** Seconds late: marked, but not as a failure, since work catches up by itself. */
+function Late({ seconds }) {
+  return seconds > 0 ? <StatusBadge tone="waiting">{seconds} s late</StatusBadge> : 'On time';
+}
+
+function Backlog({ pending, overdueSeconds }) {
+  return (
+    <>
+      {pending} waiting {overdueSeconds > 0 && <Late seconds={overdueSeconds} />}
+    </>
+  );
+}
 
 function Unavailable({ what }) {
-  return (
-    <p role="alert" className="text-destructive">
-      {what} cannot be read right now.
-    </p>
-  );
+  return <FormError error={{ message: `${what} cannot be read right now.` }} />;
 }
 
 function Requests({ http, pool }) {
@@ -33,24 +59,39 @@ function Requests({ http, pool }) {
       <Facts
         rows={[
           ['Requests', http.requests],
-          ['Server errors', http.serverErrors],
+          ['Server errors', <Problems count={http.serverErrors} />],
           ['Half are answered in', ms(http.p50Ms)],
           ['95% are answered in', ms(http.p95Ms)],
           ['Conflicts (409)', counts(http.conflicts)],
           [
             'Database connections',
-            `${pool.using} of ${pool.max} in use, ${pool.waiting} callers waiting`,
+            <>
+              {pool.using} of {pool.max} in use{' '}
+              {pool.waiting > 0 && (
+                <StatusBadge tone="waiting">{pool.waiting} callers waiting</StatusBadge>
+              )}
+            </>,
           ],
         ]}
       />
       {http.routes.length > 0 && (
-        <Table label="Requests by endpoint" columns={['Endpoint', 'Requests', 'Errors', '95% in']}>
+        <Table
+          label="Requests by endpoint"
+          columns={[
+            'Endpoint',
+            { name: 'Requests', number: true },
+            { name: 'Errors', number: true },
+            { name: '95% in', number: true },
+          ]}
+        >
           {http.routes.map((route) => (
             <tr key={route.route}>
               <td className="font-mono">{route.route}</td>
-              <td>{route.requests}</td>
-              <td>{route.serverErrors}</td>
-              <td>{ms(route.p95Ms)}</td>
+              <NumberCell>{route.requests}</NumberCell>
+              <NumberCell>
+                <Problems count={route.serverErrors} />
+              </NumberCell>
+              <NumberCell>{ms(route.p95Ms)}</NumberCell>
             </tr>
           ))}
         </Table>
@@ -63,23 +104,33 @@ function Queues({ queues }) {
   return (
     <Table
       label="Queues"
-      columns={['Queue', 'Waiting', 'Running', 'Planned', 'Failed', 'Oldest is late by']}
+      columns={[
+        'Queue',
+        ...['Waiting', 'Running', 'Planned', 'Failed', 'Oldest'].map((name) => ({
+          name,
+          number: true,
+        })),
+      ]}
     >
       {queues.map((queue) => (
         <tr key={queue.name}>
           <td className="font-mono">{queue.name}</td>
-          <td>{queue.waiting}</td>
-          <td>{queue.active}</td>
-          <td>{queue.delayed}</td>
-          <td>{queue.failed}</td>
-          <td>{queue.overdueSeconds} s</td>
+          <NumberCell>{queue.waiting}</NumberCell>
+          <NumberCell>{queue.active}</NumberCell>
+          <NumberCell>{queue.delayed}</NumberCell>
+          <NumberCell>
+            <Problems count={queue.failed} to={`/admin/jobs/failed?queue=${queue.name}`} />
+          </NumberCell>
+          <NumberCell>
+            <Late seconds={queue.overdueSeconds} />
+          </NumberCell>
         </tr>
       ))}
     </Table>
   );
 }
 
-/** System status (S12-05). ADMIN only (guarded by RequireAuth); minimal UI until the redesign. */
+/** System status (S12-05). ADMIN only (guarded by RequireAuth). */
 export function AdminMonitoringPage() {
   const query = useQuery({
     queryKey: ['admin', 'monitoring'],
@@ -92,7 +143,10 @@ export function AdminMonitoringPage() {
   const { http, pool, database, queues } = query.data;
   return (
     <section className="space-y-6">
-      <h1 className="type-page">System status</h1>
+      <PageHeader
+        title="System status"
+        note={`Read at ${timeFormat.format(query.dataUpdatedAt)}, again every 30 seconds`}
+      />
 
       <section className="space-y-2">
         <h2 className="type-section">Payments and refunds</h2>
@@ -101,12 +155,18 @@ export function AdminMonitoringPage() {
             rows={[
               ['Payments, last 24 hours', counts(database.paymentsLastDay)],
               ['Payments, last hour', counts(database.paymentsLastHour)],
-              ['Payments that need a person', database.needPerson.payments],
-              ['Refunds that need a person', database.needPerson.refunds],
+              [
+                'Payments that need a person',
+                <Problems count={database.needPerson.payments} to="/admin/reconciliation" />,
+              ],
+              [
+                'Refunds that need a person',
+                <Problems count={database.needPerson.refunds} to="/admin/reconciliation" />,
+              ],
               ['Refunds not completed', counts(database.openRefunds)],
               ['Razorpay webhooks not processed', database.unfinishedWebhooks],
-              ['Events', backlog(database.outbox)],
-              ['Emails', backlog(database.notifications)],
+              ['Events', <Backlog {...database.outbox} />],
+              ['Emails', <Backlog {...database.notifications} />],
             ]}
           />
         ) : (

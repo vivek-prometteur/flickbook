@@ -2,9 +2,11 @@ import { useQuery } from '@tanstack/react-query';
 import { Link, useParams } from 'react-router';
 import { LoadError, Loading } from '@/components/common/QueryState';
 import { formatInstant, formatPaise } from '@/features/shows/format';
+import { Facts } from '../components/Facts';
+import { PageHeader } from '../components/PageHeader';
 import { ADMIN_MESSAGES } from '../messages';
 import { ClosePayment } from './ClosePayment';
-import { Facts, PaymentHistory, RawStatus, RefundCell } from './parts';
+import { PaymentHistory, RawStatus, RefundCell } from './parts';
 import { getPayment } from './supportApi';
 
 /** One payment with everything recorded about it and its refund. */
@@ -20,10 +22,7 @@ export function AdminPaymentPage() {
   const payment = query.data;
   return (
     <article className="space-y-6">
-      <Link to="/admin/payments" className="text-sm underline">
-        ← Payments
-      </Link>
-      <h1 className="type-page">Payment</h1>
+      <PageHeader title="Payment" back={{ to: '/admin/payments', name: 'Payments' }} />
       <Facts
         rows={[
           ['Status', <RawStatus>{payment.status}</RawStatus>],

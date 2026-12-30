@@ -5,6 +5,7 @@ import { Button } from '@/components/ui/button';
 import { EmptyState, LoadError, Loading } from '@/components/common/QueryState';
 import { DeleteButton } from '../components/DeleteButton';
 import { InlineForm } from '../components/InlineForm';
+import { PageHeader } from '../components/PageHeader';
 import { ADMIN_MESSAGES } from '../messages';
 import { createCity, deleteCity, listCities, updateCity } from './locationsApi';
 import { cityFormSchema } from './locationSchemas';
@@ -22,9 +23,9 @@ export function AdminCitiesPage() {
 
   return (
     <section className="space-y-6">
-      <h1 className="type-page">Cities</h1>
+      <PageHeader title="Cities" />
 
-      <div className="space-y-2 rounded-md border p-4">
+      <div className="space-y-3 rounded-lg border bg-card p-4">
         <h2 className="font-semibold">Add city</h2>
         <InlineForm
           idPrefix="new-city"
@@ -42,10 +43,10 @@ export function AdminCitiesPage() {
       {query.isPending && <Loading />}
       {query.isError && <LoadError query={query} messages={ADMIN_MESSAGES} />}
       {query.data?.length === 0 && <EmptyState>No cities yet.</EmptyState>}
-      <ul className="divide-y">
+      <ul className="divide-y rounded-lg border bg-card empty:hidden">
         {query.data?.map((city) =>
           editingId === city.id ? (
-            <li key={city.id} className="py-3">
+            <li key={city.id} className="p-4">
               <InlineForm
                 idPrefix={`city-${city.id}`}
                 schema={cityFormSchema}
@@ -61,11 +62,11 @@ export function AdminCitiesPage() {
               />
             </li>
           ) : (
-            <li key={city.id} className="flex items-center justify-between py-2">
+            <li key={city.id} className="flex flex-wrap items-center justify-between gap-3 p-4">
               <span>
-                {city.name}, {city.state}
+                <span className="font-medium">{city.name}</span>, {city.state}
               </span>
-              <span className="space-x-2">
+              <span className="flex flex-wrap gap-2">
                 <Button asChild variant="outline" size="sm">
                   <Link to={`/admin/cities/${city.id}/theatres`}>Theatres</Link>
                 </Button>

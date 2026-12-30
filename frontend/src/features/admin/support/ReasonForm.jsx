@@ -1,10 +1,13 @@
 import { useId, useState } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useForm } from 'react-hook-form';
+import { FormError } from '@/components/common/FormError';
 import { TextareaField } from '@/components/common/TextareaField';
 import { Button } from '@/components/ui/button';
 import { errorMessage } from '@/lib/formErrors';
+import { FormPanel } from '../components/FormPanel';
 import { ADMIN_MESSAGES } from '../messages';
+import { REASON_LABEL, REASON_RULES } from '../reason';
 
 /**
  * An override (S11-06): a button that opens a form, because every override needs a reason. The
@@ -17,7 +20,7 @@ import { ADMIN_MESSAGES } from '../messages';
 export function ReasonForm({ label, explanation, submitLabel, onSubmit, children }) {
   const id = useId();
   const queryClient = useQueryClient();
-  const [open, setOpen] = useState(false);
+  const [open, setOpen] = useState(null); // null: not opened yet
   const {
     register,
     handleSubmit,
@@ -33,35 +36,27 @@ export function ReasonForm({ label, explanation, submitLabel, onSubmit, children
 
   if (!open) {
     return (
-      <Button variant="outline" size="sm" onClick={() => setOpen(true)}>
+      // Closed again: the button takes back the focus.
+      <Button variant="outline" size="sm" autoFocus={open === false} onClick={() => setOpen(true)}>
         {label}
       </Button>
     );
   }
   return (
-    <form
-      noValidate
-      aria-label={label}
-      onSubmit={handleSubmit((values) => mutation.mutate(values))}
-      className="max-w-xl space-y-3 rounded border p-3"
-    >
+    <FormPanel danger title={label} onSubmit={handleSubmit((values) => mutation.mutate(values))}>
       <p className="text-sm">{explanation}</p>
       {children?.({ register, errors })}
       <TextareaField
         id={`${id}-reason`}
-        label="Reason (kept in the audit log; no personal details)"
+        label={REASON_LABEL}
         maxLength={500}
         error={errors.reason}
-        registration={register('reason', {
-          validate: (value) => value.trim().length >= 3 || 'Give a reason (at least 3 characters)',
-        })}
+        registration={register('reason', REASON_RULES)}
       />
-      {mutation.isError && (
-        <p role="alert" className="text-sm text-destructive">
-          {errorMessage(mutation.error, ADMIN_MESSAGES)}
-        </p>
-      )}
-      <div className="flex gap-2">
+      <FormError
+        error={mutation.isError && { message: errorMessage(mutation.error, ADMIN_MESSAGES) }}
+      />
+      <div className="flex flex-wrap gap-2">
         <Button type="submit" variant="destructive" size="sm" disabled={mutation.isPending}>
           {mutation.isPending ? 'Working…' : submitLabel}
         </Button>
@@ -75,6 +70,6 @@ export function ReasonForm({ label, explanation, submitLabel, onSubmit, children
           Back
         </Button>
       </div>
-    </form>
+    </FormPanel>
   );
 }

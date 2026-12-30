@@ -3,6 +3,7 @@ import { Link, useParams } from 'react-router';
 import { Button } from '@/components/ui/button';
 import { EmptyState, LoadError, Loading } from '@/components/common/QueryState';
 import { DeleteButton } from '../components/DeleteButton';
+import { PageHeader } from '../components/PageHeader';
 import { getTheatre } from '../locations/locationsApi';
 import { ADMIN_MESSAGES } from '../messages';
 import { deleteScreen, listScreens } from './screensApi';
@@ -24,31 +25,34 @@ export function AdminScreensPage() {
 
   return (
     <section className="space-y-6">
-      {theatre.data && (
-        <Link to={`/admin/cities/${theatre.data.cityId}/theatres`} className="text-sm underline">
-          ← Theatres
-        </Link>
-      )}
-      <div className="flex items-center justify-between">
-        <h1 className="type-page">Screens{theatre.data ? ` · ${theatre.data.name}` : ''}</h1>
+      <PageHeader
+        title="Screens"
+        note={theatre.data?.name}
+        back={
+          theatre.data && {
+            to: `/admin/cities/${theatre.data.cityId}/theatres`,
+            name: 'Theatres',
+          }
+        }
+      >
         <Button asChild>
           <Link to={`/admin/theatres/${theatreId}/screens/new`}>Add screen</Link>
         </Button>
-      </div>
+      </PageHeader>
 
       {query.isPending && <Loading />}
       {query.isError && <LoadError query={query} messages={ADMIN_MESSAGES} />}
       {query.data?.length === 0 && <EmptyState>No screens yet.</EmptyState>}
-      <ul className="divide-y">
+      <ul className="divide-y rounded-lg border bg-card empty:hidden">
         {query.data?.map((screen) => (
-          <li key={screen.id} className="flex items-center justify-between py-2">
+          <li key={screen.id} className="flex flex-wrap items-center justify-between gap-3 p-4">
             <span>
               <span className="font-medium">{screen.name}</span>
-              <span className="ml-2 text-sm text-muted-foreground">
+              <span className="block text-sm text-muted-foreground">
                 {screen.capacity} seats · layout v{screen.layoutVersion}
               </span>
             </span>
-            <span className="space-x-2">
+            <span className="flex flex-wrap gap-2">
               <Button asChild variant="outline" size="sm">
                 <Link to={`/admin/screens/${screen.id}`}>Open</Link>
               </Button>

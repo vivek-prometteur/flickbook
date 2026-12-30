@@ -5,6 +5,7 @@ import { Button } from '@/components/ui/button';
 import { EmptyState, LoadError, Loading } from '@/components/common/QueryState';
 import { DeleteButton } from '../components/DeleteButton';
 import { InlineForm } from '../components/InlineForm';
+import { PageHeader } from '../components/PageHeader';
 import { ADMIN_MESSAGES } from '../messages';
 import {
   createTheatre,
@@ -36,12 +37,12 @@ export function AdminTheatresPage() {
 
   return (
     <section className="space-y-6">
-      <Link to="/admin/cities" className="text-sm underline">
-        ← Cities
-      </Link>
-      <h1 className="type-page">Theatres{city ? ` in ${city.name}, ${city.state}` : ''}</h1>
+      <PageHeader
+        title={`Theatres${city ? ` in ${city.name}, ${city.state}` : ''}`}
+        back={{ to: '/admin/cities', name: 'Cities' }}
+      />
 
-      <div className="space-y-2 rounded-md border p-4">
+      <div className="space-y-3 rounded-lg border bg-card p-4">
         <h2 className="font-semibold">Add theatre</h2>
         <InlineForm
           idPrefix="new-theatre"
@@ -59,10 +60,10 @@ export function AdminTheatresPage() {
       {query.isPending && <Loading />}
       {query.isError && <LoadError query={query} messages={ADMIN_MESSAGES} />}
       {query.data?.length === 0 && <EmptyState>No theatres in this city yet.</EmptyState>}
-      <ul className="divide-y">
+      <ul className="divide-y rounded-lg border bg-card empty:hidden">
         {query.data?.map((theatre) =>
           editingId === theatre.id ? (
-            <li key={theatre.id} className="py-3">
+            <li key={theatre.id} className="p-4">
               <InlineForm
                 idPrefix={`theatre-${theatre.id}`}
                 schema={theatreFormSchema}
@@ -82,14 +83,14 @@ export function AdminTheatresPage() {
               />
             </li>
           ) : (
-            <li key={theatre.id} className="flex items-center justify-between gap-4 py-2">
+            <li key={theatre.id} className="flex flex-wrap items-center justify-between gap-3 p-4">
               <span>
                 <span className="font-medium">{theatre.name}</span>
                 <span className="block text-sm text-muted-foreground">
                   {theatre.address} · {theatre.timezone}
                 </span>
               </span>
-              <span className="shrink-0 space-x-2">
+              <span className="flex flex-wrap gap-2">
                 <Button asChild variant="outline" size="sm">
                   <Link to={`/admin/theatres/${theatre.id}/screens`}>Screens</Link>
                 </Button>

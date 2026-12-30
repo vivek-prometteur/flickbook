@@ -3,12 +3,14 @@ import { FormProvider, useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { z } from 'zod';
-import { Link, useParams } from 'react-router';
+import { useParams } from 'react-router';
 import { Button } from '@/components/ui/button';
+import { FormError } from '@/components/common/FormError';
 import { FormField } from '@/components/common/FormField';
 import { LoadError, Loading } from '@/components/common/QueryState';
 import { applyServerError } from '@/lib/formErrors';
 import { InlineForm } from '../components/InlineForm';
+import { PageHeader } from '../components/PageHeader';
 import { ADMIN_MESSAGES } from '../messages';
 import { ScreenShows } from '../shows/ScreenShows';
 import { LayoutBuilder } from './LayoutBuilder';
@@ -50,11 +52,7 @@ function ReplaceLayoutForm({ screen, onDone, onCancel }) {
   return (
     <FormProvider {...form}>
       <form noValidate onSubmit={handleSubmit(onSubmit)} className="space-y-6">
-        {errors.root?.server && (
-          <p role="alert" className="text-sm text-destructive">
-            {errors.root.server.message}
-          </p>
-        )}
+        <FormError error={errors.root?.server} />
         <LayoutBuilder />
         <div className="max-w-xl">
           <FormField
@@ -64,7 +62,7 @@ function ReplaceLayoutForm({ screen, onDone, onCancel }) {
             registration={register('reason')}
           />
         </div>
-        <div className="flex gap-2">
+        <div className="flex flex-wrap gap-2">
           <Button type="submit" disabled={isSubmitting}>
             {isSubmitting ? 'Saving…' : `Save as layout v${screen.layoutVersion + 1}`}
           </Button>
@@ -100,11 +98,24 @@ export function ScreenDetailPage() {
 
   return (
     <section className="space-y-6">
-      <Link to={`/admin/theatres/${screen.theatreId}/screens`} className="text-sm underline">
-        ← Screens
-      </Link>
+      <PageHeader
+        title={screen.name}
+        note={`Layout v${screen.layoutVersion} · ${screen.capacity} seats for sale`}
+        back={{ to: `/admin/theatres/${screen.theatreId}/screens`, name: 'Screens' }}
+      >
+        {mode === 'view' && (
+          <>
+            <Button variant="outline" onClick={() => setMode('rename')}>
+              Rename
+            </Button>
+            <Button variant="outline" onClick={() => setMode('layout')}>
+              Change layout
+            </Button>
+          </>
+        )}
+      </PageHeader>
 
-      {mode === 'rename' ? (
+      {mode === 'rename' && (
         <InlineForm
           idPrefix="rename-screen"
           schema={renameSchema}
@@ -117,23 +128,6 @@ export function ScreenDetailPage() {
             await refresh();
           }}
         />
-      ) : (
-        <div className="flex items-center justify-between">
-          <h1 className="type-page">
-            {screen.name}
-            <span className="ml-3 text-base font-normal text-muted-foreground">
-              layout v{screen.layoutVersion} · {screen.capacity} sellable seats
-            </span>
-          </h1>
-          {mode === 'view' && (
-            <span className="space-x-2">
-              <Button variant="outline" onClick={() => setMode('rename')}>
-                Rename
-              </Button>
-              <Button onClick={() => setMode('layout')}>Change layout</Button>
-            </span>
-          )}
-        </div>
       )}
 
       {mode === 'layout' ? (

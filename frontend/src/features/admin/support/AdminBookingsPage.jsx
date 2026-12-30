@@ -4,8 +4,10 @@ import { Pagination } from '@/components/common/Pagination';
 import { EmptyState, LoadError, Loading } from '@/components/common/QueryState';
 import { formatInstant, formatPaise } from '@/features/shows/format';
 import { useUrlFilters } from '@/lib/useUrlFilters';
-import { RawStatus, RefundCell, Table } from './parts';
-import { SearchForm } from './SearchForm';
+import { PageHeader } from '../components/PageHeader';
+import { SearchForm } from '../components/SearchForm';
+import { NumberCell, Table } from '../components/Table';
+import { RawStatus, RefundCell } from './parts';
 import { BOOKING_STATUSES, searchBookings } from './supportApi';
 
 const FIELDS = [
@@ -13,7 +15,7 @@ const FIELDS = [
   { name: 'status', label: 'Status', options: BOOKING_STATUSES },
 ];
 
-// ADMIN only. Minimal UI until the redesign.
+// ADMIN only.
 export function AdminBookingsPage() {
   const [filters, update] = useUrlFilters(['search', 'status']);
   const query = useQuery({
@@ -23,7 +25,7 @@ export function AdminBookingsPage() {
   });
   return (
     <section className="space-y-4">
-      <h1 className="type-page">Bookings</h1>
+      <PageHeader title="Bookings" />
       <SearchForm fields={FIELDS} filters={filters} onSubmit={update} />
       {query.isPending && <Loading />}
       {query.isError && <LoadError query={query} />}
@@ -31,12 +33,23 @@ export function AdminBookingsPage() {
       {query.data?.bookings.length > 0 && (
         <Table
           label="Bookings"
-          columns={['Reference', 'Status', 'Customer', 'Show', 'Total', 'Refund', 'Booked']}
+          columns={[
+            'Reference',
+            'Status',
+            'Customer',
+            'Show',
+            { name: 'Total', number: true },
+            'Refund',
+            'Booked',
+          ]}
         >
           {query.data.bookings.map((booking) => (
             <tr key={booking.id}>
               <td>
-                <Link to={`/admin/bookings/${booking.id}`} className="font-mono underline">
+                <Link
+                  to={`/admin/bookings/${booking.id}`}
+                  className="font-mono whitespace-nowrap underline"
+                >
                   {booking.reference}
                 </Link>
               </td>
@@ -44,14 +57,14 @@ export function AdminBookingsPage() {
                 <RawStatus>{booking.status}</RawStatus>
               </td>
               <td>{booking.user.email}</td>
-              <td>
+              <td className="min-w-48">
                 {booking.show.movieTitle}, {formatInstant(booking.show.startTime)}
               </td>
-              <td>{formatPaise(booking.totalPaise)}</td>
+              <NumberCell>{formatPaise(booking.totalPaise)}</NumberCell>
               <td>
                 <RefundCell refund={booking.refund} />
               </td>
-              <td>{formatInstant(booking.createdAt)}</td>
+              <td className="whitespace-nowrap">{formatInstant(booking.createdAt)}</td>
             </tr>
           ))}
         </Table>

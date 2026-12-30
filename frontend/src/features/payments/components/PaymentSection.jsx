@@ -16,8 +16,8 @@ export function PayButton({ payment, label = 'Pay now', className }) {
       {payment.phase === 'starting' && (
         <LoaderCircle aria-hidden="true" className="motion-safe:animate-spin" />
       )}
-      {payment.phase === 'starting' && 'Opening payment…'}
-      {payment.phase === 'checkout' && 'Payment window open'}
+      {payment.phase === 'starting' && 'Opening…'}
+      {payment.phase === 'checkout' && 'Payment open'}
       {payment.phase === 'idle' && label}
     </Button>
   );

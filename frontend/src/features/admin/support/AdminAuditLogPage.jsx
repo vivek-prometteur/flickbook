@@ -3,8 +3,10 @@ import { Pagination } from '@/components/common/Pagination';
 import { EmptyState, LoadError, Loading } from '@/components/common/QueryState';
 import { formatInstant } from '@/features/shows/format';
 import { useUrlFilters } from '@/lib/useUrlFilters';
-import { Table } from './parts';
-import { SearchForm } from './SearchForm';
+import { PageHeader } from '../components/PageHeader';
+import { SearchForm } from '../components/SearchForm';
+import { Table } from '../components/Table';
+import { Recorded } from './parts';
 import { AUDIT_ACTIONS, AUDIT_ENTITIES, listAuditEntries } from './supportApi';
 
 const FIELDS = [
@@ -14,9 +16,7 @@ const FIELDS = [
   { name: 'actorUserId', label: 'Done by (user id)' },
 ];
 
-const json = (value) => value && JSON.stringify(value);
-
-// ADMIN only, newest first. Read-only: the log is append-only. Minimal UI until the redesign.
+// ADMIN only, newest first. Read-only: the log is append-only.
 export function AdminAuditLogPage() {
   const [filters, update] = useUrlFilters(FIELDS.map(({ name }) => name));
   const query = useQuery({
@@ -26,7 +26,7 @@ export function AdminAuditLogPage() {
   });
   return (
     <section className="space-y-4">
-      <h1 className="type-page">Audit log</h1>
+      <PageHeader title="Audit log" />
       <SearchForm fields={FIELDS} filters={filters} onSubmit={update} />
       {query.isPending && <Loading />}
       {query.isError && <LoadError query={query} />}
@@ -47,11 +47,12 @@ export function AdminAuditLogPage() {
               </td>
               <td>{entry.actorEmail ?? entry.actorType}</td>
               <td className="min-w-40">{entry.reason ?? '–'}</td>
-              <td className="font-mono text-xs">{json(entry.before)}</td>
-              <td className="font-mono text-xs">
-                {json(entry.after)}
-                {entry.metadata && <br />}
-                {json(entry.metadata)}
+              <td>
+                <Recorded value={entry.before} />
+              </td>
+              <td>
+                <Recorded value={entry.after} />
+                <Recorded value={entry.metadata} />
               </td>
             </tr>
           ))}

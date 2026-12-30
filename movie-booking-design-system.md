@@ -20,7 +20,7 @@ If this file conflicts with `CLAUDE.md` or the project specification, those win.
 | UI-5 | My bookings, ticket and refunds | 5 | Done |
 | UI-6 | Sign in, register and account | 3 | Done |
 | UI-7 | Staff scan page | 2 | Done |
-| UI-8 | Admin | 6 | Not started |
+| UI-8 | Admin | 6 | Done |
 | UI-9 | Final check | 5 | Not started |
 
 Status values: Not started, In progress, Done.
@@ -309,12 +309,12 @@ Do not show "Sold out" or "Filling fast" unless the API returns it.
 
 | Done | ID | Item | Main files | Accept when |
 |---|---|---|---|---|
-| [ ] | UI-8-01 | Admin layout: side navigation, a menu on mobile | new admin layout, `router.jsx`, `AdminHomePage.jsx` | Current section marked; all URLs unchanged |
-| [ ] | UI-8-02 | Shared table, filter bar and form layout | `features/admin/components/*`, `SearchForm.jsx`, `PaymentsTable.jsx` | Wide tables scroll in their own box; numbers right-aligned |
-| [ ] | UI-8-03 | Movies, cities and theatres | `features/admin/movies/*`, `locations/*` | Archive and unarchive use the dialog too, not browser pop-ups (delete does since UI-1-07) |
-| [ ] | UI-8-04 | Screens, layout builder and shows | `features/admin/screens/*`, `shows/*` | Seat categories marked as in A4; cancelling a show clearly states its effect |
-| [ ] | UI-8-05 | Bookings, payments, reconciliation, audit log | `features/admin/support/*` | Money actions always ask for a reason, as today |
-| [ ] | UI-8-06 | Failed jobs and monitoring | `features/admin/jobs/*`, `monitoring/*` | Problems stand out from normal values |
+| [x] | UI-8-01 | Admin layout: side navigation, a menu on mobile | new admin layout, `router.jsx`, `AdminHomePage.jsx` | Current section marked; all URLs unchanged |
+| [x] | UI-8-02 | Shared table, filter bar and form layout | `features/admin/components/*`, `SearchForm.jsx`, `PaymentsTable.jsx` | Wide tables scroll in their own box; numbers right-aligned |
+| [x] | UI-8-03 | Movies, cities and theatres | `features/admin/movies/*`, `locations/*` | Archive and unarchive use the dialog too, not browser pop-ups (delete does since UI-1-07) |
+| [x] | UI-8-04 | Screens, layout builder and shows | `features/admin/screens/*`, `shows/*` | Seat categories marked as in A4; cancelling a show clearly states its effect |
+| [x] | UI-8-05 | Bookings, payments, reconciliation, audit log | `features/admin/support/*` | Money actions always ask for a reason, as today |
+| [x] | UI-8-06 | Failed jobs and monitoring | `features/admin/jobs/*`, `monitoring/*` | Problems stand out from normal values |
 
 ## UI-9: Final check
 

@@ -1,5 +1,6 @@
 import { useQueryClient } from '@tanstack/react-query';
-import { Link, useNavigate } from 'react-router';
+import { useNavigate } from 'react-router';
+import { PageHeader } from '../components/PageHeader';
 import { MovieForm } from './MovieForm';
 import { emptyMovieForm } from './movieSchema';
 import { createMovie } from './moviesApi';
@@ -16,10 +17,7 @@ export function MovieCreatePage() {
 
   return (
     <section className="space-y-4">
-      <Link to="/admin/movies" className="text-sm underline">
-        ← Movies
-      </Link>
-      <h1 className="type-page">Add movie</h1>
+      <PageHeader title="Add movie" back={{ to: '/admin/movies', name: 'Movies' }} />
       <MovieForm defaultValues={emptyMovieForm} submitLabel="Create movie" onSubmit={onSubmit} />
     </section>
   );
