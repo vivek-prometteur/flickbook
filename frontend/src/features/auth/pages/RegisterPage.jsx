@@ -3,6 +3,7 @@ import { zodResolver } from '@hookform/resolvers/zod';
 import { Link, useSearchParams } from 'react-router';
 import { Button } from '@/components/ui/button';
 import { FormField } from '@/components/common/FormField';
+import { AuthCard } from '../components/AuthCard';
 import { useAuth } from '../hooks/useAuth';
 import { registerSchema } from '../schemas';
 import { applyServerError } from '../formErrors';
@@ -33,14 +34,23 @@ export function RegisterPage() {
   const loginHref = redirect ? `/login?redirect=${encodeURIComponent(redirect)}` : '/login';
 
   return (
-    <section className="mx-auto w-full max-w-sm space-y-6 py-8">
-      <h1 className="type-page">Create an account</h1>
+    <AuthCard
+      title="Create an account"
+      text="You need one to book seats. Booking confirmations go to your email."
+      error={errors.root?.server}
+      footer={
+        <>
+          Already have an account?{' '}
+          <Link
+            to={loginHref}
+            className="inline-block font-medium text-foreground underline pointer-coarse:py-3"
+          >
+            Sign in
+          </Link>
+        </>
+      }
+    >
       <form noValidate onSubmit={handleSubmit(onSubmit)} className="space-y-4">
-        {errors.root?.server && (
-          <p role="alert" className="text-sm text-destructive">
-            {errors.root.server.message}
-          </p>
-        )}
         <FormField
           id="fullName"
           label="Full name"
@@ -61,6 +71,7 @@ export function RegisterPage() {
           label="Password"
           type="password"
           autoComplete="new-password"
+          hint="At least 8 characters."
           error={errors.password}
           registration={register('password')}
         />
@@ -76,12 +87,6 @@ export function RegisterPage() {
           {isSubmitting ? 'Creating account…' : 'Create account'}
         </Button>
       </form>
-      <p className="text-sm text-muted-foreground">
-        Already have an account?{' '}
-        <Link to={loginHref} className="font-medium text-foreground underline">
-          Sign in
-        </Link>
-      </p>
-    </section>
+    </AuthCard>
   );
 }

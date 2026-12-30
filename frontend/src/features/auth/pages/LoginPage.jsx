@@ -3,6 +3,7 @@ import { zodResolver } from '@hookform/resolvers/zod';
 import { Link, useSearchParams } from 'react-router';
 import { Button } from '@/components/ui/button';
 import { FormField } from '@/components/common/FormField';
+import { AuthCard } from '../components/AuthCard';
 import { useAuth } from '../hooks/useAuth';
 import { loginSchema } from '../schemas';
 import { applyServerError } from '../formErrors';
@@ -32,14 +33,23 @@ export function LoginPage() {
     : '/register';
 
   return (
-    <section className="mx-auto w-full max-w-sm space-y-6 py-8">
-      <h1 className="type-page">Sign in</h1>
+    <AuthCard
+      title="Sign in"
+      text="To book seats and see your tickets."
+      error={errors.root?.server}
+      footer={
+        <>
+          New to FlickBook?{' '}
+          <Link
+            to={registerHref}
+            className="inline-block font-medium text-foreground underline pointer-coarse:py-3"
+          >
+            Create an account
+          </Link>
+        </>
+      }
+    >
       <form noValidate onSubmit={handleSubmit(onSubmit)} className="space-y-4">
-        {errors.root?.server && (
-          <p role="alert" className="text-sm text-destructive">
-            {errors.root.server.message}
-          </p>
-        )}
         <FormField
           id="email"
           label="Email"
@@ -60,12 +70,6 @@ export function LoginPage() {
           {isSubmitting ? 'Signing in…' : 'Sign in'}
         </Button>
       </form>
-      <p className="text-sm text-muted-foreground">
-        New to FlickBook?{' '}
-        <Link to={registerHref} className="font-medium text-foreground underline">
-          Create an account
-        </Link>
-      </p>
-    </section>
+    </AuthCard>
   );
 }

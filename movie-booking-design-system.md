@@ -18,8 +18,8 @@ If this file conflicts with `CLAUDE.md` or the project specification, those win.
 | UI-3 | Payment and confirmation | 5 | Done |
 | UI-4 | Home, movie details and showtimes | 6 | Done |
 | UI-5 | My bookings, ticket and refunds | 5 | Done |
-| UI-6 | Sign in, register and account | 3 | Not started |
-| UI-7 | Staff scan page | 2 | Not started |
+| UI-6 | Sign in, register and account | 3 | Done |
+| UI-7 | Staff scan page | 2 | Done |
 | UI-8 | Admin | 6 | Not started |
 | UI-9 | Final check | 5 | Not started |
 
@@ -288,9 +288,9 @@ Do not show "Sold out" or "Filling fast" unless the API returns it.
 
 | Done | ID | Item | Main files | Accept when |
 |---|---|---|---|---|
-| [ ] | UI-6-01 | Sign in and register | `LoginPage.jsx`, `RegisterPage.jsx` | Errors sit by their field; password managers still work; return to the chosen show still works |
-| [ ] | UI-6-02 | Account page and delete account | `AccountPage.jsx`, `DeleteAccount.jsx` | Delete is separate from everyday actions, and its warning is kept |
-| [ ] | UI-6-03 | Not found, forbidden and error pages | `NotFoundPage.jsx`, `ForbiddenPage.jsx`, `RouteErrorPage.jsx` | Each offers a way back |
+| [x] | UI-6-01 | Sign in and register | `LoginPage.jsx`, `RegisterPage.jsx` | Errors sit by their field; password managers still work; return to the chosen show still works |
+| [x] | UI-6-02 | Account page and delete account | `AccountPage.jsx`, `DeleteAccount.jsx` | Delete is separate from everyday actions, and its warning is kept |
+| [x] | UI-6-03 | Not found, forbidden and error pages | `NotFoundPage.jsx`, `ForbiddenPage.jsx`, `RouteErrorPage.jsx` | Each offers a way back |
 
 ## UI-7: Staff scan page
 
@@ -300,8 +300,8 @@ Do not show "Sold out" or "Filling fast" unless the API returns it.
 
 | Done | ID | Item | Main files | Accept when |
 |---|---|---|---|---|
-| [ ] | UI-7-01 | Large result: Admit with number of seats, or Do not admit with the reason | `ScanPage.jsx` | Told apart by icon and words without colour; date and time of the show prominent |
-| [ ] | UI-7-02 | Code field and checking state | `ScanPage.jsx` | Field gets focus back after every scan, as today |
+| [x] | UI-7-01 | Large result: Admit with number of seats, or Do not admit with the reason | `ScanPage.jsx` | Told apart by icon and words without colour; date and time of the show prominent |
+| [x] | UI-7-02 | Code field and checking state | `ScanPage.jsx` | Field gets focus back after every scan, as today |
 
 ## UI-8: Admin
 

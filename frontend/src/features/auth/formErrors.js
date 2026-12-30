@@ -1,3 +1,4 @@
+import { getErrorCode } from '@/lib/axios';
 import { applyServerError as applyServerErrorWith } from '@/lib/formErrors';
 
 const MESSAGES = {
@@ -6,12 +7,18 @@ const MESSAGES = {
 };
 
 /**
- * Puts a failed auth request onto a react-hook-form form (see lib/formErrors).
+ * Puts a failed auth request onto a react-hook-form form (see lib/formErrors). A taken email goes
+ * next to its field.
  * @param {unknown} error Axios error.
  * @param {import('react-hook-form').UseFormSetError<any>} setError
  * @param {string[]} fields Form field names that can receive server messages.
  */
 export function applyServerError(error, setError, fields) {
+  if (getErrorCode(error) === 'EMAIL_ALREADY_REGISTERED') {
+    const message = MESSAGES.EMAIL_ALREADY_REGISTERED;
+    setError('email', { type: 'server', message }, { shouldFocus: true });
+    return;
+  }
   applyServerErrorWith(error, setError, fields, MESSAGES);
 }
 
