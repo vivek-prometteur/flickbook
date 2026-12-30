@@ -6,8 +6,8 @@
     "node": ">=24 <25"
   },
   "scripts": {
-    "dev": "node --watch --env-file-if-exists=.env src/apiServer.js",
-    "dev:worker": "node --watch --env-file-if-exists=.env src/workerServer.js",
+    "dev": "node ../scripts/watch.js src/apiServer.js",
+    "dev:worker": "node ../scripts/watch.js src/workerServer.js",
     "start": "node src/apiServer.js",
     "start:worker": "node src/workerServer.js",
     "migrate": "node --env-file-if-exists=.env src/database/migrate.js up",
