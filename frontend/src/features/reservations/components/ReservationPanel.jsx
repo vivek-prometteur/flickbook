@@ -1,6 +1,7 @@
 import { CircleAlert, CircleCheck, Clock, TriangleAlert } from 'lucide-react';
 import { Link, useLocation } from 'react-router';
 import { Button } from '@/components/ui/button';
+import { Notice } from '@/components/common/Notice';
 import { Loading } from '@/components/common/QueryState';
 import { seatCategoryName } from '@/lib/catalogue';
 import { getErrorCode } from '@/lib/axios';
@@ -9,7 +10,7 @@ import { cn } from '@/lib/utils';
 import { useAuth } from '@/features/auth/hooks/useAuth';
 import { Roles } from '@/features/auth/roles';
 import { formatPaise } from '@/features/shows/format';
-import { PaymentSection } from '@/features/payments/components/PaymentSection';
+import { PayButton, PaymentNotice } from '@/features/payments/components/PaymentSection';
 import { usePayment } from '@/features/payments/hooks/usePayment';
 import { formatCountdown } from '../hooks/useCountdown';
 import { reservationMessages } from '../messages';
@@ -38,16 +39,6 @@ function timeLeftText(msLeft) {
   if (msLeft <= 30000) return 'Less than 30 seconds left to pay for your seats.';
   const minutes = Math.ceil(msLeft / 60000);
   return `About ${minutes} minute${minutes === 1 ? '' : 's'} left to pay for your seats.`;
-}
-
-/** A line with an icon in front; the words say everything, icon and colour only repeat it. */
-function Notice({ Icon, iconClass, className, children, ...props }) {
-  return (
-    <p className={cn('flex items-start gap-2', className)} {...props}>
-      <Icon aria-hidden="true" className={cn('mt-0.5 size-4 shrink-0', iconClass)} />
-      <span>{children}</span>
-    </p>
-  );
 }
 
 function ErrorLine({ error }) {
@@ -230,8 +221,8 @@ export function ReservationPanel({ seats, booking, feePaisePerTicket }) {
           {timeLeftText(booking.msLeft)}
         </p>
         <PriceList seats={reservation.seats} feePaise={heldFeePaise} />
-        <div className="flex items-start justify-between gap-3 lg:flex-col lg:items-stretch">
-          <PaymentSection payment={payment} canPay />
+        <div className="flex gap-3 lg:flex-col">
+          <PayButton payment={payment} className="flex-1 lg:flex-none" />
           {/* Releasing while a payment is under way would only lead to a refund. */}
           <Button
             variant="outline"
@@ -241,6 +232,7 @@ export function ReservationPanel({ seats, booking, feePaisePerTicket }) {
             {releaseMutation.isPending ? 'Releasing…' : 'Release seats'}
           </Button>
         </div>
+        <PaymentNotice payment={payment} />
         <ErrorLine error={releaseMutation.error} />
         <p className="hidden text-xs text-muted-foreground lg:block">
           Reference {reservation.reference}

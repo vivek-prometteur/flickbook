@@ -11,7 +11,7 @@ import { Ticket } from '@/features/bookings/components/Ticket';
 import { getReservation } from '@/features/reservations/api/reservationsApi';
 import { formatCountdown, useCountdown } from '@/features/reservations/hooks/useCountdown';
 import { getShow } from '@/features/shows/api/showsApi';
-import { PaymentSection } from '../components/PaymentSection';
+import { PayButton, PaymentNotice } from '../components/PaymentSection';
 import { usePayment } from '../hooks/usePayment';
 import { usePaymentResult } from '../hooks/usePaymentResult';
 import { paymentMessages, pendingText } from '../messages';
@@ -63,7 +63,8 @@ function RetryPayment({ reservation }) {
         Your seats are still held for{' '}
         <span className="font-mono font-semibold">{formatCountdown(msLeft)}</span>.
       </p>
-      <PaymentSection payment={attempt} canPay label="Try paying again" />
+      <PayButton payment={attempt} label="Try paying again" />
+      <PaymentNotice payment={attempt} />
     </div>
   );
 }

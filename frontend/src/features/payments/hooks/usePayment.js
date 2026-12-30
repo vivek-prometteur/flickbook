@@ -1,6 +1,7 @@
-import { useEffect, useState } from 'react';
-import { useMutation } from '@tanstack/react-query';
+import { useEffect, useRef, useState } from 'react';
+import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useNavigate } from 'react-router';
+import { getErrorCode } from '@/lib/axios';
 import { createPaymentOrder, verifyPayment } from '../api/paymentsApi';
 import { openCheckout } from '../razorpayCheckout';
 
@@ -16,6 +17,8 @@ import { openCheckout } from '../razorpayCheckout';
  */
 export function usePayment(reservation) {
   const navigate = useNavigate();
+  const queryClient = useQueryClient();
+  const requesting = useRef(false); // two clicks before the button is drawn as disabled
   const [phase, setPhase] = useState('idle');
   const [dismissed, setDismissed] = useState(false);
   const [checkoutLoadFailed, setCheckoutLoadFailed] = useState(false);
@@ -61,7 +64,16 @@ export function usePayment(reservation) {
         setPhase('idle');
       }
     },
-    onError: () => setPhase('idle'),
+    onError: (error) => {
+      setPhase('idle');
+      // The hold ended without this page knowing: load it, so that the page says how.
+      if (getErrorCode(error) === 'RESERVATION_NOT_ACTIVE') {
+        queryClient.invalidateQueries({ queryKey: ['reservations', reservation.id] });
+      }
+    },
+    onSettled: () => {
+      requesting.current = false;
+    },
   });
 
   // The last hold's refusal (e.g. RESERVATION_NOT_ACTIVE) is not about the next one.
@@ -69,7 +81,8 @@ export function usePayment(reservation) {
   useEffect(() => resetStart(), [reservationId, resetStart]);
 
   function pay() {
-    if (!reservation) return;
+    if (!reservation || phase !== 'idle' || requesting.current) return;
+    requesting.current = true;
     setDismissed(false);
     setCheckoutLoadFailed(false);
     setPhase('starting');

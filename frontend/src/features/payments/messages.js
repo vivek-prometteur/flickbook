@@ -1,18 +1,21 @@
 // Messages for payment error codes (S7-03, S7-04), shown via errorMessage().
 export const paymentMessages = {
-  RESERVATION_NOT_ACTIVE: 'This hold has ended, so it can no longer be paid for.',
+  RESERVATION_NOT_ACTIVE:
+    'Your hold has ended, so it can no longer be paid for. Pick your seats again.',
   RESERVATION_EXPIRING_SOON:
-    'Your hold is about to run out, too late to start a payment. Pick your seats again.',
-  RESERVATION_NOT_FOUND: 'This hold no longer exists.',
+    'Your hold is about to run out, too late to start a payment. Release the seats on the show page and pick again.',
+  RESERVATION_NOT_FOUND: 'This hold no longer exists. Pick your seats again.',
   PAYMENT_IN_PROGRESS: 'Your payment is being set up. Please wait a moment and try again.',
-  PAYMENT_GATEWAY_ERROR: 'The payment could not be started. Please try again.',
-  PAYMENT_GATEWAY_UNAVAILABLE: 'Payments are unavailable right now. Please try again shortly.',
-  PAYMENT_NOT_FOUND: 'This payment could not be found.',
+  PAYMENT_GATEWAY_ERROR:
+    'The payment could not be started, and nothing was charged. Please try again.',
+  PAYMENT_GATEWAY_UNAVAILABLE:
+    'Payments are unavailable right now, and nothing was charged. Please try again in a moment.',
+  PAYMENT_NOT_FOUND: 'This payment could not be found. Look for the booking under My bookings.',
   RESOURCE_BUSY: 'The system is busy. Please try again in a moment.',
 };
 
 export const CHECKOUT_LOAD_FAILED_TEXT =
-  'The payment window could not be loaded. Check your connection and try again.';
+  'The payment window could not be loaded, and nothing was charged. Check your connection and try again.';
 
 // Texts of the payment page (S8-09). Only the server's answer picks them.
 

@@ -229,7 +229,7 @@ export function ShowSeatMap({ seats, selectedSeatIds = EMPTY, mySeatIds = EMPTY,
                         onFocus={() => setCurrentSeatId(seat.seatId)}
                         onClick={pickable ? () => onToggleSeat(seat.seatId) : undefined}
                         className={cn(
-                          'relative flex h-(--seat) scroll-mb-48 items-center justify-center rounded-md border text-xs tabular-nums pointer-coarse:text-sm',
+                          'relative flex h-(--seat) scroll-mb-60 items-center justify-center rounded-md border text-xs tabular-nums pointer-coarse:text-sm',
                           CATEGORY_LINES[seat.category] && 'pb-1.5',
                           STATUS[status].classes,
                           pickable ? 'cursor-pointer hover:border-primary' : 'cursor-default',

@@ -15,7 +15,7 @@ If this file conflicts with `CLAUDE.md` or the project specification, those win.
 |---|---|---|---|
 | UI-1 | Foundation: tokens, themes, shared components | 8 | Done |
 | UI-2 | Seat selection and hold | 7 | Done |
-| UI-3 | Payment and confirmation | 5 | Not started |
+| UI-3 | Payment and confirmation | 5 | In progress (1 of 5) |
 | UI-4 | Home, movie details and showtimes | 6 | Not started |
 | UI-5 | My bookings, ticket and refunds | 5 | Not started |
 | UI-6 | Sign in, register and account | 3 | Not started |
@@ -244,7 +244,7 @@ Seats change live through the socket. When one changes, update it in place witho
 
 | Done | ID | Item | Main files | Accept when |
 |---|---|---|---|---|
-| [ ] | UI-3-01 | Pay section: button states, window closed, checkout failed to load | `PaymentSection.jsx` | No double click possible; every error says what to do next |
+| [x] | UI-3-01 | Pay section: button states, window closed, checkout failed to load | `PaymentSection.jsx` | No double click possible; every error says what to do next |
 | [ ] | UI-3-02 | Razorpay window in brand colours | `razorpayCheckout.js` | Colour and name match; payment logic untouched |
 | [ ] | UI-3-03 | Pending: calm progress, and the "taking longer" message | `PaymentResultPage.jsx` | Never looks like success or failure |
 | [ ] | UI-3-04 | Confirmed: success header, ticket first, then summary | `PaymentResultPage.jsx`, `BookingSummary.jsx` | Reference, seats and QR code visible without searching |
