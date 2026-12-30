@@ -1,8 +1,11 @@
+import { CircleAlert, CircleCheck, Clock, TriangleAlert } from 'lucide-react';
 import { Link, useLocation } from 'react-router';
 import { Button } from '@/components/ui/button';
 import { Loading } from '@/components/common/QueryState';
 import { seatCategoryName } from '@/lib/catalogue';
+import { getErrorCode } from '@/lib/axios';
 import { errorMessage } from '@/lib/formErrors';
+import { cn } from '@/lib/utils';
 import { useAuth } from '@/features/auth/hooks/useAuth';
 import { Roles } from '@/features/auth/roles';
 import { formatPaise } from '@/features/shows/format';
@@ -13,11 +16,19 @@ import { reservationMessages } from '../messages';
 
 const seatName = (seat) => `${seat.rowLabel}${seat.seatNumber}`;
 
-const ENDED_TEXT = {
-  EXPIRED: 'Your hold has expired and the seats are back on sale.',
-  CANCELLED: 'Your hold was released.',
-  CONFIRMED: 'These seats are booked.',
+const ENDED = {
+  // Still ACTIVE on the server although the clock here ran out.
+  ACTIVE: { Icon: Clock, text: 'Your hold has run out. Checking with the server…' },
+  EXPIRED: {
+    Icon: Clock,
+    iconClass: 'text-warning',
+    text: 'Your hold has expired and the seats are back on sale.',
+  },
+  CANCELLED: { Icon: CircleAlert, text: 'Your hold was released.' },
+  CONFIRMED: { Icon: CircleCheck, iconClass: 'text-success', text: 'These seats are booked.' },
 };
+
+const LAST_MINUTE_MS = 60000;
 
 /**
  * The countdown for screen readers: read out once a minute and in the last 30 seconds, not every
@@ -29,12 +40,53 @@ function timeLeftText(msLeft) {
   return `About ${minutes} minute${minutes === 1 ? '' : 's'} left to pay for your seats.`;
 }
 
+/** A line with an icon in front; the words say everything, icon and colour only repeat it. */
+function Notice({ Icon, iconClass, className, children, ...props }) {
+  return (
+    <p className={cn('flex items-start gap-2', className)} {...props}>
+      <Icon aria-hidden="true" className={cn('mt-0.5 size-4 shrink-0', iconClass)} />
+      <span>{children}</span>
+    </p>
+  );
+}
+
 function ErrorLine({ error }) {
   if (!error) return null;
   return (
-    <p role="alert" className="text-sm text-destructive">
+    <Notice role="alert" Icon={CircleAlert} className="text-sm text-destructive">
       {errorMessage(error, reservationMessages)}
+    </Notice>
+  );
+}
+
+/** The time left; in the last minute with an icon and words as well as a colour. */
+function Countdown({ msLeft }) {
+  const lastMinute = msLeft <= LAST_MINUTE_MS;
+  return (
+    <p className={cn('flex shrink-0 items-center gap-1.5 text-sm', lastMinute && 'text-warning')}>
+      {lastMinute && <TriangleAlert aria-hidden="true" className="size-4 shrink-0" />}
+      <span className={lastMinute ? 'font-semibold' : 'text-muted-foreground'}>
+        {lastMinute ? 'Last minute' : 'Time left'}
+      </span>
+      <span className="text-base font-semibold tabular-nums">{formatCountdown(msLeft)}</span>
     </p>
+  );
+}
+
+/**
+ * Picked seats that someone else took: refused when holding them, or gone from the live map
+ * before that. While our own hold is on its way the map may already show it, so nothing then.
+ */
+function takenSeats(seats, { reserve, selectedSeatIds }) {
+  if (reserve.isPending) return [];
+  const refused =
+    getErrorCode(reserve.error) === 'SEATS_UNAVAILABLE'
+      ? (reserve.error.response.data.error.details?.seatIds ?? [])
+      : [];
+  return seats.filter(
+    (seat) =>
+      refused.includes(seat.seatId) ||
+      (selectedSeatIds.has(seat.seatId) && seat.status !== 'AVAILABLE'),
   );
 }
 
@@ -113,7 +165,13 @@ export function ReservationPanel({ seats, booking, feePaisePerTicket }) {
     return (
       <Panel>
         <div className="flex items-center justify-between gap-4 lg:flex-col lg:items-stretch">
-          <p>Sign in to pick seats.</p>
+          {booking.reservationId ? (
+            <Notice Icon={CircleAlert} iconClass="text-warning">
+              You are signed out. Your seats stay held until their time runs out.
+            </Notice>
+          ) : (
+            <p>Sign in to pick seats.</p>
+          )}
           <Button asChild>
             <Link to={`/login?redirect=${redirect}`}>Sign in</Link>
           </Button>
@@ -158,12 +216,7 @@ export function ReservationPanel({ seats, booking, feePaisePerTicket }) {
             </p>
             <Total ticketsPaise={reservation.totalPaise} feePaise={heldFeePaise} />
           </div>
-          <p className="shrink-0 text-sm">
-            <span className="text-muted-foreground">Time left</span>{' '}
-            <span className="text-base font-semibold tabular-nums">
-              {formatCountdown(booking.msLeft)}
-            </span>
-          </p>
+          <Countdown msLeft={booking.msLeft} />
         </div>
         <p role="status" className="sr-only">
           {timeLeftText(booking.msLeft)}
@@ -189,19 +242,14 @@ export function ReservationPanel({ seats, booking, feePaisePerTicket }) {
   }
 
   if (booking.hasEnded) {
-    const text =
-      reservation.status === 'ACTIVE'
-        ? 'Your hold has run out. Checking with the server…'
-        : ENDED_TEXT[reservation.status];
+    const { text, ...icon } = ENDED[reservation.status];
     return (
       <Panel>
-        <p role="status" className="font-medium">
+        <Notice role="status" className="font-medium" {...icon}>
           {text}
-        </p>
+        </Notice>
         {reservation.status !== 'ACTIVE' && (
-          <Button variant="outline" onClick={booking.startOver}>
-            Pick seats again
-          </Button>
+          <Button onClick={booking.startOver}>Pick seats again</Button>
         )}
       </Panel>
     );
@@ -211,6 +259,7 @@ export function ReservationPanel({ seats, booking, feePaisePerTicket }) {
   const picked = seats.filter(
     (seat) => seat.status === 'AVAILABLE' && booking.selectedSeatIds.has(seat.seatId),
   );
+  const taken = takenSeats(seats, booking);
   const ticketsPaise = picked.reduce((sum, seat) => sum + (seat.pricePaise ?? 0), 0);
   const feePaise = picked.length * feePaisePerTicket;
   return (
@@ -248,7 +297,14 @@ export function ReservationPanel({ seats, booking, feePaisePerTicket }) {
           </Button>
         </div>
       </div>
-      <ErrorLine error={reserve.error} />
+      {taken.length > 0 ? (
+        <Notice role="alert" Icon={TriangleAlert} className="text-sm text-warning">
+          {taken.map(seatName).join(', ')} {taken.length === 1 ? 'was' : 'were'} just taken.{' '}
+          {picked.length > 0 ? 'Your other seats are still selected.' : 'Pick other seats.'}
+        </Notice>
+      ) : (
+        <ErrorLine error={reserve.error} />
+      )}
     </Panel>
   );
 }

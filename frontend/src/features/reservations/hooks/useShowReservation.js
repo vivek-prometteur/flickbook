@@ -94,8 +94,11 @@ export function useShowReservation(showId) {
 
   function toggleSeat(seatId) {
     reserve.reset();
+    // Picks that someone else took meanwhile are dropped here, and with them the notice about them.
+    const seats = queryClient.getQueryData(seatMapKey(showId))?.seats ?? [];
+    const available = seats.filter((seat) => seat.status === 'AVAILABLE');
     setSelectedSeatIds((current) => {
-      const next = new Set(current);
+      const next = new Set(available.map((seat) => seat.seatId).filter((id) => current.has(id)));
       if (!next.delete(seatId)) next.add(seatId);
       return next;
     });

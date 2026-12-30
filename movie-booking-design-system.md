@@ -14,7 +14,7 @@ If this file conflicts with `CLAUDE.md` or the project specification, those win.
 | Sprint | Feature | Items | Status |
 |---|---|---|---|
 | UI-1 | Foundation: tokens, themes, shared components | 8 | Done |
-| UI-2 | Seat selection and hold | 7 | In progress (6 of 7) |
+| UI-2 | Seat selection and hold | 7 | Done |
 | UI-3 | Payment and confirmation | 5 | Not started |
 | UI-4 | Home, movie details and showtimes | 6 | Not started |
 | UI-5 | My bookings, ticket and refunds | 5 | Not started |
@@ -232,7 +232,7 @@ These need data or features that do not exist, so do not design placeholders for
 | [x] | UI-2-04 | Category marks and prices | `ShowSeatMap.jsx` | Price of any seat can be found without hovering |
 | [x] | UI-2-05 | Booking summary: beside the map on desktop, fixed to the bottom on mobile | `ReservationPanel.jsx`, `ShowPage.jsx` | Seats, total and main button always visible; the bar covers no seats at the end of the scroll |
 | [x] | UI-2-06 | Exact fee and full total before payment. **Needs API** (UD3) | `ReservationPanel.jsx`, shows or reservations API, `docs/design/openapi.yaml` | Fee comes from the server, never written into the frontend |
-| [ ] | UI-2-07 | Hold states: countdown, last minute, expired, seat just taken, signed out | `ReservationPanel.jsx` | Last minute uses icon and words as well as colour; screen reader announcements unchanged |
+| [x] | UI-2-07 | Hold states: countdown, last minute, expired, seat just taken, signed out | `ReservationPanel.jsx` | Last minute uses icon and words as well as colour; screen reader announcements unchanged |
 
 Seats change live through the socket. When one changes, update it in place without moving the page or losing keyboard focus.
 
