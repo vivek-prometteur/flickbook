@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react';
+import { useLayoutEffect, useRef, useState } from 'react';
 import { Check, Lock, X } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { formatPaise } from '../format';
@@ -31,7 +31,11 @@ const STATUS = {
 /** What a seat shows: the icon of its state, else its number. */
 function SeatFace({ status, children }) {
   const { Icon } = STATUS[status];
-  return Icon ? <Icon aria-hidden="true" className="size-4" strokeWidth={2.5} /> : children;
+  return Icon ? (
+    <Icon aria-hidden="true" className="size-4 pointer-coarse:size-5" strokeWidth={2.5} />
+  ) : (
+    children
+  );
 }
 
 const EMPTY = new Set();
@@ -84,8 +88,15 @@ function seatInDirection(rows, seat, key) {
  *   onToggleSeat?: (seatId: string) => void }} props
  */
 export function ShowSeatMap({ seats, selectedSeatIds = EMPTY, mySeatIds = EMPTY, onToggleSeat }) {
+  const box = useRef(null);
   const map = useRef(null);
   const [currentSeatId, setCurrentSeatId] = useState(null);
+
+  // A hall wider than the page opens on its middle, where the screen is.
+  useLayoutEffect(() => {
+    const { current } = box;
+    if (current) current.scrollLeft = (current.scrollWidth - current.clientWidth) / 2;
+  }, []);
 
   // DISABLED seats are never sold: they are only gaps in the drawing.
   const sold = seats.filter((seat) => seat.status !== 'DISABLED');
@@ -117,24 +128,31 @@ export function ShowSeatMap({ seats, selectedSeatIds = EMPTY, mySeatIds = EMPTY,
     const next = seat && seatInDirection(rows, seat, event.key);
     if (!next) return;
     event.preventDefault(); // no page scrolling
-    map.current.querySelector(`[data-seat-id="${next.seatId}"]`).focus();
+    const button = map.current.querySelector(`[data-seat-id="${next.seatId}"]`);
+    // focus() alone may leave the seat half behind the row letters: it ignores scroll padding.
+    button.focus({ preventScroll: true });
+    button.scrollIntoView({ block: 'nearest', inline: 'nearest' });
   };
 
   return (
     <div className="space-y-3">
       <p id="seat-map-help" className="text-sm text-muted-foreground">
-        {onToggleSeat
-          ? 'Tap a seat to pick it. With a keyboard: arrow keys to move, Space to pick.'
-          : 'With a keyboard: arrow keys to move between seats.'}
+        {onToggleSeat && 'Tap a seat to pick it. '}
+        <span className="pointer-coarse:hidden">
+          With a keyboard: arrow keys to move{onToggleSeat ? ', Space to pick' : ' between seats'}.
+        </span>
       </p>
-      {/* Padding keeps the focus ring of the outer seats inside the scrolling box. */}
-      <div className="overflow-x-auto p-1">
-        <div className="w-max min-w-full space-y-3">
-          <div
-            aria-hidden="true"
-            className="mx-auto w-2/3 rounded bg-muted py-1 text-center text-xs tracking-widest text-muted-foreground"
-          >
-            SCREEN
+      {/* Only this box scrolls sideways, up to the page edges on a phone. Its padding keeps the focus
+          outline of the outer seats visible; the scroll padding keeps a focused seat clear of the
+          row letters. */}
+      <div
+        ref={box}
+        className="-mx-4 overflow-x-auto overscroll-x-contain scroll-px-10 px-4 py-1 [--seat:2rem] md:mx-0 md:px-1 pointer-coarse:[--seat:2.75rem]"
+      >
+        <div className="mx-auto w-fit space-y-4">
+          <div aria-hidden="true" className="ml-8 text-center">
+            <div className="h-5 rounded-t-[50%] border-t-4 border-input" />
+            <p className="-mt-1 text-xs text-muted-foreground">Screen this way</p>
           </div>
           <div
             ref={map}
@@ -142,21 +160,24 @@ export function ShowSeatMap({ seats, selectedSeatIds = EMPTY, mySeatIds = EMPTY,
             aria-label="Seat map, front row first"
             aria-describedby="seat-map-help"
             onKeyDown={onKeyDown}
-            className="mx-auto w-fit space-y-1"
+            className="space-y-1"
           >
             {rows.map((row) => (
               <div
                 key={row[0].gridRow}
                 role="group"
                 aria-label={`Row ${row[0].rowLabel}`}
-                className="flex items-center gap-2"
+                className="flex gap-1"
               >
-                <span aria-hidden="true" className="w-6 text-right text-xs font-semibold">
+                <span
+                  aria-hidden="true"
+                  className="sticky -left-4 z-10 flex w-7 shrink-0 items-center justify-center bg-background text-sm font-semibold md:-left-1"
+                >
                   {row[0].rowLabel}
                 </span>
                 <div
                   className="grid gap-1"
-                  style={{ gridTemplateColumns: `repeat(${columns}, 1.75rem)` }}
+                  style={{ gridTemplateColumns: `repeat(${columns}, var(--seat))` }}
                 >
                   {row.map((seat) => {
                     const status = shownStatus(seat);
@@ -175,7 +196,7 @@ export function ShowSeatMap({ seats, selectedSeatIds = EMPTY, mySeatIds = EMPTY,
                         onFocus={() => setCurrentSeatId(seat.seatId)}
                         onClick={pickable ? () => onToggleSeat(seat.seatId) : undefined}
                         className={cn(
-                          'flex h-7 items-center justify-center rounded border text-[11px] tabular-nums',
+                          'flex h-(--seat) items-center justify-center rounded-md border text-xs tabular-nums pointer-coarse:text-sm',
                           STATUS[status].classes,
                           pickable ? 'cursor-pointer hover:border-primary' : 'cursor-default',
                         )}
@@ -197,7 +218,7 @@ export function ShowSeatMap({ seats, selectedSeatIds = EMPTY, mySeatIds = EMPTY,
             <span
               aria-hidden="true"
               className={cn(
-                'flex size-6 items-center justify-center rounded border',
+                'flex size-7 items-center justify-center rounded-md border',
                 STATUS[status].classes,
               )}
             >

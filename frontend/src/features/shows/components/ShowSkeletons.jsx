@@ -22,10 +22,10 @@ export function ShowtimesSkeleton() {
 export function SeatMapSkeleton() {
   return (
     <div className="space-y-3 overflow-hidden">
-      <Skeleton className="mx-auto h-6 w-2/3" />
+      <Skeleton className="mx-auto h-5 w-2/3" />
       <div className="mx-auto grid w-fit grid-cols-10 gap-1">
         {times(60).map((seat) => (
-          <Skeleton key={seat} className="size-7" />
+          <Skeleton key={seat} className="size-8 pointer-coarse:size-11" />
         ))}
       </div>
     </div>
