@@ -1,15 +1,38 @@
 import { useRef, useState } from 'react';
+import { Check, Lock, X } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { formatPaise } from '../format';
 
-// Text on every colour has a contrast of at least 4.5:1 (S11-08).
+// Design system A4. Each state has its own shape as well as its colour, so that all five can be told
+// apart without colour: an icon takes the place of the number, or stripes lie behind it.
 const STATUS = {
-  AVAILABLE: { label: 'Available', classes: 'bg-white border-green-700 text-gray-900' },
-  SELECTED: { label: 'Selected', classes: 'bg-green-700 border-green-800 text-white' },
-  MINE: { label: 'Your hold', classes: 'bg-blue-700 border-blue-800 text-white' },
-  RESERVED: { label: 'Held', classes: 'bg-amber-200 border-amber-600 text-amber-900' },
-  BOOKED: { label: 'Booked', classes: 'bg-gray-600 border-gray-700 text-white line-through' },
+  AVAILABLE: { label: 'Available', classes: 'border-input bg-card text-foreground' },
+  SELECTED: {
+    label: 'Selected',
+    classes: 'border-primary bg-primary text-primary-foreground',
+    Icon: Check,
+  },
+  MINE: {
+    label: 'Your hold',
+    classes: 'border-seat-mine bg-seat-mine text-seat-mine-foreground',
+    Icon: Lock,
+  },
+  RESERVED: {
+    label: 'Held',
+    classes: 'seat-stripes border-transparent bg-seat-held text-seat-held-foreground',
+  },
+  BOOKED: {
+    label: 'Booked',
+    classes: 'border-border bg-seat-booked text-seat-booked-foreground',
+    Icon: X,
+  },
 };
+
+/** What a seat shows: the icon of its state, else its number. */
+function SeatFace({ status, children }) {
+  const { Icon } = STATUS[status];
+  return Icon ? <Icon aria-hidden="true" className="size-4" strokeWidth={2.5} /> : children;
+}
 
 const EMPTY = new Set();
 
@@ -109,7 +132,7 @@ export function ShowSeatMap({ seats, selectedSeatIds = EMPTY, mySeatIds = EMPTY,
         <div className="w-max min-w-full space-y-3">
           <div
             aria-hidden="true"
-            className="mx-auto w-2/3 rounded bg-gray-300 py-1 text-center text-xs tracking-widest text-gray-900"
+            className="mx-auto w-2/3 rounded bg-muted py-1 text-center text-xs tracking-widest text-muted-foreground"
           >
             SCREEN
           </div>
@@ -152,14 +175,13 @@ export function ShowSeatMap({ seats, selectedSeatIds = EMPTY, mySeatIds = EMPTY,
                         onFocus={() => setCurrentSeatId(seat.seatId)}
                         onClick={pickable ? () => onToggleSeat(seat.seatId) : undefined}
                         className={cn(
-                          'flex h-7 items-center justify-center rounded border text-[11px]',
-                          'outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background',
+                          'flex h-7 items-center justify-center rounded border text-[11px] tabular-nums',
                           STATUS[status].classes,
-                          pickable ? 'cursor-pointer hover:opacity-80' : 'cursor-default',
+                          pickable ? 'cursor-pointer hover:border-primary' : 'cursor-default',
                         )}
                         style={{ gridColumn: seat.gridCol }}
                       >
-                        {seat.seatNumber}
+                        <SeatFace status={status}>{seat.seatNumber}</SeatFace>
                       </button>
                     );
                   })}
@@ -169,10 +191,18 @@ export function ShowSeatMap({ seats, selectedSeatIds = EMPTY, mySeatIds = EMPTY,
           </div>
         </div>
       </div>
-      <ul aria-label="Colours" className="flex flex-wrap gap-3 text-xs">
+      <ul aria-label="Legend" className="flex flex-wrap gap-x-4 gap-y-2 text-sm">
         {legend.map((status) => (
-          <li key={status} className="flex items-center gap-1">
-            <span className={cn('inline-block size-3 rounded border', STATUS[status].classes)} />{' '}
+          <li key={status} className="flex items-center gap-2">
+            <span
+              aria-hidden="true"
+              className={cn(
+                'flex size-6 items-center justify-center rounded border',
+                STATUS[status].classes,
+              )}
+            >
+              <SeatFace status={status} />
+            </span>
             {STATUS[status].label}
           </li>
         ))}

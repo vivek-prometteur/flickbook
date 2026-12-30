@@ -41,6 +41,7 @@
   --seat-mine: #3b78bd;
   --seat-mine-foreground: #ffffff;
   --seat-held: #292e38;
+  --seat-held-stripe: #3a404c;
   --seat-held-foreground: #b4b7c0;
   --seat-booked: #15171c;
   --seat-booked-foreground: #9aa0ac;
@@ -122,6 +123,15 @@
 }
 @utility type-section {
   @apply text-lg font-semibold md:text-xl;
+}
+
+/* A seat someone else holds (A4). Its text is readable on both stripe colours. */
+@utility seat-stripes {
+  background-image: repeating-linear-gradient(
+    135deg,
+    transparent 0 4px,
+    var(--seat-held-stripe) 4px 7px
+  );
 }
 
 @layer base {
