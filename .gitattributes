@@ -1,0 +1,2 @@
+# LF everywhere, on Windows too: Prettier (format:check) expects it.
+* text=auto eol=lf
