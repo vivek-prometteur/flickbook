@@ -1,5 +1,5 @@
 import { useQuery } from '@tanstack/react-query';
-import { Link, useLocation, useParams } from 'react-router';
+import { useLocation, useParams } from 'react-router';
 import { NotFoundPage } from '@/components/common/NotFoundPage';
 import { LoadError, Loading } from '@/components/common/QueryState';
 import { getErrorCode } from '@/lib/axios';
@@ -8,9 +8,9 @@ import { Roles } from '@/features/auth/roles';
 import { ReservationPanel } from '@/features/reservations/components/ReservationPanel';
 import { useShowReservation } from '@/features/reservations/hooks/useShowReservation';
 import { getSeatMap, getShow } from '../api/showsApi';
+import { ShowHeader } from '../components/ShowHeader';
 import { ShowSeatMap } from '../components/ShowSeatMap';
 import { SeatMapSkeleton } from '../components/ShowSkeletons';
-import { localDate, localTime } from '../format';
 import { useLiveSeatMap } from '../hooks/useLiveSeatMap';
 
 const NOT_FOUND_CODES = ['SHOW_NOT_FOUND', 'VALIDATION_ERROR'];
@@ -45,7 +45,6 @@ export function ShowPage() {
     return <LoadError query={show} />;
   }
 
-  const { movie, theatre, screen } = show.data;
   const canPick =
     status === 'authenticated' &&
     user.role === Roles.CUSTOMER &&
@@ -57,30 +56,7 @@ export function ShowPage() {
 
   return (
     <article className="space-y-6">
-      <Link
-        to={{ pathname: `/movies/${movie.id}`, search }}
-        className="text-sm text-muted-foreground hover:underline"
-      >
-        ← {movie.title}
-      </Link>
-      <div className="space-y-1">
-        <h1 className="type-page">{movie.title}</h1>
-        <p>
-          {localDate(show.data.localStart)} · {localTime(show.data.localStart)}–
-          {localTime(show.data.localEnd)}{' '}
-          <span className="text-xs text-muted-foreground">({show.data.timezone})</span>
-        </p>
-        <p className="text-sm text-muted-foreground">
-          {theatre.name} · {screen.name} · {theatre.address}
-        </p>
-        {!show.data.bookable && (
-          <p className="text-sm font-medium text-destructive">
-            {show.data.status === 'CANCELLED'
-              ? 'This show has been cancelled.'
-              : 'Booking is closed for this show.'}
-          </p>
-        )}
-      </div>
+      <ShowHeader show={show.data} search={search} />
 
       <section className="space-y-2">
         <h2 className="type-section">Seats</h2>
