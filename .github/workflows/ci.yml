@@ -72,3 +72,13 @@ jobs:
 
       - name: Frontend build
         run: npm run build -w frontend
+
+      # Builds both images, migrates an empty database and starts API and worker as in production.
+      - name: Production images
+        run: |
+          docker compose -f docker-compose.app.yml up -d --build --wait api worker
+          curl --fail --silent --show-error http://localhost:4200/health/ready
+
+      - name: Logs of the production images
+        if: failure()
+        run: docker compose -f docker-compose.app.yml logs migrate api worker

@@ -1,0 +1,90 @@
+# The production images with everything they need, apart from the development services and their data
+# (S12-01): to check the images, and for the load tests (S12-03).
+#   docker compose -f docker-compose.app.yml up -d --build --wait api worker
+#   API http://localhost:4200, emails http://localhost:8225
+#   docker compose -f docker-compose.app.yml down -v      (also deletes its data)
+# The secrets below are for this local stack only. Razorpay is not reachable with these keys.
+name: flickbook-app
+
+x-backend: &backend
+  init: true
+  stop_grace_period: 15s
+  environment:
+    NODE_ENV: production
+    PORT: '4000'
+    DATABASE_URL: postgres://flickbook:flickbook@postgres:5432/flickbook
+    REDIS_CACHE_URL: redis://redis:6379
+    REDIS_QUEUE_URL: redis://redis-queue:6379
+    CORS_ORIGINS: http://localhost:5173
+    JWT_ACCESS_SECRET: local-stack-only-access-secret-000000
+    CSRF_SECRET: local-stack-only-csrf-secret-00000000
+    TICKET_TOKEN_SECRET: local-stack-only-ticket-secret-000000
+    RAZORPAY_KEY_ID: rzp_test_localstack
+    RAZORPAY_KEY_SECRET: local-stack-only-razorpay-secret
+    RAZORPAY_WEBHOOK_SECRET: local-stack-only-webhook-secret
+    SMTP_URL: smtp://mailpit:1025
+    ALERT_EMAIL_TO: alerts@flickbook.test
+
+services:
+  # The deploy step: runs once and ends; api and worker start only after it has succeeded.
+  migrate:
+    <<: *backend
+    image: flickbook-api
+    build: { context: ., dockerfile: backend/Dockerfile, target: api }
+    command: ['node', 'src/database/migrate.js', 'up']
+    healthcheck: { disable: true }
+    depends_on:
+      postgres: { condition: service_healthy }
+
+  api:
+    <<: *backend
+    image: flickbook-api
+    build: { context: ., dockerfile: backend/Dockerfile, target: api }
+    ports: ['4200:4000']
+    depends_on: &started
+      migrate: { condition: service_completed_successfully }
+      redis: { condition: service_healthy }
+      redis-queue: { condition: service_healthy }
+      mailpit: { condition: service_started }
+
+  worker:
+    <<: *backend
+    image: flickbook-worker
+    build: { context: ., dockerfile: backend/Dockerfile, target: worker }
+    depends_on: *started
+
+  postgres:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_USER: flickbook
+      POSTGRES_PASSWORD: flickbook
+      POSTGRES_DB: flickbook
+    volumes: ['postgres-data:/var/lib/postgresql/data']
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U flickbook -d flickbook']
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
+  redis:
+    image: redis:7.4-alpine
+    command: ['redis-server', '--maxmemory', '256mb', '--maxmemory-policy', 'allkeys-lru']
+    healthcheck: &redis-healthy
+      test: ['CMD', 'redis-cli', 'ping']
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
+  redis-queue:
+    image: redis:7.4-alpine
+    command: ['redis-server', '--maxmemory-policy', 'noeviction', '--appendonly', 'yes']
+    volumes: ['redis-queue-data:/data']
+    healthcheck: *redis-healthy
+
+  mailpit:
+    image: axllent/mailpit:latest
+    ports: ['8225:8025']
+
+volumes:
+  postgres-data:
+  redis-queue-data:
