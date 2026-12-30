@@ -10,7 +10,7 @@ export async function listCities() {
 
 /**
  * @param {{ cityId?: string, search?: string, language?: string, status?: string,
- *   page?: number, pageSize?: number }} params `cityId` has no effect until S4-08.
+ *   page?: number, pageSize?: number }} params `cityId`: only movies with a bookable show there.
  * @returns {Promise<{ movies: object[], pagination: object }>}
  */
 export async function listMovies(params) {

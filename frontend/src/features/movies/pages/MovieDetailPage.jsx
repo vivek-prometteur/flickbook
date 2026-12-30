@@ -1,11 +1,14 @@
 import { useQuery } from '@tanstack/react-query';
+import { ArrowLeft } from 'lucide-react';
 import { Link, useLocation, useParams } from 'react-router';
 import { NotFoundPage } from '@/components/common/NotFoundPage';
 import { LoadError, Loading } from '@/components/common/QueryState';
 import { getErrorCode } from '@/lib/axios';
 import { formatReleaseDate, languageName } from '@/lib/catalogue';
 import { getMovie } from '../api/catalogueApi';
+import { MovieHeaderSkeleton } from '../components/MovieHeaderSkeleton';
 import { MoviePoster } from '../components/MoviePoster';
+import { PosterBackdrop } from '../components/PosterBackdrop';
 import { Showtimes } from '@/features/shows/components/Showtimes';
 
 /** "150" → "2h 30m". */
@@ -26,7 +29,9 @@ export function MovieDetailPage() {
       !['NOT_FOUND', 'VALIDATION_ERROR'].includes(getErrorCode(error)) && count < 2,
   });
 
-  if (query.isPending) return <Loading />;
+  if (query.isPending) {
+    return <Loading skeleton={<MovieHeaderSkeleton />}>Loading movie…</Loading>;
+  }
   if (query.isError) {
     const code = getErrorCode(query.error);
     if (code === 'NOT_FOUND' || code === 'VALIDATION_ERROR') return <NotFoundPage />;
@@ -39,15 +44,18 @@ export function MovieDetailPage() {
     <article className="space-y-6">
       <Link
         to={{ pathname: '/', search }}
-        className="text-sm text-muted-foreground hover:underline"
+        className="inline-flex items-center gap-1.5 py-2 text-sm pointer-coarse:py-3 text-muted-foreground hover:text-foreground hover:underline"
       >
-        ← All movies
+        <ArrowLeft aria-hidden="true" className="size-4" />
+        All movies
       </Link>
-      <div className="flex flex-col gap-6 sm:flex-row">
-        <MoviePoster movie={movie} className="w-48 shrink-0" />
-        <div className="space-y-3">
-          <h1 className="type-movie">{movie.title}</h1>
-          <p className="text-muted-foreground">
+      {/* All text in the foreground colour: the muted one would be too faint on some posters. */}
+      <header className="relative isolate grid grid-cols-[6rem_minmax(0,1fr)] gap-x-4 gap-y-4 overflow-hidden rounded-lg border bg-card p-4 sm:grid-cols-[12rem_minmax(0,1fr)] sm:grid-rows-[auto_1fr] sm:gap-x-6 sm:p-6">
+        <PosterBackdrop posterUrl={movie.posterUrl} />
+        <MoviePoster movie={movie} className="self-start sm:row-span-2" />
+        <div className="space-y-2">
+          <h1 className="type-movie break-words">{movie.title}</h1>
+          <p>
             {movie.certification} · {languageName(movie.language)} ·{' '}
             {formatDuration(movie.durationMinutes)}
           </p>
@@ -55,9 +63,13 @@ export function MovieDetailPage() {
             {movie.status === 'UPCOMING' ? 'Releases' : 'Released'}{' '}
             {formatReleaseDate(movie.releaseDate)}
           </p>
-          {movie.description && <p className="max-w-prose">{movie.description}</p>}
         </div>
-      </div>
+        {movie.description && (
+          <p className="col-span-2 max-w-prose break-words sm:col-span-1 sm:col-start-2">
+            {movie.description}
+          </p>
+        )}
+      </header>
       <Showtimes movieId={movie.id} />
     </article>
   );

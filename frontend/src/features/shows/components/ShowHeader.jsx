@@ -20,7 +20,7 @@ export function ShowHeader({ show, search }) {
     <header className="space-y-4">
       <Link
         to={showtimes}
-        className="inline-flex items-center gap-1.5 py-2 text-sm text-muted-foreground hover:text-foreground hover:underline"
+        className="inline-flex items-center gap-1.5 py-2 text-sm pointer-coarse:py-3 text-muted-foreground hover:text-foreground hover:underline"
       >
         <ArrowLeft aria-hidden="true" className="size-4" />
         All showtimes

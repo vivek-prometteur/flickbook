@@ -16,7 +16,7 @@ If this file conflicts with `CLAUDE.md` or the project specification, those win.
 | UI-1 | Foundation: tokens, themes, shared components | 8 | Done |
 | UI-2 | Seat selection and hold | 7 | Done |
 | UI-3 | Payment and confirmation | 5 | Done |
-| UI-4 | Home, movie details and showtimes | 6 | Not started |
+| UI-4 | Home, movie details and showtimes | 6 | Done |
 | UI-5 | My bookings, ticket and refunds | 5 | Not started |
 | UI-6 | Sign in, register and account | 3 | Not started |
 | UI-7 | Staff scan page | 2 | Not started |
@@ -259,12 +259,12 @@ Seats change live through the socket. When one changes, update it in place witho
 
 | Done | ID | Item | Main files | Accept when |
 |---|---|---|---|---|
-| [ ] | UI-4-01 | City picker, search and filters | `HomePage.jsx`, `CityPicker.jsx` | Chosen city always visible; filters stay in the URL |
-| [ ] | UI-4-02 | Now showing and Coming soon as tabs in place of the status list | `HomePage.jsx` | Same `?status=` values, so old links work |
-| [ ] | UI-4-03 | Movie card and poster | `MovieCard.jsx`, `MoviePoster.jsx` | Title, certificate and language only; long titles do not break the grid |
-| [ ] | UI-4-04 | Grid, skeleton, no results, pagination | `HomePage.jsx`, `Pagination.jsx` | 2 columns at 360px; no jump when loading ends |
-| [ ] | UI-4-05 | Movie header with blurred poster backdrop (A8) | `MovieDetailPage.jsx` | Text stays readable on a very bright poster and with no poster |
-| [ ] | UI-4-06 | Date strip and showtime buttons by theatre | `Showtimes.jsx` | 44px targets on touch; prices visible without hovering; "pick a city" is a clear step |
+| [x] | UI-4-01 | City picker, search and filters | `HomePage.jsx`, `CityPicker.jsx` | Chosen city always visible; filters stay in the URL |
+| [x] | UI-4-02 | Now showing and Coming soon as tabs in place of the status list | `HomePage.jsx` | Same `?status=` values, so old links work |
+| [x] | UI-4-03 | Movie card and poster | `MovieCard.jsx`, `MoviePoster.jsx` | Title, certificate and language only; long titles do not break the grid |
+| [x] | UI-4-04 | Grid, skeleton, no results, pagination | `HomePage.jsx`, `Pagination.jsx` | 2 columns at 360px; no jump when loading ends |
+| [x] | UI-4-05 | Movie header with blurred poster backdrop (A8) | `MovieDetailPage.jsx` | Text stays readable on a very bright poster and with no poster |
+| [x] | UI-4-06 | Date strip and showtime buttons by theatre | `Showtimes.jsx` | 44px targets on touch; prices visible without hovering; "pick a city" is a clear step |
 
 Do not show "Sold out" or "Filling fast" unless the API returns it.
 

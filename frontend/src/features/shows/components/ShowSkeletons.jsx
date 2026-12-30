@@ -2,18 +2,27 @@ import { Skeleton } from '@/components/ui/skeleton';
 
 const times = (count) => Array.from({ length: count }, (_, index) => index);
 
-/** Dates and two theatres with their times. */
-export function ShowtimesSkeleton() {
+/** Two theatres with their times. */
+export function TheatresSkeleton() {
   return (
     <div className="space-y-3">
-      <div className="flex gap-2">
+      {times(2).map((theatre) => (
+        <Skeleton key={theatre} className="h-36" />
+      ))}
+    </div>
+  );
+}
+
+/** Dates and theatres. */
+export function ShowtimesSkeleton() {
+  return (
+    <div className="space-y-4">
+      <div className="flex gap-2 overflow-hidden">
         {times(3).map((day) => (
-          <Skeleton key={day} className="h-8 w-24" />
+          <Skeleton key={day} className="h-10 w-28 shrink-0 pointer-coarse:h-11" />
         ))}
       </div>
-      {times(2).map((theatre) => (
-        <Skeleton key={theatre} className="h-28" />
-      ))}
+      <TheatresSkeleton />
     </div>
   );
 }

@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { Film } from 'lucide-react';
 import { cn } from '@/lib/utils';
 
 /**
@@ -24,9 +25,10 @@ export function MoviePoster({ movie, className }) {
         <div
           role="img"
           aria-label={`${movie.title} (no poster)`}
-          className="flex h-full w-full items-center justify-center p-3 text-center text-sm font-medium text-muted-foreground"
+          className="flex h-full w-full flex-col items-center justify-center gap-2 p-3 text-center text-sm font-medium text-muted-foreground"
         >
-          {movie.title}
+          <Film aria-hidden="true" className="size-6 shrink-0" />
+          <span className="line-clamp-4 max-w-full break-words">{movie.title}</span>
         </div>
       )}
     </div>

@@ -3,8 +3,11 @@ import { useSearchParams } from 'react-router';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Select } from '@/components/ui/select';
+import { Pagination } from '@/components/common/Pagination';
 import { EmptyState, LoadError, Loading } from '@/components/common/QueryState';
 import { LANGUAGES } from '@/lib/catalogue';
+import { cn } from '@/lib/utils';
+import { isUuid } from '@/lib/uuid';
 import { listMovies } from '../api/catalogueApi';
 import { CityPicker } from '../components/CityPicker';
 import { MovieCard } from '../components/MovieCard';
@@ -12,9 +15,8 @@ import { movieGridClassName } from '../components/movieGrid';
 import { MovieGridSkeleton } from '../components/MovieGridSkeleton';
 
 const PAGE_SIZE = 20;
-const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const STATUS_OPTIONS = [
-  { value: '', label: 'All movies' },
+  { value: '', label: 'All' },
   { value: 'ACTIVE', label: 'Now showing' },
   { value: 'UPCOMING', label: 'Coming soon' },
 ];
@@ -30,7 +32,7 @@ function useCatalogueParams() {
   const language = searchParams.get('language') ?? '';
   const status = searchParams.get('status') ?? '';
   const params = {
-    city: UUID.test(city) ? city : '',
+    city: isUuid(city) ? city : '',
     search: (searchParams.get('search') ?? '').trim().slice(0, 100),
     language: LANGUAGES.some((option) => option.value === language) ? language : '',
     status: STATUS_OPTIONS.some((option) => option.value === status) ? status : '',
@@ -55,9 +57,7 @@ export function HomePage() {
     queryKey: ['catalogue', 'movies', params],
     queryFn: () =>
       listMovies({
-        // No effect until S4-08 (movies with bookable shows in the city); sent now so the
-        // list narrows by itself once the API applies it.
-        cityId: params.city || undefined,
+        cityId: params.city || undefined, // only movies with bookable shows there
         search: params.search || undefined,
         language: params.language || undefined,
         status: params.status || undefined,
@@ -73,10 +73,40 @@ export function HomePage() {
     updateParams({ search, page: 1 });
   };
 
-  // Keeps ?city= on links to a movie, so its page (and showtimes, from S4) use the same city.
+  // Keeps ?city= on links to a movie, so its showtimes are for the same city.
   const cardSearch = params.city ? `?city=${params.city}` : '';
-  const pagination = query.data?.pagination;
   const hasFilters = Boolean(params.search || params.language || params.status);
+
+  // What to say and offer when the list is empty: the likeliest reason first.
+  let emptyText = 'No movies to show here yet.';
+  let emptyAction = null;
+  if (params.page > 1) {
+    emptyText = 'There are no movies on this page.';
+    emptyAction = (
+      <Button variant="outline" onClick={() => updateParams({ page: 1 })}>
+        Go to the first page
+      </Button>
+    );
+  } else if (hasFilters) {
+    emptyText = params.city
+      ? 'No movies with upcoming shows in this city match these filters.'
+      : 'No movies match these filters.';
+    emptyAction = (
+      <Button
+        variant="outline"
+        onClick={() => updateParams({ search: '', language: '', status: '', page: 1 })}
+      >
+        Clear filters
+      </Button>
+    );
+  } else if (params.city) {
+    emptyText = 'No movies have upcoming shows in this city.';
+    emptyAction = (
+      <Button variant="outline" onClick={() => updateParams({ city: '' })}>
+        Show all cities
+      </Button>
+    );
+  }
 
   return (
     <section className="space-y-6">
@@ -85,69 +115,61 @@ export function HomePage() {
         <CityPicker value={params.city} onChange={(city) => updateParams({ city, page: 1 })} />
       </div>
 
-      <div className="flex flex-wrap items-end gap-2">
-        <form onSubmit={onSearch} role="search" className="flex gap-2">
-          {/* key resets the box when the URL changes (back button). */}
-          <Input
-            key={params.search}
-            name="search"
-            defaultValue={params.search}
-            placeholder="Search movies"
-            aria-label="Search movies"
-            maxLength={100}
-            className="w-56"
-          />
-          <Button type="submit" variant="outline">
-            Search
-          </Button>
-        </form>
-        <Select
-          aria-label="Show"
-          className="w-40"
-          value={params.status}
-          onChange={(event) => updateParams({ status: event.target.value, page: 1 })}
-        >
-          {STATUS_OPTIONS.map((option) => (
-            <option key={option.value} value={option.value}>
-              {option.label}
-            </option>
+      <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-3">
+        <div role="group" aria-label="Show" className="flex w-full gap-2 sm:w-auto">
+          {STATUS_OPTIONS.map(({ value, label }) => (
+            <Button
+              key={value}
+              variant={value === params.status ? 'default' : 'outline'}
+              aria-pressed={value === params.status}
+              onClick={() => updateParams({ status: value, page: 1 })}
+              className="flex-1 px-2 sm:flex-none sm:px-4"
+            >
+              {label}
+            </Button>
           ))}
-        </Select>
-        <Select
-          aria-label="Language"
-          className="w-40"
-          value={params.language}
-          onChange={(event) => updateParams({ language: event.target.value, page: 1 })}
-        >
-          <option value="">All languages</option>
-          {LANGUAGES.map((option) => (
-            <option key={option.value} value={option.value}>
-              {option.label}
-            </option>
-          ))}
-        </Select>
+        </div>
+        <div className="flex w-full flex-wrap gap-2 md:w-auto">
+          <form onSubmit={onSearch} role="search" className="flex w-full gap-2 sm:w-auto">
+            {/* key resets the box when the URL changes (back button). */}
+            <Input
+              key={params.search}
+              type="search"
+              name="search"
+              defaultValue={params.search}
+              placeholder="Search movies"
+              aria-label="Search movies"
+              maxLength={100}
+              className="sm:w-56"
+            />
+            <Button type="submit" variant="outline">
+              Search
+            </Button>
+          </form>
+          <Select
+            aria-label="Language"
+            className="sm:w-44"
+            value={params.language}
+            onChange={(event) => updateParams({ language: event.target.value, page: 1 })}
+          >
+            <option value="">All languages</option>
+            {LANGUAGES.map((option) => (
+              <option key={option.value} value={option.value}>
+                {option.label}
+              </option>
+            ))}
+          </Select>
+        </div>
       </div>
 
       {query.isPending && <Loading skeleton={<MovieGridSkeleton />}>Loading movies…</Loading>}
       {query.isError && <LoadError query={query} />}
-      {query.data && query.data.movies.length === 0 && (
-        <EmptyState
-          action={
-            hasFilters && (
-              <Button
-                variant="outline"
-                onClick={() => updateParams({ search: '', language: '', status: '', page: 1 })}
-              >
-                Clear filters
-              </Button>
-            )
-          }
-        >
-          {hasFilters ? 'No movies match these filters.' : 'No movies to show here yet.'}
-        </EmptyState>
-      )}
+      {query.data?.movies.length === 0 && <EmptyState action={emptyAction}>{emptyText}</EmptyState>}
       {query.data && query.data.movies.length > 0 && (
-        <ul className={movieGridClassName}>
+        <ul
+          aria-busy={query.isPlaceholderData}
+          className={cn(movieGridClassName, query.isPlaceholderData && 'opacity-60')}
+        >
           {query.data.movies.map((movie) => (
             <li key={movie.id}>
               <MovieCard movie={movie} search={cardSearch} />
@@ -156,29 +178,13 @@ export function HomePage() {
         </ul>
       )}
 
-      {pagination && pagination.totalPages > 1 && (
-        <nav aria-label="Pages" className="flex items-center gap-2 text-sm">
-          <Button
-            variant="outline"
-            size="sm"
-            disabled={params.page <= 1}
-            onClick={() => updateParams({ page: params.page - 1 })}
-          >
-            Previous
-          </Button>
-          <span>
-            Page {pagination.page} of {pagination.totalPages}
-          </span>
-          <Button
-            variant="outline"
-            size="sm"
-            disabled={params.page >= pagination.totalPages}
-            onClick={() => updateParams({ page: params.page + 1 })}
-          >
-            Next
-          </Button>
-        </nav>
-      )}
+      <Pagination
+        pagination={query.data?.pagination}
+        onPage={(page) => {
+          updateParams({ page });
+          window.scrollTo(0, 0);
+        }}
+      />
     </section>
   );
 }
