@@ -2,7 +2,7 @@ import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import { useSearchParams } from 'react-router';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import { selectClassName } from '@/components/common/SelectField';
+import { Select } from '@/components/ui/select';
 import { LoadError, Loading } from '@/components/common/QueryState';
 import { LANGUAGES } from '@/lib/catalogue';
 import { listMovies } from '../api/catalogueApi';
@@ -98,9 +98,9 @@ export function HomePage() {
             Search
           </Button>
         </form>
-        <select
+        <Select
           aria-label="Show"
-          className={`${selectClassName} w-40`}
+          className="w-40"
           value={params.status}
           onChange={(event) => updateParams({ status: event.target.value, page: 1 })}
         >
@@ -109,10 +109,10 @@ export function HomePage() {
               {option.label}
             </option>
           ))}
-        </select>
-        <select
+        </Select>
+        <Select
           aria-label="Language"
-          className={`${selectClassName} w-40`}
+          className="w-40"
           value={params.language}
           onChange={(event) => updateParams({ language: event.target.value, page: 1 })}
         >
@@ -122,7 +122,7 @@ export function HomePage() {
               {option.label}
             </option>
           ))}
-        </select>
+        </Select>
       </div>
 
       {query.isPending && <Loading>Loading movies…</Loading>}

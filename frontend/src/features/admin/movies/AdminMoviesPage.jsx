@@ -2,7 +2,7 @@ import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tansta
 import { Link, useSearchParams } from 'react-router';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import { selectClassName } from '@/components/common/SelectField';
+import { Select } from '@/components/ui/select';
 import { errorMessage } from '@/lib/formErrors';
 import { MOVIE_STATUSES, languageName } from '@/lib/catalogue';
 import { ADMIN_MESSAGES } from '../messages';
@@ -104,9 +104,9 @@ export function AdminMoviesPage() {
             Search
           </Button>
         </form>
-        <select
+        <Select
           aria-label="Status"
-          className={`${selectClassName} w-40`}
+          className="w-40"
           value={params.status}
           onChange={(event) => updateParams({ status: event.target.value, page: 1 })}
         >
@@ -116,7 +116,7 @@ export function AdminMoviesPage() {
               {status}
             </option>
           ))}
-        </select>
+        </Select>
       </div>
 
       {query.isPending && <p>Loading…</p>}

@@ -1,7 +1,7 @@
 import { useFieldArray, useFormContext, useWatch } from 'react-hook-form';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import { selectClassName } from '@/components/common/SelectField';
+import { Select } from '@/components/ui/select';
 import { SEAT_CATEGORIES } from '@/lib/catalogue';
 import { LAYOUT_LIMITS, emptyRow, expandRows, nextRowLabel } from './layout';
 import { SeatMap } from './SeatMap';
@@ -61,9 +61,9 @@ export function LayoutBuilder() {
                 <CellError error={rowErrors?.[index]?.label} />
               </td>
               <td className="py-1 pr-2">
-                <select
+                <Select
                   aria-label={`Row ${index + 1} category`}
-                  className={`${selectClassName} w-32`}
+                  className="w-32"
                   {...register(`rows.${index}.category`)}
                 >
                   {SEAT_CATEGORIES.map((category) => (
@@ -71,7 +71,7 @@ export function LayoutBuilder() {
                       {category}
                     </option>
                   ))}
-                </select>
+                </Select>
               </td>
               <td className="py-1 pr-2">
                 <Input

@@ -1,5 +1,5 @@
 import { useQuery } from '@tanstack/react-query';
-import { selectClassName } from '@/components/common/SelectField';
+import { Select } from '@/components/ui/select';
 import { listCities } from '../api/catalogueApi';
 
 /** City select. The chosen id lives in the URL (?city=), owned by the page. */
@@ -10,9 +10,9 @@ export function CityPicker({ value, onChange }) {
   const selected = cities.some((city) => city.id === value) ? value : '';
 
   return (
-    <select
+    <Select
       aria-label="City"
-      className={`${selectClassName} w-56`}
+      className="w-56"
       value={selected}
       disabled={query.isPending}
       onChange={(event) => onChange(event.target.value)}
@@ -23,6 +23,6 @@ export function CityPicker({ value, onChange }) {
           {city.name}, {city.state}
         </option>
       ))}
-    </select>
+    </Select>
   );
 }

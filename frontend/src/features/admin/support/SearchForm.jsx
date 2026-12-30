@@ -1,7 +1,7 @@
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import { selectClassName } from '@/components/common/SelectField';
+import { Select } from '@/components/ui/select';
 
 /**
  * Filters of an admin list. They apply on submit and live in the URL (useUrlFilters).
@@ -25,17 +25,12 @@ export function SearchForm({ fields, filters, onSubmit }) {
         <div key={name} className="min-w-48 flex-1 space-y-1">
           <Label htmlFor={`filter-${name}`}>{label}</Label>
           {options ? (
-            <select
-              id={`filter-${name}`}
-              name={name}
-              defaultValue={filters[name]}
-              className={selectClassName}
-            >
+            <Select id={`filter-${name}`} name={name} defaultValue={filters[name]}>
               <option value="">All</option>
               {options.map((option) => (
                 <option key={option}>{option}</option>
               ))}
-            </select>
+            </Select>
           ) : (
             <Input
               id={`filter-${name}`}

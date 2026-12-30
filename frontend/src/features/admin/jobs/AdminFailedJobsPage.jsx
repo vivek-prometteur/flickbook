@@ -1,6 +1,7 @@
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import { useSearchParams } from 'react-router';
 import { Button } from '@/components/ui/button';
+import { Select } from '@/components/ui/select';
 import { errorMessage } from '@/lib/formErrors';
 import { ADMIN_MESSAGES } from '../messages';
 import { listFailedJobs, QUEUES } from './jobsApi';
@@ -30,9 +31,9 @@ export function AdminFailedJobsPage() {
         <label htmlFor="queue" className="text-sm font-medium">
           Queue
         </label>
-        <select
+        <Select
           id="queue"
-          className="rounded-md border px-2 py-1"
+          className="w-56"
           value={queue}
           onChange={(event) => setSearchParams({ queue: event.target.value })}
         >
@@ -41,7 +42,7 @@ export function AdminFailedJobsPage() {
               {name}
             </option>
           ))}
-        </select>
+        </Select>
         <Button variant="outline" size="sm" onClick={() => query.refetch()}>
           Refresh
         </Button>

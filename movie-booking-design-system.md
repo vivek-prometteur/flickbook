@@ -13,7 +13,7 @@ If this file conflicts with `CLAUDE.md` or the project specification, those win.
 
 | Sprint | Feature | Items | Status |
 |---|---|---|---|
-| UI-1 | Foundation: tokens, themes, shared components | 8 | In progress (3 of 8) |
+| UI-1 | Foundation: tokens, themes, shared components | 8 | In progress (4 of 8) |
 | UI-2 | Seat selection and hold | 7 | Not started |
 | UI-3 | Payment and confirmation | 5 | Not started |
 | UI-4 | Home, movie details and showtimes | 6 | Not started |
@@ -212,7 +212,7 @@ These need data or features that do not exist, so do not design placeholders for
 | [x] | UI-1-01 | Colour tokens for both themes (A3, A4) | `styles/index.css` | All tokens exist; ghost and outline hover is grey, not gold |
 | [x] | UI-1-02 | Theme by route (A2) | `index.html`, `main.jsx`, `AppLayout.jsx` | Moving between `/` and `/admin` switches theme; customer pages never flash white |
 | [x] | UI-1-03 | Manrope and type scale (UD4) | `styles/index.css`, `package.json` | Font loads from our own server |
-| [ ] | UI-1-04 | Button, input, label, select and textarea; Lucide icons (UD4) | `components/ui/*`, `SelectField.jsx`, `TextareaField.jsx`, `FormField.jsx` | All states from A7 in both themes; destructive text readable in both |
+| [x] | UI-1-04 | Button, input, label, select and textarea; Lucide icons (UD4) | `components/ui/*`, `SelectField.jsx`, `TextareaField.jsx`, `FormField.jsx` | All states from A7 in both themes; destructive text readable in both |
 | [ ] | UI-1-05 | Status badge on tokens | `StatusBadge.jsx` | Four tones readable in both themes |
 | [ ] | UI-1-06 | Skeleton, loading, error and empty states | `QueryState.jsx`, new `ui/skeleton.jsx` | Used the same way everywhere |
 | [ ] | UI-1-07 | Dialog | new `ui/dialog.jsx` | Focus and Escape behave as in A7 |
