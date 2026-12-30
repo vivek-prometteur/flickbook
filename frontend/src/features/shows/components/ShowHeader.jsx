@@ -1,3 +1,4 @@
+import { PageTitle } from '@/components/common/PageTitle';
 import { ArrowLeft, CalendarDays, CalendarX2, MapPin } from 'lucide-react';
 import { Link } from 'react-router';
 import { Button } from '@/components/ui/button';
@@ -32,6 +33,7 @@ export function ShowHeader({ show, search }) {
         )}
         <div className="min-w-0 space-y-3">
           <div className="space-y-1">
+            <PageTitle>{`Seats: ${movie.title}`}</PageTitle>
             <h1 className="type-page break-words">{movie.title}</h1>
             <p className="text-sm text-muted-foreground">
               {movie.certification} · {languageName(movie.language)}

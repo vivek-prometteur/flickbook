@@ -1,3 +1,4 @@
+import { PageTitle } from '@/components/common/PageTitle';
 import { ChevronRight, Ticket } from 'lucide-react';
 import { Link } from 'react-router';
 import { DeleteAccount } from '../components/DeleteAccount';
@@ -10,6 +11,7 @@ export function AccountPage() {
   const isCustomer = user.role === Roles.CUSTOMER;
   return (
     <div className="mx-auto max-w-2xl space-y-6">
+      <PageTitle>My account</PageTitle>
       <h1 className="type-page">My account</h1>
       <section aria-labelledby="details" className="space-y-4 rounded-lg border bg-card p-5">
         <h2 id="details" className="type-section">

@@ -1,3 +1,4 @@
+import { PageTitle } from '@/components/common/PageTitle';
 import { Check, Circle, Clock, LoaderCircle } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { pendingText } from '../messages';
@@ -50,6 +51,7 @@ export function PendingPayment({ status, stopped }) {
   const paid = status === 'SUCCEEDED';
   return (
     <div className="max-w-xl space-y-4 rounded-lg border bg-card p-5">
+      <PageTitle>{stopped ? 'Payment takes longer than usual' : 'Checking your payment'}</PageTitle>
       <h1 className="type-page flex items-start gap-3">
         {stopped && <Clock aria-hidden="true" className="mt-1 size-6 shrink-0" />}
         {stopped

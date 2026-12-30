@@ -1,3 +1,4 @@
+import { useEffect, useRef } from 'react';
 import { CircleAlert, CircleCheck, Clock, TriangleAlert } from 'lucide-react';
 import { Link, useLocation } from 'react-router';
 import { Button } from '@/components/ui/button';
@@ -14,6 +15,7 @@ import { usePayment } from '@/features/payments/hooks/usePayment';
 import { reservationMessages } from '../messages';
 import { Countdown } from './Countdown';
 
+const PANEL_ID = 'your-seats';
 const seatName = (seat) => `${seat.rowLabel}${seat.seatNumber}`;
 
 const ENDED = {
@@ -72,7 +74,9 @@ function takenSeats(seats, { reserve, selectedSeatIds }) {
 function Panel({ children }) {
   return (
     <aside
+      id={PANEL_ID}
       aria-label="Your seats"
+      tabIndex={-1}
       className="sticky bottom-0 z-20 -mx-4 space-y-3 border-t bg-card px-4 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] md:-mx-6 md:px-6 lg:top-6 lg:bottom-auto lg:mx-0 lg:self-start lg:rounded-lg lg:border lg:p-5 max-lg:[@media(max-height:30rem)]:static"
     >
       {children}
@@ -132,6 +136,16 @@ export function ReservationPanel({ seats, booking, feePaisePerTicket }) {
   const location = useLocation();
   const { reservation, reservationQuery, reserve, releaseMutation } = booking;
   const payment = usePayment(reservation);
+
+  // The button that was pressed goes away with the old state, and the focus with it.
+  const phase = (booking.isActive && 'held') || (booking.hasEnded && 'ended') || 'picking';
+  const lastPhase = useRef(phase);
+  useEffect(() => {
+    if (lastPhase.current === phase) return;
+    lastPhase.current = phase;
+    if (document.activeElement !== document.body) return;
+    document.getElementById(PANEL_ID)?.focus({ preventScroll: true });
+  }, [phase]);
 
   if (status === 'loading') return null;
   if (status === 'anonymous') {

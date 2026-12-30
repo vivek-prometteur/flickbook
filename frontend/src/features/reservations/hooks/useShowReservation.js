@@ -3,6 +3,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { getErrorCode } from '@/lib/axios';
 import { retryTransient } from '@/lib/retry';
 import { serverNow } from '@/lib/serverClock';
+import { newUuid } from '@/lib/uuid';
 import {
   createReservation,
   getLiveReservation,
@@ -132,7 +133,7 @@ export function useShowReservation(showId, { isCustomer }) {
 
   /** @param {string[]} seatIds The picked seats that the map still shows as available. */
   function hold(seatIds) {
-    reserve.mutate({ showId, seatIds, idempotencyKey: crypto.randomUUID() });
+    reserve.mutate({ showId, seatIds, idempotencyKey: newUuid() });
   }
 
   /** After a hold ended (expired or cancelled elsewhere): back to picking seats. */

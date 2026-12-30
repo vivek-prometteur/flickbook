@@ -172,7 +172,7 @@ export function LayoutBuilder() {
         Add row
       </Button>
       <div className="space-y-2">
-        <h3 className="font-semibold">Preview</h3>
+        <h2 className="font-semibold">Preview</h2>
         <SeatMap seats={expandRows(rows)} />
       </div>
     </div>

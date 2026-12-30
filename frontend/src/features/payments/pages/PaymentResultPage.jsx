@@ -2,6 +2,7 @@ import { useQuery } from '@tanstack/react-query';
 import { CircleCheck } from 'lucide-react';
 import { Link, useLocation, useParams } from 'react-router';
 import { Button } from '@/components/ui/button';
+import { PageTitle } from '@/components/common/PageTitle';
 import { LoadError, Loading } from '@/components/common/QueryState';
 import { errorMessage } from '@/lib/formErrors';
 import { getBooking } from '@/features/bookings/api/bookingsApi';
@@ -94,6 +95,7 @@ function PaymentResult({ paymentId, fromCheckout }) {
     <section className="space-y-6">
       <div role="status" className="space-y-2">
         {view === 'pending' && <PendingPayment status={payment.status} stopped={pollStopped} />}
+        {view === 'confirmed' && <PageTitle>Your booking is confirmed</PageTitle>}
         {view === 'confirmed' && (
           <h1 className="type-page flex items-start gap-3">
             <CircleCheck

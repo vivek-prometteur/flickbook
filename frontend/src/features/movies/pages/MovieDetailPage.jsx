@@ -1,3 +1,4 @@
+import { PageTitle } from '@/components/common/PageTitle';
 import { useQuery } from '@tanstack/react-query';
 import { ArrowLeft } from 'lucide-react';
 import { Link, useLocation, useParams } from 'react-router';
@@ -54,6 +55,7 @@ export function MovieDetailPage() {
         <PosterBackdrop posterUrl={movie.posterUrl} />
         <MoviePoster movie={movie} className="self-start sm:row-span-2" />
         <div className="space-y-2">
+          <PageTitle>{movie.title}</PageTitle>
           <h1 className="type-movie break-words">{movie.title}</h1>
           <p>
             {movie.certification} · {languageName(movie.language)} ·{' '}

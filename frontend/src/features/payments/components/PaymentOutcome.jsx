@@ -1,3 +1,4 @@
+import { PageTitle } from '@/components/common/PageTitle';
 import { Ban, CircleX, Undo2 } from 'lucide-react';
 import { BookingRefund, RefundAmount } from '@/features/bookings/components/BookingRefund';
 import { FailedSeats, refundReasonText } from '../messages';
@@ -6,6 +7,7 @@ import { FailedSeats, refundReasonText } from '../messages';
 function Outcome({ Icon, iconClass = 'text-muted-foreground', title, money, seats }) {
   return (
     <div className="max-w-xl space-y-4 rounded-lg border bg-card p-5">
+      <PageTitle>{title}</PageTitle>
       <h1 className="type-page flex items-start gap-3">
         <Icon aria-hidden="true" className={`mt-1 size-6 shrink-0 md:size-7 ${iconClass}`} />
         {title}

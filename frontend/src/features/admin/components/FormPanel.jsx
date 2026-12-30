@@ -22,7 +22,7 @@ export function FormPanel({ title, danger, onSubmit, children }) {
         danger && 'border-destructive',
       )}
     >
-      <h3
+      <h2
         id={titleId}
         ref={focusOnce}
         tabIndex={-1}
@@ -32,7 +32,7 @@ export function FormPanel({ title, danger, onSubmit, children }) {
           <TriangleAlert aria-hidden="true" className="size-5 shrink-0 text-destructive" />
         )}
         {title}
-      </h3>
+      </h2>
       {children}
     </form>
   );

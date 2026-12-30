@@ -1,3 +1,4 @@
+import { PageTitle } from '@/components/common/PageTitle';
 import { useRef } from 'react';
 import { useMutation } from '@tanstack/react-query';
 import { Button } from '@/components/ui/button';
@@ -28,6 +29,7 @@ export function ScanPage() {
 
   return (
     <section className="mx-auto max-w-2xl space-y-6">
+      <PageTitle>Scan tickets</PageTitle>
       <h1 className="type-page">Scan tickets</h1>
       <form onSubmit={onSubmit} className="space-y-2">
         <Label htmlFor="ticket-code">Ticket code</Label>

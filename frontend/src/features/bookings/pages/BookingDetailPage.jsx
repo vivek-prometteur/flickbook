@@ -1,3 +1,4 @@
+import { PageTitle } from '@/components/common/PageTitle';
 import { useQuery } from '@tanstack/react-query';
 import { ArrowLeft } from 'lucide-react';
 import { Link, useParams } from 'react-router';
@@ -42,6 +43,7 @@ export function BookingDetailPage() {
         My bookings
       </Link>
       <div className="space-y-2">
+        <PageTitle>{`Booking: ${booking.show.movie.title}`}</PageTitle>
         <h1 className="type-page break-words">{booking.show.movie.title}</h1>
         <BookingBadges booking={booking} refund={refund} />
       </div>

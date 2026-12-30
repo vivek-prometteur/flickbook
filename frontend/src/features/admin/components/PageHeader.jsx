@@ -1,9 +1,10 @@
+import { PageTitle } from '@/components/common/PageTitle';
 import { ArrowLeft } from 'lucide-react';
 import { Link } from 'react-router';
 
 /**
  * Top of an admin page.
- * @param {{ title: import('react').ReactNode, note?: import('react').ReactNode,
+ * @param {{ title: string, note?: import('react').ReactNode,
  *   back?: { to: string, name: string }, children?: import('react').ReactNode }} props
  *   children: the page's buttons
  */
@@ -21,6 +22,7 @@ export function PageHeader({ title, note, back, children }) {
       )}
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="min-w-0">
+          <PageTitle>{title}</PageTitle>
           <h1 className="type-page break-words">{title}</h1>
           {note && <p className="text-sm text-muted-foreground">{note}</p>}
         </div>

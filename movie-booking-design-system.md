@@ -21,7 +21,7 @@ If this file conflicts with `CLAUDE.md` or the project specification, those win.
 | UI-6 | Sign in, register and account | 3 | Done |
 | UI-7 | Staff scan page | 2 | Done |
 | UI-8 | Admin | 6 | Done |
-| UI-9 | Final check | 5 | Not started |
+| UI-9 | Final check | 5 | In progress |
 
 Status values: Not started, In progress, Done.
 
@@ -122,7 +122,7 @@ One family: **Manrope**, self-hosted, falling back to `ui-sans-serif, system-ui,
 
 | Use | Desktop | Mobile | Weight |
 |---|---|---|---|
-| Movie title on its page | 36px | 30px | 700 |
+| Movie title on its page | 36px | 24px (30px from 640px) | 700 |
 | Page title | 30px | 24px | 700 |
 | Section heading | 20px | 18px | 600 |
 | Body | 16px | 16px | 400 |
@@ -320,8 +320,8 @@ Do not show "Sold out" or "Filling fast" unless the API returns it.
 
 | Done | ID | Item | Accept when |
 |---|---|---|---|
-| [ ] | UI-9-01 | Leftover colours | No hex values or palette classes in components, except the QR box |
-| [ ] | UI-9-02 | Accessibility: keyboard, screen reader, contrast, 200% zoom, reduced motion | Whole booking can be done by keyboard; WCAG 2.2 AA problems fixed |
+| [x] | UI-9-01 | Leftover colours | No hex values or palette classes in components, except the QR box |
+| [x] | UI-9-02 | Accessibility: keyboard, screen reader, contrast, 200% zoom, reduced motion | Whole booking can be done by keyboard; WCAG 2.2 AA problems fixed |
 | [ ] | UI-9-03 | Real devices: Android Chrome, iPhone Safari, desktop browsers | Book, pay in test mode and show the ticket on each |
-| [ ] | UI-9-04 | Difficult content: long names, no poster, 10 seats, large screen, slow network | Nothing overlaps or jumps |
-| [ ] | UI-9-05 | Full Playwright run and "Minimal UI until the full redesign" comments removed | All green; no such comments left |
+| [x] | UI-9-04 | Difficult content: long names, no poster, 10 seats, large screen, slow network | Nothing overlaps or jumps |
+| [x] | UI-9-05 | Full Playwright run and "Minimal UI until the full redesign" comments removed | All green; no such comments left |

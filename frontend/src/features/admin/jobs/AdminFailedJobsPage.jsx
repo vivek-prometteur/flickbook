@@ -75,7 +75,7 @@ export function AdminFailedJobsPage() {
                   {formatInstant(job.createdAt)}
                   {job.failedAt && ` · failed ${formatInstant(job.failedAt)}`}
                 </p>
-                <pre className="overflow-x-auto rounded bg-muted p-2 text-xs">
+                <pre className="rounded break-all whitespace-pre-wrap bg-muted p-2 text-xs">
                   {JSON.stringify(job.data)}
                 </pre>
               </li>

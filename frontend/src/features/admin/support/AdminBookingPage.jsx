@@ -4,6 +4,7 @@ import { FieldError } from '@/components/common/FieldError';
 import { LoadError, Loading } from '@/components/common/QueryState';
 import { BookingSummary } from '@/features/bookings/components/BookingSummary';
 import { formatInstant, formatPaise } from '@/features/shows/format';
+import { newUuid } from '@/lib/uuid';
 import { Facts } from '../components/Facts';
 import { PageHeader } from '../components/PageHeader';
 import { ADMIN_MESSAGES } from '../messages';
@@ -63,7 +64,7 @@ export function AdminBookingPage() {
               bookingId,
               reason,
               refundFee: refund === 'all',
-              idempotencyKey: crypto.randomUUID(),
+              idempotencyKey: newUuid(),
             })
           }
         >

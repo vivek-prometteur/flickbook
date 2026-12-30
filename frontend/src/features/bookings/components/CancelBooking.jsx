@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { ConfirmDialog } from '@/components/common/ConfirmDialog';
 import { Button } from '@/components/ui/button';
@@ -6,6 +6,8 @@ import { getErrorCode } from '@/lib/axios';
 import { errorMessage } from '@/lib/formErrors';
 import { retryTransient } from '@/lib/retry';
 import { formatPaise, formatInstant } from '@/features/shows/format';
+import { focusMain } from '@/lib/usePageChange';
+import { newUuid } from '@/lib/uuid';
 import { cancelBooking } from '../api/bookingsApi';
 
 const messages = {
@@ -40,6 +42,15 @@ export function CancelBooking({ booking }) {
     },
   });
 
+  // The button that had the focus goes away; what happened is told at the top of the page.
+  const lastStatus = useRef(booking.status);
+  useEffect(() => {
+    if (lastStatus.current === booking.status) return;
+    lastStatus.current = booking.status;
+    window.scrollTo(0, 0);
+    focusMain();
+  }, [booking.status]);
+
   const error = cancel.isError ? errorMessage(cancel.error, messages) : null;
   if (booking.status !== 'CONFIRMED') return null;
   if (!booking.cancellableUntil) {
@@ -69,9 +80,7 @@ export function CancelBooking({ booking }) {
         pending={cancel.isPending}
         error={error}
         // One key per attempt; React Query's own retries reuse it.
-        onConfirm={() =>
-          cancel.mutate({ bookingId: booking.id, idempotencyKey: crypto.randomUUID() })
-        }
+        onConfirm={() => cancel.mutate({ bookingId: booking.id, idempotencyKey: newUuid() })}
       >
         <p>
           {seats === 1 ? 'Your seat goes' : `All ${seats} seats go`} back on sale and the ticket

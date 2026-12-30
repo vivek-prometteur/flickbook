@@ -1,3 +1,4 @@
+import { PageTitle } from '@/components/common/PageTitle';
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import { Link } from 'react-router';
 import { Button } from '@/components/ui/button';
@@ -19,6 +20,7 @@ export function BookingsPage() {
   });
   return (
     <section className="max-w-3xl space-y-6">
+      <PageTitle>My bookings</PageTitle>
       <h1 className="type-page">My bookings</h1>
       {query.isPending && (
         <Loading skeleton={<BookingListSkeleton />}>Loading your bookings…</Loading>

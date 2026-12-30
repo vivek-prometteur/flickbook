@@ -117,7 +117,7 @@
 
 /* Heading styles (A5): phone size first, desktop size from the md breakpoint. */
 @utility type-movie {
-  @apply text-3xl font-bold tracking-tight md:text-4xl;
+  @apply text-2xl font-bold tracking-tight sm:text-3xl md:text-4xl;
 }
 @utility type-page {
   @apply text-2xl font-bold tracking-tight md:text-3xl;

@@ -3,6 +3,7 @@ import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router';
 import { Button } from '@/components/ui/button';
 import { useAuth } from '@/features/auth/hooks/useAuth';
 import { Roles } from '@/features/auth/roles';
+import { usePageChange } from '@/lib/usePageChange';
 import { useRouteTheme } from '@/lib/theme';
 import { cn } from '@/lib/utils';
 
@@ -51,7 +52,7 @@ function AuthNav() {
   return (
     <nav aria-label="Main" className="flex items-center gap-1">
       {home && <HeaderLink to={home.to}>{home.text}</HeaderLink>}
-      <HeaderLink to="/account" aria-label={`My account (${user.fullName})`}>
+      <HeaderLink to="/account" aria-label={`My account, ${user.fullName}`}>
         <CircleUser aria-hidden="true" className="size-5 sm:size-4" />
         <span className="hidden max-w-32 truncate sm:block">{user.fullName}</span>
       </HeaderLink>
@@ -65,6 +66,7 @@ function AuthNav() {
 
 export function AppLayout() {
   useRouteTheme();
+  usePageChange();
   const { pathname } = useLocation();
   const width = /^\/admin(\/|$)/i.test(pathname) ? 'max-w-[90rem]' : 'max-w-6xl'; // room for tables
   return (

@@ -1,3 +1,4 @@
+import { PageTitle } from '@/components/common/PageTitle';
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import { useSearchParams } from 'react-router';
 import { Button } from '@/components/ui/button';
@@ -111,6 +112,7 @@ export function HomePage() {
   return (
     <section className="space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-4">
+        <PageTitle>Movies</PageTitle>
         <h1 className="type-page">Book movie tickets</h1>
         <CityPicker value={params.city} onChange={(city) => updateParams({ city, page: 1 })} />
       </div>
