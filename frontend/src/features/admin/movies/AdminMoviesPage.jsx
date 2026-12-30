@@ -3,6 +3,7 @@ import { Link, useSearchParams } from 'react-router';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Select } from '@/components/ui/select';
+import { EmptyState, LoadError, Loading } from '@/components/common/QueryState';
 import { errorMessage } from '@/lib/formErrors';
 import { MOVIE_STATUSES, languageName } from '@/lib/catalogue';
 import { ADMIN_MESSAGES } from '../messages';
@@ -119,13 +120,9 @@ export function AdminMoviesPage() {
         </Select>
       </div>
 
-      {query.isPending && <p>Loading…</p>}
-      {query.isError && (
-        <p role="alert" className="text-destructive">
-          {errorMessage(query.error, ADMIN_MESSAGES)}
-        </p>
-      )}
-      {query.data && query.data.movies.length === 0 && <p>No movies found.</p>}
+      {query.isPending && <Loading />}
+      {query.isError && <LoadError query={query} messages={ADMIN_MESSAGES} />}
+      {query.data && query.data.movies.length === 0 && <EmptyState>No movies found.</EmptyState>}
       {query.data && query.data.movies.length > 0 && (
         <table className="w-full text-left text-sm">
           <thead className="border-b">

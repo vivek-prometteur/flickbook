@@ -5,7 +5,8 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Button } from '@/components/ui/button';
 import { FormField } from '@/components/common/FormField';
 import { SelectField } from '@/components/common/SelectField';
-import { applyServerError, errorMessage } from '@/lib/formErrors';
+import { EmptyState, LoadError, Loading } from '@/components/common/QueryState';
+import { applyServerError } from '@/lib/formErrors';
 import { formatPaise, localDate, localTime } from '@/features/shows/format';
 import { listMovies } from '../movies/moviesApi';
 import { ADMIN_MESSAGES } from '../messages';
@@ -84,11 +85,7 @@ function ScheduleShowForm({ screenId, categories, onDone, onCancel }) {
     >
       <h3 className="font-semibold">Schedule a show</h3>
       <FormError errors={errors} />
-      {movies.isError && (
-        <p role="alert" className="text-sm text-destructive">
-          {errorMessage(movies.error, ADMIN_MESSAGES)}
-        </p>
-      )}
+      {movies.isError && <LoadError query={movies} messages={ADMIN_MESSAGES} />}
       <SelectField
         id="show-movie"
         label="Movie (newest 50, not archived)"
@@ -275,15 +272,9 @@ export function ScreenShows({ screen }) {
         />
       )}
 
-      {shows.isPending && <p>Loading shows…</p>}
-      {shows.isError && (
-        <p role="alert" className="text-destructive">
-          {errorMessage(shows.error, ADMIN_MESSAGES)}
-        </p>
-      )}
-      {shows.data?.length === 0 && (
-        <p className="text-muted-foreground">No upcoming shows on this screen.</p>
-      )}
+      {shows.isPending && <Loading>Loading shows…</Loading>}
+      {shows.isError && <LoadError query={shows} messages={ADMIN_MESSAGES} />}
+      {shows.data?.length === 0 && <EmptyState>No upcoming shows on this screen.</EmptyState>}
       {shows.data && shows.data.length > 0 && (
         <ul className="divide-y rounded-md border">
           {shows.data.map((show) => {

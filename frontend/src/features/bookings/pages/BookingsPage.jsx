@@ -1,7 +1,8 @@
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import { Link } from 'react-router';
+import { Button } from '@/components/ui/button';
 import { Pagination } from '@/components/common/Pagination';
-import { LoadError, Loading } from '@/components/common/QueryState';
+import { EmptyState, LoadError, Loading } from '@/components/common/QueryState';
 import { formatPaise, localDate, localTime } from '@/features/shows/format';
 import { useUrlFilters } from '@/lib/useUrlFilters';
 import { listBookings } from '../api/bookingsApi';
@@ -21,12 +22,15 @@ export function BookingsPage() {
       {query.isPending && <Loading />}
       {query.isError && <LoadError query={query} />}
       {query.data?.bookings.length === 0 && (
-        <p>
-          No bookings yet.{' '}
-          <Link to="/" className="underline">
-            Find a movie
-          </Link>
-        </p>
+        <EmptyState
+          action={
+            <Button asChild>
+              <Link to="/">Find a movie</Link>
+            </Button>
+          }
+        >
+          No bookings yet.
+        </EmptyState>
       )}
       {query.data?.bookings.length > 0 && (
         <ul className="divide-y rounded border">

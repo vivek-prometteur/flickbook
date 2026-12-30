@@ -9,6 +9,7 @@ import { ReservationPanel } from '@/features/reservations/components/Reservation
 import { useShowReservation } from '@/features/reservations/hooks/useShowReservation';
 import { getSeatMap, getShow } from '../api/showsApi';
 import { ShowSeatMap } from '../components/ShowSeatMap';
+import { SeatMapSkeleton } from '../components/ShowSkeletons';
 import { localDate, localTime } from '../format';
 import { useLiveSeatMap } from '../hooks/useLiveSeatMap';
 
@@ -83,7 +84,7 @@ export function ShowPage() {
 
       <section className="space-y-2">
         <h2 className="type-section">Seats</h2>
-        {seatMap.isPending && <Loading>Loading seats…</Loading>}
+        {seatMap.isPending && <Loading skeleton={<SeatMapSkeleton />}>Loading seats…</Loading>}
         {seatMap.isError && <LoadError query={seatMap} />}
         {seatMap.isSuccess && (
           <>

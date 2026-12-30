@@ -6,7 +6,8 @@ import { z } from 'zod';
 import { Link, useParams } from 'react-router';
 import { Button } from '@/components/ui/button';
 import { FormField } from '@/components/common/FormField';
-import { applyServerError, errorMessage } from '@/lib/formErrors';
+import { LoadError, Loading } from '@/components/common/QueryState';
+import { applyServerError } from '@/lib/formErrors';
 import { InlineForm } from '../components/InlineForm';
 import { ADMIN_MESSAGES } from '../messages';
 import { ScreenShows } from '../shows/ScreenShows';
@@ -93,14 +94,8 @@ export function ScreenDetailPage() {
     setMode('view');
   };
 
-  if (query.isPending) return <p>Loading…</p>;
-  if (query.isError) {
-    return (
-      <p role="alert" className="text-destructive">
-        {errorMessage(query.error, ADMIN_MESSAGES)}
-      </p>
-    );
-  }
+  if (query.isPending) return <Loading />;
+  if (query.isError) return <LoadError query={query} messages={ADMIN_MESSAGES} />;
   const screen = query.data;
 
   return (

@@ -1,7 +1,7 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, useParams } from 'react-router';
 import { Button } from '@/components/ui/button';
-import { errorMessage } from '@/lib/formErrors';
+import { EmptyState, LoadError, Loading } from '@/components/common/QueryState';
 import { DeleteButton } from '../components/DeleteButton';
 import { getTheatre } from '../locations/locationsApi';
 import { ADMIN_MESSAGES } from '../messages';
@@ -36,13 +36,9 @@ export function AdminScreensPage() {
         </Button>
       </div>
 
-      {query.isPending && <p>Loading…</p>}
-      {query.isError && (
-        <p role="alert" className="text-destructive">
-          {errorMessage(query.error, ADMIN_MESSAGES)}
-        </p>
-      )}
-      {query.data?.length === 0 && <p>No screens yet.</p>}
+      {query.isPending && <Loading />}
+      {query.isError && <LoadError query={query} messages={ADMIN_MESSAGES} />}
+      {query.data?.length === 0 && <EmptyState>No screens yet.</EmptyState>}
       <ul className="divide-y">
         {query.data?.map((screen) => (
           <li key={screen.id} className="flex items-center justify-between py-2">

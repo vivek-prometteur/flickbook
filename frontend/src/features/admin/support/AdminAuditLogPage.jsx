@@ -1,6 +1,6 @@
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import { Pagination } from '@/components/common/Pagination';
-import { LoadError, Loading } from '@/components/common/QueryState';
+import { EmptyState, LoadError, Loading } from '@/components/common/QueryState';
 import { formatInstant } from '@/features/shows/format';
 import { useUrlFilters } from '@/lib/useUrlFilters';
 import { Table } from './parts';
@@ -30,7 +30,7 @@ export function AdminAuditLogPage() {
       <SearchForm fields={FIELDS} filters={filters} onSubmit={update} />
       {query.isPending && <Loading />}
       {query.isError && <LoadError query={query} />}
-      {query.data?.entries.length === 0 && <p>No entries found.</p>}
+      {query.data?.entries.length === 0 && <EmptyState>No entries found.</EmptyState>}
       {query.data?.entries.length > 0 && (
         <Table
           label="Audit log"

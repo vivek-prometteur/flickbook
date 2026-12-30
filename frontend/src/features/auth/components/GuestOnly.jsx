@@ -1,4 +1,5 @@
 import { Navigate, Outlet, useSearchParams } from 'react-router';
+import { Loading } from '@/components/common/QueryState';
 import { useAuth } from '../hooks/useAuth';
 import { safeRedirect } from '../formErrors';
 
@@ -9,9 +10,9 @@ export function GuestOnly() {
 
   if (status === 'loading') {
     return (
-      <p role="status" className="py-16 text-center text-muted-foreground">
-        Loading…
-      </p>
+      <div className="flex justify-center py-16">
+        <Loading />
+      </div>
     );
   }
   if (status === 'authenticated') {

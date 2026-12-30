@@ -3,11 +3,13 @@ import { useSearchParams } from 'react-router';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Select } from '@/components/ui/select';
-import { LoadError, Loading } from '@/components/common/QueryState';
+import { EmptyState, LoadError, Loading } from '@/components/common/QueryState';
 import { LANGUAGES } from '@/lib/catalogue';
 import { listMovies } from '../api/catalogueApi';
 import { CityPicker } from '../components/CityPicker';
 import { MovieCard } from '../components/MovieCard';
+import { movieGridClassName } from '../components/movieGrid';
+import { MovieGridSkeleton } from '../components/MovieGridSkeleton';
 
 const PAGE_SIZE = 20;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -74,6 +76,7 @@ export function HomePage() {
   // Keeps ?city= on links to a movie, so its page (and showtimes, from S4) use the same city.
   const cardSearch = params.city ? `?city=${params.city}` : '';
   const pagination = query.data?.pagination;
+  const hasFilters = Boolean(params.search || params.language || params.status);
 
   return (
     <section className="space-y-6">
@@ -125,13 +128,26 @@ export function HomePage() {
         </Select>
       </div>
 
-      {query.isPending && <Loading>Loading movies…</Loading>}
+      {query.isPending && <Loading skeleton={<MovieGridSkeleton />}>Loading movies…</Loading>}
       {query.isError && <LoadError query={query} />}
       {query.data && query.data.movies.length === 0 && (
-        <p className="text-muted-foreground">No movies match these filters.</p>
+        <EmptyState
+          action={
+            hasFilters && (
+              <Button
+                variant="outline"
+                onClick={() => updateParams({ search: '', language: '', status: '', page: 1 })}
+              >
+                Clear filters
+              </Button>
+            )
+          }
+        >
+          {hasFilters ? 'No movies match these filters.' : 'No movies to show here yet.'}
+        </EmptyState>
       )}
       {query.data && query.data.movies.length > 0 && (
-        <ul className="grid grid-cols-2 gap-6 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5">
+        <ul className={movieGridClassName}>
           {query.data.movies.map((movie) => (
             <li key={movie.id}>
               <MovieCard movie={movie} search={cardSearch} />

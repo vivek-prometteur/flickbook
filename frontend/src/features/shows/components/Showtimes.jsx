@@ -1,8 +1,9 @@
 import { useQuery } from '@tanstack/react-query';
 import { Link, useSearchParams } from 'react-router';
-import { LoadError, Loading } from '@/components/common/QueryState';
+import { EmptyState, LoadError, Loading } from '@/components/common/QueryState';
 import { listShowsForMovie } from '../api/showsApi';
 import { formatPaise, localDate, localTime, shortDate } from '../format';
+import { ShowtimesSkeleton } from './ShowSkeletons';
 
 const DATE_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
 
@@ -63,15 +64,15 @@ export function Showtimes({ movieId }) {
         </div>
       )}
 
-      {query.isPending && <Loading />}
+      {query.isPending && <Loading skeleton={<ShowtimesSkeleton />}>Loading showtimes…</Loading>}
       {query.isError && <LoadError query={query} />}
       {query.isSuccess && query.data.dates.length === 0 && (
-        <p className="text-sm text-muted-foreground">No upcoming shows in this city.</p>
+        <EmptyState>No upcoming shows in this city.</EmptyState>
       )}
       {query.isSuccess && query.data.dates.length > 0 && query.data.theatres.length === 0 && (
-        <p className="text-sm text-muted-foreground">
+        <EmptyState>
           No shows on {localDate(query.data.date)}; pick one of the dates above.
-        </p>
+        </EmptyState>
       )}
       {query.isSuccess &&
         query.data.theatres.map((theatre) => (

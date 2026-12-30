@@ -1,7 +1,7 @@
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import { Link } from 'react-router';
 import { Pagination } from '@/components/common/Pagination';
-import { LoadError, Loading } from '@/components/common/QueryState';
+import { EmptyState, LoadError, Loading } from '@/components/common/QueryState';
 import { useUrlFilters } from '@/lib/useUrlFilters';
 import { PaymentsTable } from './PaymentsTable';
 import { SearchForm } from './SearchForm';
@@ -31,7 +31,7 @@ export function AdminPaymentsPage() {
       <SearchForm fields={FIELDS} filters={filters} onSubmit={update} />
       {query.isPending && <Loading />}
       {query.isError && <LoadError query={query} />}
-      {query.data?.payments.length === 0 && <p>No payments found.</p>}
+      {query.data?.payments.length === 0 && <EmptyState>No payments found.</EmptyState>}
       {query.data?.payments.length > 0 && <PaymentsTable payments={query.data.payments} />}
       <Pagination pagination={query.data?.pagination} onPage={(page) => update({ page })} />
     </section>

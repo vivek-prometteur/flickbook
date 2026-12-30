@@ -1,7 +1,7 @@
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import { Link } from 'react-router';
 import { Pagination } from '@/components/common/Pagination';
-import { LoadError, Loading } from '@/components/common/QueryState';
+import { EmptyState, LoadError, Loading } from '@/components/common/QueryState';
 import { formatInstant, formatPaise } from '@/features/shows/format';
 import { useUrlFilters } from '@/lib/useUrlFilters';
 import { RawStatus, RefundCell, Table } from './parts';
@@ -27,7 +27,7 @@ export function AdminBookingsPage() {
       <SearchForm fields={FIELDS} filters={filters} onSubmit={update} />
       {query.isPending && <Loading />}
       {query.isError && <LoadError query={query} />}
-      {query.data?.bookings.length === 0 && <p>No bookings found.</p>}
+      {query.data?.bookings.length === 0 && <EmptyState>No bookings found.</EmptyState>}
       {query.data?.bookings.length > 0 && (
         <Table
           label="Bookings"

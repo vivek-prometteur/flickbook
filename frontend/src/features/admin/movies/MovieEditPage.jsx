@@ -1,6 +1,6 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, useNavigate, useParams } from 'react-router';
-import { errorMessage } from '@/lib/formErrors';
+import { LoadError, Loading } from '@/components/common/QueryState';
 import { ADMIN_MESSAGES } from '../messages';
 import { MovieForm } from './MovieForm';
 import { movieToForm } from './movieSchema';
@@ -28,12 +28,8 @@ export function MovieEditPage() {
         ← Movies
       </Link>
       <h1 className="type-page">Edit movie</h1>
-      {query.isPending && <p>Loading…</p>}
-      {query.isError && (
-        <p role="alert" className="text-destructive">
-          {errorMessage(query.error, ADMIN_MESSAGES)}
-        </p>
-      )}
+      {query.isPending && <Loading />}
+      {query.isError && <LoadError query={query} messages={ADMIN_MESSAGES} />}
       {query.data?.archivedAt && (
         <p role="alert" className="text-destructive">
           {ADMIN_MESSAGES.MOVIE_ARCHIVED}

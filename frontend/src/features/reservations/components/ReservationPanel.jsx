@@ -1,5 +1,6 @@
 import { Link, useLocation } from 'react-router';
 import { Button } from '@/components/ui/button';
+import { Loading } from '@/components/common/QueryState';
 import { errorMessage } from '@/lib/formErrors';
 import { useAuth } from '@/features/auth/hooks/useAuth';
 import { Roles } from '@/features/auth/roles';
@@ -77,7 +78,7 @@ export function ReservationPanel({ seats, booking }) {
         </div>
       );
     }
-    return <p className="text-sm">Loading your hold…</p>;
+    return <Loading>Loading your hold…</Loading>;
   }
 
   if (booking.isActive) {

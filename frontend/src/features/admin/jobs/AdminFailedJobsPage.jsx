@@ -2,7 +2,7 @@ import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import { useSearchParams } from 'react-router';
 import { Button } from '@/components/ui/button';
 import { Select } from '@/components/ui/select';
-import { errorMessage } from '@/lib/formErrors';
+import { EmptyState, LoadError, Loading } from '@/components/common/QueryState';
 import { ADMIN_MESSAGES } from '../messages';
 import { listFailedJobs, QUEUES } from './jobsApi';
 
@@ -48,13 +48,9 @@ export function AdminFailedJobsPage() {
         </Button>
       </div>
 
-      {query.isPending && <p>Loading…</p>}
-      {query.isError && (
-        <p role="alert" className="text-destructive">
-          {errorMessage(query.error, ADMIN_MESSAGES)}
-        </p>
-      )}
-      {query.data && total === 0 && <p>No failed jobs in this queue.</p>}
+      {query.isPending && <Loading />}
+      {query.isError && <LoadError query={query} messages={ADMIN_MESSAGES} />}
+      {query.data && total === 0 && <EmptyState>No failed jobs in this queue.</EmptyState>}
 
       {query.data?.jobs.length > 0 && (
         <>

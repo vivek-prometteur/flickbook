@@ -1,4 +1,5 @@
 import { Navigate, Outlet, useLocation } from 'react-router';
+import { Loading } from '@/components/common/QueryState';
 import { useAuth } from '../hooks/useAuth';
 import { ForbiddenPage } from './ForbiddenPage';
 
@@ -14,9 +15,9 @@ export function RequireAuth({ roles }) {
 
   if (status === 'loading') {
     return (
-      <p role="status" className="py-16 text-center text-muted-foreground">
-        Loading…
-      </p>
+      <div className="flex justify-center py-16">
+        <Loading />
+      </div>
     );
   }
 
