@@ -2,6 +2,7 @@ import { Link, Outlet, useNavigate } from 'react-router';
 import { Button } from '@/components/ui/button';
 import { useAuth } from '@/features/auth/hooks/useAuth';
 import { Roles } from '@/features/auth/roles';
+import { useRouteTheme } from '@/lib/theme';
 
 function AuthNav() {
   const { status, user, logout } = useAuth();
@@ -58,11 +59,12 @@ function AuthNav() {
 }
 
 export function AppLayout() {
+  useRouteTheme();
   return (
     <div className="flex min-h-screen flex-col">
       <a
         href="#main"
-        className="sr-only focus:not-sr-only focus:absolute focus:z-10 focus:bg-white focus:p-3 focus:underline"
+        className="sr-only focus:not-sr-only focus:absolute focus:z-10 focus:bg-background focus:p-3 focus:underline"
       >
         Skip to content
       </a>

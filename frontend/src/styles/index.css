@@ -1,49 +1,75 @@
 @import 'tailwindcss';
 
-/* shadcn/ui theme tokens (neutral). Components read these through the @theme mapping below. */
+/*
+ * Theme tokens under the shadcn/ui names (movie-booking-design-system.md, A3 and A4): light for
+ * admin and staff, .dark for customers. Components read them through the @theme mapping below.
+ * Gold is --primary; --accent is the quiet hover background.
+ */
 @custom-variant dark (&:is(.dark *));
 
 :root {
+  color-scheme: light;
   --radius: 0.625rem;
-  --background: oklch(1 0 0);
-  --foreground: oklch(0.145 0 0);
-  --card: oklch(1 0 0);
-  --card-foreground: oklch(0.145 0 0);
-  --popover: oklch(1 0 0);
-  --popover-foreground: oklch(0.145 0 0);
-  --primary: oklch(0.205 0 0);
-  --primary-foreground: oklch(0.985 0 0);
-  --secondary: oklch(0.97 0 0);
-  --secondary-foreground: oklch(0.205 0 0);
-  --muted: oklch(0.97 0 0);
-  --muted-foreground: oklch(0.556 0 0);
-  --accent: oklch(0.97 0 0);
-  --accent-foreground: oklch(0.205 0 0);
-  --destructive: oklch(0.577 0.245 27.325);
-  --border: oklch(0.922 0 0);
-  --input: oklch(0.922 0 0);
-  --ring: oklch(0.708 0 0);
+  --background: #f5f3ef;
+  --foreground: #202126;
+  --card: #ffffff;
+  --card-foreground: #202126;
+  --popover: #ffffff;
+  --popover-foreground: #202126;
+  --primary: #7f5b2a;
+  --primary-hover: #6e4d23;
+  --primary-foreground: #ffffff;
+  --primary-soft: #f2e8d8;
+  --secondary: #f0eee9;
+  --secondary-foreground: #202126;
+  --muted: #f0eee9;
+  --muted-foreground: #62666f;
+  --accent: #eae7e0;
+  --accent-foreground: #202126;
+  --border: #e2ded5;
+  --input: #857e72;
+  --ring: #7f5b2a;
+  --success: #1f6e4c;
+  --warning: #875612;
+  --destructive: #b33e45;
+  --destructive-foreground: #ffffff;
+  --info: #30628f;
+
+  /* Seat states of the customer seat map, which is always dark: the same in both themes. */
+  --seat-mine: #3b78bd;
+  --seat-mine-foreground: #ffffff;
+  --seat-held: #292e38;
+  --seat-held-foreground: #b4b7c0;
+  --seat-booked: #15171c;
+  --seat-booked-foreground: #9aa0ac;
 }
 
 .dark {
-  --background: oklch(0.145 0 0);
-  --foreground: oklch(0.985 0 0);
-  --card: oklch(0.205 0 0);
-  --card-foreground: oklch(0.985 0 0);
-  --popover: oklch(0.205 0 0);
-  --popover-foreground: oklch(0.985 0 0);
-  --primary: oklch(0.922 0 0);
-  --primary-foreground: oklch(0.205 0 0);
-  --secondary: oklch(0.269 0 0);
-  --secondary-foreground: oklch(0.985 0 0);
-  --muted: oklch(0.269 0 0);
-  --muted-foreground: oklch(0.708 0 0);
-  --accent: oklch(0.269 0 0);
-  --accent-foreground: oklch(0.985 0 0);
-  --destructive: oklch(0.704 0.191 22.216);
-  --border: oklch(1 0 0 / 10%);
-  --input: oklch(1 0 0 / 15%);
-  --ring: oklch(0.556 0 0);
+  color-scheme: dark;
+  --background: #101114;
+  --foreground: #f5f3ef;
+  --card: #1b1e24;
+  --card-foreground: #f5f3ef;
+  --popover: #232730;
+  --popover-foreground: #f5f3ef;
+  --primary: #d6ad67;
+  --primary-hover: #e4bf7d;
+  --primary-foreground: #17130d;
+  --primary-soft: #342b1f;
+  --secondary: #232730;
+  --secondary-foreground: #f5f3ef;
+  --muted: #232730;
+  --muted-foreground: #9aa0ac;
+  --accent: #292e38;
+  --accent-foreground: #f5f3ef;
+  --border: #303540;
+  --input: #7a8394;
+  --ring: #d6ad67;
+  --success: #55b889;
+  --warning: #e5b45c;
+  --destructive: #e67c7f;
+  --destructive-foreground: #17130d;
+  --info: #79a9d8;
 }
 
 @theme inline {
@@ -58,17 +84,29 @@
   --color-popover: var(--popover);
   --color-popover-foreground: var(--popover-foreground);
   --color-primary: var(--primary);
+  --color-primary-hover: var(--primary-hover);
   --color-primary-foreground: var(--primary-foreground);
+  --color-primary-soft: var(--primary-soft);
   --color-secondary: var(--secondary);
   --color-secondary-foreground: var(--secondary-foreground);
   --color-muted: var(--muted);
   --color-muted-foreground: var(--muted-foreground);
   --color-accent: var(--accent);
   --color-accent-foreground: var(--accent-foreground);
-  --color-destructive: var(--destructive);
   --color-border: var(--border);
   --color-input: var(--input);
   --color-ring: var(--ring);
+  --color-success: var(--success);
+  --color-warning: var(--warning);
+  --color-destructive: var(--destructive);
+  --color-destructive-foreground: var(--destructive-foreground);
+  --color-info: var(--info);
+  --color-seat-mine: var(--seat-mine);
+  --color-seat-mine-foreground: var(--seat-mine-foreground);
+  --color-seat-held: var(--seat-held);
+  --color-seat-held-foreground: var(--seat-held-foreground);
+  --color-seat-booked: var(--seat-booked);
+  --color-seat-booked-foreground: var(--seat-booked-foreground);
 }
 
 @layer base {
@@ -78,4 +116,9 @@
   body {
     @apply bg-background text-foreground antialiased;
   }
+}
+
+/* Set by lib/theme.js only while the theme changes. */
+.theme-switching * {
+  transition: none !important;
 }

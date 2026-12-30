@@ -4,7 +4,7 @@ import { formatPaise } from '../format';
 
 // Text on every colour has a contrast of at least 4.5:1 (S11-08).
 const STATUS = {
-  AVAILABLE: { label: 'Available', classes: 'bg-white border-green-700' },
+  AVAILABLE: { label: 'Available', classes: 'bg-white border-green-700 text-gray-900' },
   SELECTED: { label: 'Selected', classes: 'bg-green-700 border-green-800 text-white' },
   MINE: { label: 'Your hold', classes: 'bg-blue-700 border-blue-800 text-white' },
   RESERVED: { label: 'Held', classes: 'bg-amber-200 border-amber-600 text-amber-900' },
@@ -109,7 +109,7 @@ export function ShowSeatMap({ seats, selectedSeatIds = EMPTY, mySeatIds = EMPTY,
         <div className="w-max min-w-full space-y-3">
           <div
             aria-hidden="true"
-            className="mx-auto w-2/3 rounded bg-gray-300 py-1 text-center text-xs tracking-widest"
+            className="mx-auto w-2/3 rounded bg-gray-300 py-1 text-center text-xs tracking-widest text-gray-900"
           >
             SCREEN
           </div>
@@ -153,7 +153,7 @@ export function ShowSeatMap({ seats, selectedSeatIds = EMPTY, mySeatIds = EMPTY,
                         onClick={pickable ? () => onToggleSeat(seat.seatId) : undefined}
                         className={cn(
                           'flex h-7 items-center justify-center rounded border text-[11px]',
-                          'outline-none focus-visible:ring-2 focus-visible:ring-black focus-visible:ring-offset-1',
+                          'outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background',
                           STATUS[status].classes,
                           pickable ? 'cursor-pointer hover:opacity-80' : 'cursor-default',
                         )}
