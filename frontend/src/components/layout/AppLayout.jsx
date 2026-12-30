@@ -1,9 +1,27 @@
-import { Link, Outlet, useNavigate } from 'react-router';
+import { CircleUser, LogOut } from 'lucide-react';
+import { Link, NavLink, Outlet, useNavigate } from 'react-router';
 import { Button } from '@/components/ui/button';
 import { useAuth } from '@/features/auth/hooks/useAuth';
 import { Roles } from '@/features/auth/roles';
 import { useRouteTheme } from '@/lib/theme';
 
+// The page a role comes for, next to its account.
+const HOME_LINKS = {
+  [Roles.ADMIN]: { to: '/admin', text: 'Admin' },
+  [Roles.THEATRE_STAFF]: { to: '/scan', text: 'Scan tickets' },
+  [Roles.CUSTOMER]: { to: '/bookings', text: 'My bookings' },
+};
+
+/** A header link; NavLink sets aria-current on the section the visitor is in. */
+function HeaderLink(props) {
+  return (
+    <Button asChild variant="ghost" size="sm" className="aria-[current=page]:bg-accent">
+      <NavLink {...props} />
+    </Button>
+  );
+}
+
+/** No gold button here: that is for the main action of the page below. */
 function AuthNav() {
   const { status, user, logout } = useAuth();
   const navigate = useNavigate();
@@ -12,11 +30,9 @@ function AuthNav() {
 
   if (status === 'anonymous') {
     return (
-      <nav aria-label="Main" className="flex flex-wrap items-center justify-end gap-1">
-        <Button asChild variant="ghost" size="sm">
-          <Link to="/login">Sign in</Link>
-        </Button>
-        <Button asChild size="sm">
+      <nav aria-label="Main" className="flex items-center gap-1">
+        <HeaderLink to="/login">Sign in</HeaderLink>
+        <Button asChild variant="outline" size="sm">
           <Link to="/register">Create account</Link>
         </Button>
       </nav>
@@ -29,30 +45,18 @@ function AuthNav() {
     logout();
   };
 
+  const home = HOME_LINKS[user.role];
+  // On a phone the account and sign-out are icons, so that everything fits in one row.
   return (
-    <nav aria-label="Main" className="flex min-w-0 flex-wrap items-center justify-end gap-1">
-      {user.role === Roles.ADMIN && (
-        <Button asChild variant="ghost" size="sm">
-          <Link to="/admin">Admin</Link>
-        </Button>
-      )}
-      {user.role === Roles.THEATRE_STAFF && (
-        <Button asChild variant="ghost" size="sm">
-          <Link to="/scan">Scan tickets</Link>
-        </Button>
-      )}
-      {user.role === Roles.CUSTOMER && (
-        <Button asChild variant="ghost" size="sm">
-          <Link to="/bookings">My bookings</Link>
-        </Button>
-      )}
-      <Button asChild variant="ghost" size="sm">
-        <Link to="/account" aria-label={`My account (${user.fullName})`}>
-          <span className="max-w-32 truncate">{user.fullName}</span>
-        </Link>
-      </Button>
-      <Button variant="outline" size="sm" onClick={onLogout}>
-        Sign out
+    <nav aria-label="Main" className="flex items-center gap-1">
+      {home && <HeaderLink to={home.to}>{home.text}</HeaderLink>}
+      <HeaderLink to="/account" aria-label={`My account (${user.fullName})`}>
+        <CircleUser aria-hidden="true" className="size-5 sm:size-4" />
+        <span className="hidden max-w-32 truncate sm:block">{user.fullName}</span>
+      </HeaderLink>
+      <Button variant="ghost" size="sm" onClick={onLogout}>
+        <LogOut aria-hidden="true" className="size-5 sm:size-4" />
+        <span className="sr-only sm:not-sr-only">Sign out</span>
       </Button>
     </nav>
   );
@@ -64,13 +68,13 @@ export function AppLayout() {
     <div className="flex min-h-screen flex-col">
       <a
         href="#main"
-        className="sr-only focus:not-sr-only focus:absolute focus:z-10 focus:bg-background focus:p-3 focus:underline"
+        className="sr-only focus:not-sr-only focus:absolute focus:top-2 focus:left-2 focus:z-50 focus:rounded-md focus:bg-popover focus:px-4 focus:py-3 focus:text-popover-foreground focus:underline"
       >
         Skip to content
       </a>
-      <header className="border-b">
-        <div className="mx-auto flex min-h-14 max-w-6xl flex-wrap items-center justify-between gap-x-4 px-4 py-2">
-          <Link to="/" className="text-lg font-semibold tracking-tight">
+      <header className="border-b bg-card">
+        <div className="mx-auto flex min-h-16 max-w-6xl items-center justify-between gap-2 px-4 md:px-6">
+          <Link to="/" className="rounded-sm py-2 text-lg font-bold tracking-tight">
             FlickBook
           </Link>
           <AuthNav />
@@ -79,11 +83,11 @@ export function AppLayout() {
       <main
         id="main"
         tabIndex={-1}
-        className="mx-auto w-full max-w-6xl flex-1 px-4 py-8 outline-none"
+        className="mx-auto w-full max-w-6xl flex-1 px-4 py-8 outline-none md:px-6"
       >
         <Outlet />
       </main>
-      <footer className="border-t py-4 text-center text-sm text-muted-foreground">
+      <footer className="border-t py-6 text-center text-sm text-muted-foreground">
         © FlickBook
       </footer>
     </div>

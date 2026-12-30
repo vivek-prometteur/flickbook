@@ -35,6 +35,7 @@
   --destructive: #b33e45;
   --destructive-foreground: #ffffff;
   --info: #30628f;
+  --overlay: rgb(0 0 0 / 60%); /* behind a dialog, in both themes */
 
   /* Seat states of the customer seat map, which is always dark: the same in both themes. */
   --seat-mine: #3b78bd;
@@ -103,6 +104,7 @@
   --color-destructive: var(--destructive);
   --color-destructive-foreground: var(--destructive-foreground);
   --color-info: var(--info);
+  --color-overlay: var(--overlay);
   --color-seat-mine: var(--seat-mine);
   --color-seat-mine-foreground: var(--seat-mine-foreground);
   --color-seat-held: var(--seat-held);

@@ -13,7 +13,7 @@ If this file conflicts with `CLAUDE.md` or the project specification, those win.
 
 | Sprint | Feature | Items | Status |
 |---|---|---|---|
-| UI-1 | Foundation: tokens, themes, shared components | 8 | In progress (6 of 8) |
+| UI-1 | Foundation: tokens, themes, shared components | 8 | Done |
 | UI-2 | Seat selection and hold | 7 | Not started |
 | UI-3 | Payment and confirmation | 5 | Not started |
 | UI-4 | Home, movie details and showtimes | 6 | Not started |
@@ -215,8 +215,8 @@ These need data or features that do not exist, so do not design placeholders for
 | [x] | UI-1-04 | Button, input, label, select and textarea; Lucide icons (UD4) | `components/ui/*`, `SelectField.jsx`, `TextareaField.jsx`, `FormField.jsx` | All states from A7 in both themes; destructive text readable in both |
 | [x] | UI-1-05 | Status badge on tokens | `StatusBadge.jsx` | Four tones readable in both themes |
 | [x] | UI-1-06 | Skeleton, loading, error and empty states | `QueryState.jsx`, new `ui/skeleton.jsx` | Used the same way everywhere |
-| [ ] | UI-1-07 | Dialog | new `ui/dialog.jsx` | Focus and Escape behave as in A7 |
-| [ ] | UI-1-08 | Header, navigation, footer, skip link | `AppLayout.jsx` | Usable at 360px for customer, staff and admin; skip link readable on dark |
+| [x] | UI-1-07 | Dialog | new `ui/dialog.jsx` | Focus and Escape behave as in A7 |
+| [x] | UI-1-08 | Header, navigation, footer, skip link | `AppLayout.jsx` | Usable at 360px for customer, staff and admin; skip link readable on dark |
 
 ## UI-2: Seat selection and hold
 
@@ -310,7 +310,7 @@ Do not show "Sold out" or "Filling fast" unless the API returns it.
 |---|---|---|---|---|
 | [ ] | UI-8-01 | Admin layout: side navigation, a menu on mobile | new admin layout, `router.jsx`, `AdminHomePage.jsx` | Current section marked; all URLs unchanged |
 | [ ] | UI-8-02 | Shared table, filter bar and form layout | `features/admin/components/*`, `SearchForm.jsx`, `PaymentsTable.jsx` | Wide tables scroll in their own box; numbers right-aligned |
-| [ ] | UI-8-03 | Movies, cities and theatres | `features/admin/movies/*`, `locations/*` | Delete uses the dialog, not the browser's `confirm` |
+| [ ] | UI-8-03 | Movies, cities and theatres | `features/admin/movies/*`, `locations/*` | Archive and unarchive use the dialog too, not browser pop-ups (delete does since UI-1-07) |
 | [ ] | UI-8-04 | Screens, layout builder and shows | `features/admin/screens/*`, `shows/*` | Seat categories marked as in A4; cancelling a show clearly states its effect |
 | [ ] | UI-8-05 | Bookings, payments, reconciliation, audit log | `features/admin/support/*` | Money actions always ask for a reason, as today |
 | [ ] | UI-8-06 | Failed jobs and monitoring | `features/admin/jobs/*`, `monitoring/*` | Problems stand out from normal values |
