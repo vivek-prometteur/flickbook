@@ -39,9 +39,7 @@ export function AdminTheatresPage() {
       <Link to="/admin/cities" className="text-sm underline">
         ← Cities
       </Link>
-      <h1 className="text-2xl font-bold tracking-tight">
-        Theatres{city ? ` in ${city.name}, ${city.state}` : ''}
-      </h1>
+      <h1 className="type-page">Theatres{city ? ` in ${city.name}, ${city.state}` : ''}</h1>
 
       <div className="space-y-2 rounded-md border p-4">
         <h2 className="font-semibold">Add theatre</h2>

@@ -94,28 +94,26 @@ function PaymentResult({ paymentId, fromCheckout }) {
       <div role="status" className="space-y-2">
         {view === 'pending' && (
           <>
-            <h1 className="text-2xl font-bold tracking-tight">Confirming your booking…</h1>
+            <h1 className="type-page">Confirming your booking…</h1>
             <p>{pendingText[payment.status] ?? pendingText.PENDING}</p>
           </>
         )}
-        {view === 'confirmed' && (
-          <h1 className="text-2xl font-bold tracking-tight">Your booking is confirmed</h1>
-        )}
+        {view === 'confirmed' && <h1 className="type-page">Your booking is confirmed</h1>}
         {view === 'cancelled' && (
           <>
-            <h1 className="text-2xl font-bold tracking-tight">Your booking is cancelled</h1>
+            <h1 className="type-page">Your booking is cancelled</h1>
             <BookingRefund bookingId={payment.bookingId} fallback={refund} />
           </>
         )}
         {view === 'refund' && (
           <>
-            <h1 className="text-2xl font-bold tracking-tight">Your seats could not be booked</h1>
+            <h1 className="type-page">Your seats could not be booked</h1>
             <RefundInfo refund={refund} />
           </>
         )}
         {view === 'failed' && (
           <>
-            <h1 className="text-2xl font-bold tracking-tight">The payment did not go through</h1>
+            <h1 className="type-page">The payment did not go through</h1>
             {/* A failure report does not prove no charge happened (spec §9.1). */}
             <p>If money was taken anyway, it will be confirmed or refunded.</p>
           </>

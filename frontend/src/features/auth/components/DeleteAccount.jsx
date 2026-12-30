@@ -38,7 +38,7 @@ export function DeleteAccount() {
   }
   return (
     <form noValidate onSubmit={handleSubmit(onSubmit)} className="max-w-md space-y-4">
-      <h2 className="text-xl font-semibold">Delete your account?</h2>
+      <h2 className="type-section">Delete your account?</h2>
       <ul className="list-disc space-y-1 pl-5 text-sm">
         <li>Your name and email are removed. This cannot be undone.</li>
         <li>

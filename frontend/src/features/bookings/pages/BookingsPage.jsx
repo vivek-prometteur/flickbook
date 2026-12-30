@@ -17,7 +17,7 @@ export function BookingsPage() {
   });
   return (
     <section className="space-y-4">
-      <h1 className="text-2xl font-bold tracking-tight">My bookings</h1>
+      <h1 className="type-page">My bookings</h1>
       {query.isPending && <Loading />}
       {query.isError && <LoadError query={query} />}
       {query.data?.bookings.length === 0 && (

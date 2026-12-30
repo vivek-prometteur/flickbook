@@ -26,7 +26,7 @@ export function AdminAuditLogPage() {
   });
   return (
     <section className="space-y-4">
-      <h1 className="text-2xl font-bold tracking-tight">Audit log</h1>
+      <h1 className="type-page">Audit log</h1>
       <SearchForm fields={FIELDS} filters={filters} onSubmit={update} />
       {query.isPending && <Loading />}
       {query.isError && <LoadError query={query} />}

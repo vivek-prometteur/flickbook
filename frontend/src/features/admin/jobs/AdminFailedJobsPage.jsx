@@ -24,7 +24,7 @@ export function AdminFailedJobsPage() {
 
   return (
     <section className="space-y-4">
-      <h1 className="text-2xl font-bold tracking-tight">Failed jobs</h1>
+      <h1 className="type-page">Failed jobs</h1>
 
       <div className="flex items-center gap-2">
         <label htmlFor="queue" className="text-sm font-medium">

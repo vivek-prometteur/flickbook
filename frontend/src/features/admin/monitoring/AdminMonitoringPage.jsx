@@ -26,7 +26,7 @@ function Unavailable({ what }) {
 function Requests({ http, pool }) {
   return (
     <section className="space-y-2">
-      <h2 className="text-xl font-semibold">Requests, last {http.minutes} minutes</h2>
+      <h2 className="type-section">Requests, last {http.minutes} minutes</h2>
       <p className="text-sm text-muted-foreground">
         Only of the API process that answered this page.
       </p>
@@ -92,10 +92,10 @@ export function AdminMonitoringPage() {
   const { http, pool, database, queues } = query.data;
   return (
     <section className="space-y-6">
-      <h1 className="text-2xl font-bold tracking-tight">System status</h1>
+      <h1 className="type-page">System status</h1>
 
       <section className="space-y-2">
-        <h2 className="text-xl font-semibold">Payments and refunds</h2>
+        <h2 className="type-section">Payments and refunds</h2>
         {database ? (
           <Facts
             rows={[
@@ -115,7 +115,7 @@ export function AdminMonitoringPage() {
       </section>
 
       <section className="space-y-2">
-        <h2 className="text-xl font-semibold">Background jobs</h2>
+        <h2 className="type-section">Background jobs</h2>
         {queues ? <Queues queues={queues} /> : <Unavailable what="The job queue" />}
       </section>
 

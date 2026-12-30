@@ -44,7 +44,7 @@ export function Showtimes({ movieId }) {
 
   return (
     <section className="space-y-3">
-      <h2 className="text-xl font-semibold">Showtimes</h2>
+      <h2 className="type-section">Showtimes</h2>
       {query.isSuccess && query.data.dates.length > 0 && (
         <div role="group" aria-label="Date" className="flex flex-wrap gap-2">
           {query.data.dates.map((day) => (

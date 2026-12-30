@@ -40,7 +40,7 @@ export function BookingDetailPage() {
         ← My bookings
       </Link>
       <div className="space-y-2">
-        <h1 className="text-2xl font-bold tracking-tight">{show.movie.title}</h1>
+        <h1 className="type-page">{show.movie.title}</h1>
         <BookingBadges booking={booking} refund={refund} />
       </div>
       {cancelled ? (

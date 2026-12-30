@@ -253,7 +253,7 @@ export function ScreenShows({ screen }) {
   return (
     <section className="space-y-4">
       <div className="flex items-center justify-between">
-        <h2 className="text-xl font-semibold">
+        <h2 className="type-section">
           Shows
           <span className="ml-2 text-sm font-normal text-muted-foreground">
             not ended yet{shows.data?.[0] ? `, times in ${shows.data[0].timezone}` : ''}

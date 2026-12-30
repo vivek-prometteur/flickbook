@@ -19,7 +19,7 @@ export function MovieCreatePage() {
       <Link to="/admin/movies" className="text-sm underline">
         ← Movies
       </Link>
-      <h1 className="text-2xl font-bold tracking-tight">Add movie</h1>
+      <h1 className="type-page">Add movie</h1>
       <MovieForm defaultValues={emptyMovieForm} submitLabel="Create movie" onSubmit={onSubmit} />
     </section>
   );

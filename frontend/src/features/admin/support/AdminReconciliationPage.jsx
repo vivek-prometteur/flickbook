@@ -34,7 +34,7 @@ export function AdminReconciliationPage() {
   return (
     <section className="space-y-6">
       <div className="flex flex-wrap items-center gap-3">
-        <h1 className="text-2xl font-bold tracking-tight">Reconciliation queue</h1>
+        <h1 className="type-page">Reconciliation queue</h1>
         <Button
           variant="outline"
           size="sm"
@@ -46,7 +46,7 @@ export function AdminReconciliationPage() {
       </div>
 
       <section className="space-y-2">
-        <h2 className="text-xl font-semibold">Payments ({paymentsTotal})</h2>
+        <h2 className="type-section">Payments ({paymentsTotal})</h2>
         <p className="text-sm text-muted-foreground">
           Unclear or wrong payments, and captured ones without a booking or refund. Open one to see
           its history and to close it.
@@ -56,7 +56,7 @@ export function AdminReconciliationPage() {
       </section>
 
       <section className="space-y-2">
-        <h2 className="text-xl font-semibold">Refunds ({refundsTotal})</h2>
+        <h2 className="type-section">Refunds ({refundsTotal})</h2>
         <p className="text-sm text-muted-foreground">
           FAILED ones are still tried again by themselves; the others wait for a person.
         </p>

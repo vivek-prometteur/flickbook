@@ -27,7 +27,7 @@ export function MovieEditPage() {
       <Link to="/admin/movies" className="text-sm underline">
         ← Movies
       </Link>
-      <h1 className="text-2xl font-bold tracking-tight">Edit movie</h1>
+      <h1 className="type-page">Edit movie</h1>
       {query.isPending && <p>Loading…</p>}
       {query.isError && (
         <p role="alert" className="text-destructive">

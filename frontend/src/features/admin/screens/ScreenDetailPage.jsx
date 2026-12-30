@@ -124,7 +124,7 @@ export function ScreenDetailPage() {
         />
       ) : (
         <div className="flex items-center justify-between">
-          <h1 className="text-2xl font-bold tracking-tight">
+          <h1 className="type-page">
             {screen.name}
             <span className="ml-3 text-base font-normal text-muted-foreground">
               layout v{screen.layoutVersion} · {screen.capacity} sellable seats

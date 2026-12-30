@@ -43,7 +43,7 @@ export function ScanPage() {
     scan.error.response.data.error.details?.scannedAt;
   return (
     <section className="max-w-xl space-y-4">
-      <h1 className="text-2xl font-bold tracking-tight">Scan tickets</h1>
+      <h1 className="type-page">Scan tickets</h1>
       <form onSubmit={onSubmit} className="space-y-2">
         <Label htmlFor="ticket-code">Ticket code</Label>
         <div className="flex gap-2">

@@ -78,7 +78,7 @@ export function HomePage() {
   return (
     <section className="space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-4">
-        <h1 className="text-3xl font-bold tracking-tight">Book movie tickets</h1>
+        <h1 className="type-page">Book movie tickets</h1>
         <CityPicker value={params.city} onChange={(city) => updateParams({ city, page: 1 })} />
       </div>
 

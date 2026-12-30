@@ -30,9 +30,7 @@ export function AdminScreensPage() {
         </Link>
       )}
       <div className="flex items-center justify-between">
-        <h1 className="text-2xl font-bold tracking-tight">
-          Screens{theatre.data ? ` · ${theatre.data.name}` : ''}
-        </h1>
+        <h1 className="type-page">Screens{theatre.data ? ` · ${theatre.data.name}` : ''}</h1>
         <Button asChild>
           <Link to={`/admin/theatres/${theatreId}/screens/new`}>Add screen</Link>
         </Button>

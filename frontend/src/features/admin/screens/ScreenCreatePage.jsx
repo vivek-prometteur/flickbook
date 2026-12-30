@@ -46,7 +46,7 @@ export function ScreenCreatePage() {
       <Link to={`/admin/theatres/${theatreId}/screens`} className="text-sm underline">
         ← Screens
       </Link>
-      <h1 className="text-2xl font-bold tracking-tight">Add screen</h1>
+      <h1 className="type-page">Add screen</h1>
       <FormProvider {...form}>
         <form noValidate onSubmit={handleSubmit(onSubmit)} className="space-y-6">
           {errors.root?.server && (

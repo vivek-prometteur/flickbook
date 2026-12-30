@@ -4,7 +4,7 @@ import { Link } from 'react-router';
 export function AdminHomePage() {
   return (
     <section className="space-y-4">
-      <h1 className="text-2xl font-bold tracking-tight">Admin</h1>
+      <h1 className="type-page">Admin</h1>
       <ul className="list-disc space-y-1 pl-6">
         <li>
           <Link to="/admin/movies" className="underline">

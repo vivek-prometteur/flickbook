@@ -63,7 +63,7 @@ export function ShowPage() {
         ← {movie.title}
       </Link>
       <div className="space-y-1">
-        <h1 className="text-2xl font-bold tracking-tight">{movie.title}</h1>
+        <h1 className="type-page">{movie.title}</h1>
         <p>
           {localDate(show.data.localStart)} · {localTime(show.data.localStart)}–
           {localTime(show.data.localEnd)}{' '}
@@ -82,7 +82,7 @@ export function ShowPage() {
       </div>
 
       <section className="space-y-2">
-        <h2 className="text-xl font-semibold">Seats</h2>
+        <h2 className="type-section">Seats</h2>
         {seatMap.isPending && <Loading>Loading seats…</Loading>}
         {seatMap.isError && <LoadError query={seatMap} />}
         {seatMap.isSuccess && (

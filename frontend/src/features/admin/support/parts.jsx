@@ -74,7 +74,7 @@ export function Facts({ rows }) {
 export function PaymentHistory({ history }) {
   return (
     <section className="space-y-2">
-      <h2 className="text-xl font-semibold">History</h2>
+      <h2 className="type-section">History</h2>
       <Table
         label="Payment history"
         columns={['When', 'What', 'Source', 'Event', 'Status', 'Details']}

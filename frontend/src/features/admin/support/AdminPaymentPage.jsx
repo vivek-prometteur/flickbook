@@ -23,7 +23,7 @@ export function AdminPaymentPage() {
       <Link to="/admin/payments" className="text-sm underline">
         ← Payments
       </Link>
-      <h1 className="text-2xl font-bold tracking-tight">Payment</h1>
+      <h1 className="type-page">Payment</h1>
       <Facts
         rows={[
           ['Status', <RawStatus>{payment.status}</RawStatus>],

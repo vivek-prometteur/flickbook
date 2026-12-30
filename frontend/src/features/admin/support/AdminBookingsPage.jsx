@@ -23,7 +23,7 @@ export function AdminBookingsPage() {
   });
   return (
     <section className="space-y-4">
-      <h1 className="text-2xl font-bold tracking-tight">Bookings</h1>
+      <h1 className="type-page">Bookings</h1>
       <SearchForm fields={FIELDS} filters={filters} onSubmit={update} />
       {query.isPending && <Loading />}
       {query.isError && <LoadError query={query} />}

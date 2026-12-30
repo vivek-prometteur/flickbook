@@ -34,7 +34,7 @@ export function RegisterPage() {
 
   return (
     <section className="mx-auto w-full max-w-sm space-y-6 py-8">
-      <h1 className="text-2xl font-bold tracking-tight">Create an account</h1>
+      <h1 className="type-page">Create an account</h1>
       <form noValidate onSubmit={handleSubmit(onSubmit)} className="space-y-4">
         {errors.root?.server && (
           <p role="alert" className="text-sm text-destructive">

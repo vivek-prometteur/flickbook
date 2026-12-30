@@ -82,7 +82,7 @@ export function AdminMoviesPage() {
   return (
     <section className="space-y-4">
       <div className="flex items-center justify-between">
-        <h1 className="text-2xl font-bold tracking-tight">Movies</h1>
+        <h1 className="type-page">Movies</h1>
         <Button asChild>
           <Link to="/admin/movies/new">Add movie</Link>
         </Button>

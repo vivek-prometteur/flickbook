@@ -22,7 +22,7 @@ export function AdminPaymentsPage() {
   });
   return (
     <section className="space-y-4">
-      <h1 className="text-2xl font-bold tracking-tight">Payments</h1>
+      <h1 className="type-page">Payments</h1>
       <p className="text-sm">
         <Link to="/admin/reconciliation" className="underline">
           Payments and refunds that need a person

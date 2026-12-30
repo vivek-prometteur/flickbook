@@ -27,7 +27,7 @@ export function AdminBookingPage() {
       <Link to="/admin/bookings" className="text-sm underline">
         ← Bookings
       </Link>
-      <h1 className="text-2xl font-bold tracking-tight">Booking {reference}</h1>
+      <h1 className="type-page">Booking {reference}</h1>
       <Facts
         rows={[
           ['Status', <RawStatus>{booking.status}</RawStatus>],

@@ -46,7 +46,7 @@ export function MovieDetailPage() {
       <div className="flex flex-col gap-6 sm:flex-row">
         <MoviePoster movie={movie} className="w-48 shrink-0" />
         <div className="space-y-3">
-          <h1 className="text-3xl font-bold tracking-tight">{movie.title}</h1>
+          <h1 className="type-movie">{movie.title}</h1>
           <p className="text-muted-foreground">
             {movie.certification} · {languageName(movie.language)} ·{' '}
             {formatDuration(movie.durationMinutes)}

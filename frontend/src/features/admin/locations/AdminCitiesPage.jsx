@@ -22,7 +22,7 @@ export function AdminCitiesPage() {
 
   return (
     <section className="space-y-6">
-      <h1 className="text-2xl font-bold tracking-tight">Cities</h1>
+      <h1 className="type-page">Cities</h1>
 
       <div className="space-y-2 rounded-md border p-4">
         <h2 className="font-semibold">Add city</h2>
