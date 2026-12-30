@@ -206,7 +206,7 @@ export async function updateReservationStatus(reservationId, status, transaction
  * The user's holds that still count: ACTIVE and not past expires_at at the transaction's clock
  * (an ACTIVE row past its expiry is already expired, R2, even before the sweeper runs).
  * @param {string} userId
- * @param {import('sequelize').Transaction} transaction
+ * @param {import('sequelize').Transaction} [transaction]
  * @returns {Promise<Array<{ id: string, showId: string }>>}
  */
 export function findLiveReservationsOfUser(userId, transaction) {

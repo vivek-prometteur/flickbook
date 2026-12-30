@@ -1,6 +1,9 @@
 import { z } from 'zod';
 import { env } from '../../config/env.js';
 
+/** GET /reservations query. */
+export const liveReservationsQuerySchema = z.object({ showId: z.uuid() });
+
 /** GET / DELETE /reservations/:reservationId path. */
 export const reservationIdParamsSchema = z.object({ reservationId: z.uuid() });
 

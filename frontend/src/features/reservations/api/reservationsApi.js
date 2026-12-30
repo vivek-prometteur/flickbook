@@ -21,6 +21,12 @@ export async function getReservation(reservationId) {
   return data.data.reservation;
 }
 
+/** The caller's live hold for a show, or null. */
+export async function getLiveReservation(showId) {
+  const { data } = await api.get('/reservations', { params: { showId } });
+  return data.data.reservations[0] ?? null;
+}
+
 /** Ends the hold. Idempotent on the server, so a retry is safe. */
 export async function releaseReservation(reservationId) {
   await api.delete(`/reservations/${reservationId}`);

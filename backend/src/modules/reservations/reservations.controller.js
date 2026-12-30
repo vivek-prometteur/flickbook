@@ -8,6 +8,14 @@ export async function create(req, res) {
   res.status(201).json({ data: { reservation } });
 }
 
+export async function listLive(req, res) {
+  const reservations = await reservationsService.listLiveReservations({
+    userId: req.auth.userId,
+    showId: req.valid.query.showId,
+  });
+  res.json({ data: { reservations } });
+}
+
 export async function get(req, res) {
   const reservation = await reservationsService.getReservation({
     userId: req.auth.userId,

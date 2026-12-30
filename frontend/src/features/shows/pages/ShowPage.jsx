@@ -27,7 +27,8 @@ export function ShowPage() {
   const { showId } = useParams();
   const { search } = useLocation(); // ?city=, kept for the way back
   const { status, user } = useAuth();
-  const booking = useShowReservation(showId);
+  const isCustomer = status === 'authenticated' && user.role === Roles.CUSTOMER;
+  const booking = useShowReservation(showId, { isCustomer });
   const show = useQuery({
     queryKey: ['shows', 'detail', showId],
     queryFn: () => getShow(showId),
@@ -47,10 +48,7 @@ export function ShowPage() {
   }
 
   const canPick =
-    status === 'authenticated' &&
-    user.role === Roles.CUSTOMER &&
-    show.data.bookable &&
-    booking.reservationId === null;
+    isCustomer && show.data.bookable && !booking.isRestoring && booking.reservationId === null;
   const hasPanel = show.data.bookable || Boolean(booking.reservationId);
   const mySeatIds = booking.isActive
     ? new Set(booking.reservation.seats.map((seat) => seat.seatId))

@@ -1550,6 +1550,32 @@ paths:
               schema: { $ref: '#/components/schemas/ErrorResponse' }
 
   /api/v1/reservations:
+    get:
+      tags: [Reservations]
+      summary: List your live seat holds for a show (CUSTOMER only)
+      description: |
+        The caller's holds for the show that are `ACTIVE` and before `expiresAt`, oldest first (D4:
+        normally at most one). Lets a client find its hold again after a reload or a new sign-in.
+        Empty when there is none, or the show is unknown.
+      operationId: listLiveReservations
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: showId
+          in: query
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        '200':
+          description: The live holds
+          headers:
+            X-Request-Id: { $ref: '#/components/headers/XRequestId' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ReservationListResponse' }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
     post:
       tags: [Reservations]
       summary: Hold seats of a show (CUSTOMER only)
@@ -3205,6 +3231,18 @@ components:
           required: [reservation]
           properties:
             reservation: { $ref: '#/components/schemas/Reservation' }
+
+    ReservationListResponse:
+      type: object
+      required: [data]
+      properties:
+        data:
+          type: object
+          required: [reservations]
+          properties:
+            reservations:
+              type: array
+              items: { $ref: '#/components/schemas/Reservation' }
 
     CreatePaymentOrderRequest:
       type: object

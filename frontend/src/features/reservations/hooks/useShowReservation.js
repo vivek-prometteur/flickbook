@@ -3,7 +3,12 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { getErrorCode } from '@/lib/axios';
 import { retryTransient } from '@/lib/retry';
 import { serverNow } from '@/lib/serverClock';
-import { createReservation, getReservation, releaseReservation } from '../api/reservationsApi';
+import {
+  createReservation,
+  getLiveReservation,
+  getReservation,
+  releaseReservation,
+} from '../api/reservationsApi';
 import { useCountdown } from './useCountdown';
 
 // Query keys owned by the shows feature; refetched when a hold changes what the map shows.
@@ -20,11 +25,32 @@ const EXPIRY_POLL_MS = 2000;
  * its own `expiresAt`; booked seats come only from the seat map. The countdown runs on the
  * server clock (lib/serverClock).
  * @param {string} showId
+ * @param {{ isCustomer: boolean }} options isCustomer: signed in as a customer, who may have a hold.
  */
-export function useShowReservation(showId) {
+export function useShowReservation(showId, { isCustomer }) {
   const queryClient = useQueryClient();
   const [selectedSeatIds, setSelectedSeatIds] = useState(() => new Set());
   const [reservationId, setReservationId] = useState(null);
+
+  // A hold made before a reload or a new sign-in: looked up once each time the page opens, before
+  // anything can be picked. If that fails, trying to hold seats still finds it (see `reserve`).
+  const { isLoading: isRestoring } = useQuery({
+    queryKey: ['reservations', 'live', showId],
+    queryFn: async () => {
+      const hold = await getLiveReservation(showId);
+      if (hold) {
+        queryClient.setQueryData(reservationKey(hold.id), hold);
+        setReservationId(hold.id);
+      }
+      return hold !== null;
+    },
+    enabled: isCustomer,
+    retry: 1,
+    staleTime: Infinity,
+    gcTime: 0,
+    refetchOnMount: 'always',
+    refetchOnReconnect: false,
+  });
 
   const reservationQuery = useQuery({
     queryKey: reservationKey(reservationId),
@@ -124,6 +150,7 @@ export function useShowReservation(showId) {
     clearSelection: () => setSelectedSeatIds(new Set()),
     hold,
     reserve,
+    isRestoring,
     reservationId,
     reservation,
     reservationQuery,

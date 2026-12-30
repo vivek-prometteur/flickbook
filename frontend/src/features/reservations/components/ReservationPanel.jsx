@@ -167,7 +167,7 @@ export function ReservationPanel({ seats, booking, feePaisePerTicket }) {
         <div className="flex items-center justify-between gap-4 lg:flex-col lg:items-stretch">
           {booking.reservationId ? (
             <Notice Icon={CircleAlert} iconClass="text-warning">
-              You are signed out. Your seats stay held until their time runs out.
+              You are signed out. Sign in to continue with your held seats.
             </Notice>
           ) : (
             <p>Sign in to pick seats.</p>
@@ -183,6 +183,14 @@ export function ReservationPanel({ seats, booking, feePaisePerTicket }) {
     return (
       <Panel>
         <p className="text-sm text-muted-foreground">Only customer accounts can book seats.</p>
+      </Panel>
+    );
+  }
+
+  if (booking.isRestoring) {
+    return (
+      <Panel>
+        <Loading>Checking for held seats…</Loading>
       </Panel>
     );
   }

@@ -179,6 +179,23 @@ export async function getReservation({ userId, reservationId }) {
 }
 
 /**
+ * The caller's live holds for one show, oldest first (D4: normally at most one), in the shape of
+ * getReservation: how a client finds its hold again after a reload or a new sign-in. An unknown
+ * show has none. Nothing is written or locked.
+ * @param {{ userId: string, showId: string }} params
+ */
+export async function listLiveReservations({ userId, showId }) {
+  const live = await reservationsRepository.findLiveReservationsOfUser(userId);
+  const reservations = await Promise.all(
+    live
+      .filter((reservation) => reservation.showId === showId)
+      .map(({ id }) => getReservation({ userId, reservationId: id })),
+  );
+  // One may have ended between the two reads.
+  return reservations.filter(({ status }) => status === ReservationStatus.ACTIVE);
+}
+
+/**
  * For the payments module (S7-03): locks the caller's reservation row FOR UPDATE inside the
  * caller's transaction and returns what a payment needs. Owner only: another user's reservation
  * or an unknown id → 404 RESERVATION_NOT_FOUND. Nothing is written.
