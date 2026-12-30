@@ -30,6 +30,11 @@ export const MOVIE_STATUSES = Object.freeze(['UPCOMING', 'ACTIVE', 'ARCHIVED']);
 
 export const SEAT_CATEGORIES = Object.freeze(['STANDARD', 'PREMIUM', 'RECLINER']);
 
+/** 'PREMIUM' → 'Premium'. @param {string} category */
+export function seatCategoryName(category) {
+  return category.charAt(0) + category.slice(1).toLowerCase();
+}
+
 const releaseDateFormat = new Intl.DateTimeFormat('en-IN', {
   day: 'numeric',
   month: 'short',

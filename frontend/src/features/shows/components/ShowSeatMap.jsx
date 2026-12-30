@@ -1,5 +1,6 @@
 import { useLayoutEffect, useRef, useState } from 'react';
 import { Check, Lock, X } from 'lucide-react';
+import { SEAT_CATEGORIES, seatCategoryName } from '@/lib/catalogue';
 import { cn } from '@/lib/utils';
 import { formatPaise } from '../format';
 
@@ -27,6 +28,22 @@ const STATUS = {
     Icon: X,
   },
 };
+
+// Lines along the bottom edge of a seat (A4). None for STANDARD.
+const CATEGORY_LINES = { PREMIUM: 1, RECLINER: 2 };
+
+/** The mark of a seat's category, in the text colour of its state. Its parent is `relative`. */
+function CategoryMark({ category }) {
+  const lines = CATEGORY_LINES[category];
+  if (!lines) return null;
+  return (
+    <span aria-hidden="true" className="absolute inset-x-1.5 bottom-[3px] space-y-[2px]">
+      {Array.from({ length: lines }, (_, index) => (
+        <span key={index} className="block h-[2px] rounded-full bg-current" />
+      ))}
+    </span>
+  );
+}
 
 /** What a seat shows: the icon of its state, else its number. */
 function SeatFace({ status, children }) {
@@ -74,7 +91,7 @@ function seatInDirection(rows, seat, key) {
 
 /**
  * One line per grid row, seats at their grid column, so aisles show as gaps. Row 1 is nearest
- * the screen. Prices per category are listed under the map.
+ * the screen. Prices per category are listed above the map, each with the mark its seats carry.
  * Selection (S6-07) is on only when `onToggleSeat` is given, and only for AVAILABLE seats.
  * `selectedSeatIds` is the local pick, `mySeatIds` the seats of the caller's server hold (the
  * map reports those as RESERVED like anyone else's). The seat map itself stays the only source
@@ -109,6 +126,7 @@ export function ShowSeatMap({ seats, selectedSeatIds = EMPTY, mySeatIds = EMPTY,
       sold.filter((seat) => seat.gridRow === gridRow).sort((a, b) => a.gridCol - b.gridCol),
     );
   const prices = new Map(sold.map((seat) => [seat.category, seat.pricePaise]));
+  const categories = SEAT_CATEGORIES.filter((category) => prices.has(category));
   const tabStop =
     sold.find((seat) => seat.seatId === currentSeatId) ??
     sold.find((seat) => seat.status === 'AVAILABLE') ??
@@ -142,6 +160,20 @@ export function ShowSeatMap({ seats, selectedSeatIds = EMPTY, mySeatIds = EMPTY,
           With a keyboard: arrow keys to move{onToggleSeat ? ', Space to pick' : ' between seats'}.
         </span>
       </p>
+      <ul aria-label="Prices" className="flex flex-wrap gap-x-6 gap-y-2 text-sm">
+        {categories.map((category) => (
+          <li key={category} className="flex items-center gap-2">
+            <span
+              aria-hidden="true"
+              className={cn('relative size-7 rounded-md border', STATUS.AVAILABLE.classes)}
+            >
+              <CategoryMark category={category} />
+            </span>
+            {seatCategoryName(category)}{' '}
+            <span className="font-semibold tabular-nums">{formatPaise(prices.get(category))}</span>
+          </li>
+        ))}
+      </ul>
       {/* Only this box scrolls sideways, up to the page edges on a phone. Its padding keeps the focus
           outline of the outer seats visible; the scroll padding keeps a focused seat clear of the
           row letters. */}
@@ -182,7 +214,7 @@ export function ShowSeatMap({ seats, selectedSeatIds = EMPTY, mySeatIds = EMPTY,
                   {row.map((seat) => {
                     const status = shownStatus(seat);
                     const pickable = Boolean(onToggleSeat) && seat.status === 'AVAILABLE';
-                    const name = `${seat.rowLabel}${seat.seatNumber} · ${seat.category} · ${formatPaise(seat.pricePaise)} · ${STATUS[status].label}`;
+                    const name = `${seat.rowLabel}${seat.seatNumber} · ${seatCategoryName(seat.category)} · ${formatPaise(seat.pricePaise)} · ${STATUS[status].label}`;
                     return (
                       <button
                         key={seat.seatId}
@@ -196,13 +228,15 @@ export function ShowSeatMap({ seats, selectedSeatIds = EMPTY, mySeatIds = EMPTY,
                         onFocus={() => setCurrentSeatId(seat.seatId)}
                         onClick={pickable ? () => onToggleSeat(seat.seatId) : undefined}
                         className={cn(
-                          'flex h-(--seat) items-center justify-center rounded-md border text-xs tabular-nums pointer-coarse:text-sm',
+                          'relative flex h-(--seat) items-center justify-center rounded-md border text-xs tabular-nums pointer-coarse:text-sm',
+                          CATEGORY_LINES[seat.category] && 'pb-1.5',
                           STATUS[status].classes,
                           pickable ? 'cursor-pointer hover:border-primary' : 'cursor-default',
                         )}
                         style={{ gridColumn: seat.gridCol }}
                       >
                         <SeatFace status={status}>{seat.seatNumber}</SeatFace>
+                        <CategoryMark category={seat.category} />
                       </button>
                     );
                   })}
@@ -225,13 +259,6 @@ export function ShowSeatMap({ seats, selectedSeatIds = EMPTY, mySeatIds = EMPTY,
               <SeatFace status={status} />
             </span>
             {STATUS[status].label}
-          </li>
-        ))}
-      </ul>
-      <ul aria-label="Prices" className="flex flex-wrap gap-3 text-sm">
-        {[...prices].map(([category, paise]) => (
-          <li key={category}>
-            {category} {formatPaise(paise)}
           </li>
         ))}
       </ul>

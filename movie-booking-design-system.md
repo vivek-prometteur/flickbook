@@ -14,7 +14,7 @@ If this file conflicts with `CLAUDE.md` or the project specification, those win.
 | Sprint | Feature | Items | Status |
 |---|---|---|---|
 | UI-1 | Foundation: tokens, themes, shared components | 8 | Done |
-| UI-2 | Seat selection and hold | 7 | In progress (3 of 7) |
+| UI-2 | Seat selection and hold | 7 | In progress (4 of 7) |
 | UI-3 | Payment and confirmation | 5 | Not started |
 | UI-4 | Home, movie details and showtimes | 6 | Not started |
 | UI-5 | My bookings, ticket and refunds | 5 | Not started |
@@ -229,7 +229,7 @@ These need data or features that do not exist, so do not design placeholders for
 | [x] | UI-2-01 | Show header: movie, theatre, date, time, booking closed or cancelled notice | `ShowPage.jsx` | Date and time are clear at a glance |
 | [x] | UI-2-02 | Seat states and legend (A4) | `ShowSeatMap.jsx` | All five states can be told apart in greyscale |
 | [x] | UI-2-03 | Seat size, sideways scroll, fixed row letters, screen graphic | `ShowSeatMap.jsx` | 44px seats on touch; the page itself never scrolls sideways |
-| [ ] | UI-2-04 | Category marks and prices | `ShowSeatMap.jsx` | Price of any seat can be found without hovering |
+| [x] | UI-2-04 | Category marks and prices | `ShowSeatMap.jsx` | Price of any seat can be found without hovering |
 | [ ] | UI-2-05 | Booking summary: beside the map on desktop, fixed to the bottom on mobile | `ReservationPanel.jsx`, `ShowPage.jsx` | Seats, total and main button always visible; the bar covers no seats at the end of the scroll |
 | [ ] | UI-2-06 | Exact fee and full total before payment. **Needs API** (UD3) | `ReservationPanel.jsx`, shows or reservations API, `docs/design/openapi.yaml` | Fee comes from the server, never written into the frontend |
 | [ ] | UI-2-07 | Hold states: countdown, last minute, expired, seat just taken, signed out | `ReservationPanel.jsx` | Last minute uses icon and words as well as colour; screen reader announcements unchanged |
