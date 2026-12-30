@@ -12,9 +12,10 @@ import { getReservation } from '@/features/reservations/api/reservationsApi';
 import { formatCountdown, useCountdown } from '@/features/reservations/hooks/useCountdown';
 import { getShow } from '@/features/shows/api/showsApi';
 import { PayButton, PaymentNotice } from '../components/PaymentSection';
+import { PendingPayment } from '../components/PendingPayment';
 import { usePayment } from '../hooks/usePayment';
 import { usePaymentResult } from '../hooks/usePaymentResult';
-import { paymentMessages, pendingText } from '../messages';
+import { paymentMessages } from '../messages';
 
 /** The booking as sold with its ticket, and the way to cancel it. */
 function BookingDetails({ bookingId }) {
@@ -93,12 +94,7 @@ function PaymentResult({ paymentId, fromCheckout }) {
   return (
     <section className="space-y-6">
       <div role="status" className="space-y-2">
-        {view === 'pending' && (
-          <>
-            <h1 className="type-page">Confirming your booking…</h1>
-            <p>{pendingText[payment.status] ?? pendingText.PENDING}</p>
-          </>
-        )}
+        {view === 'pending' && <PendingPayment status={payment.status} stopped={pollStopped} />}
         {view === 'confirmed' && <h1 className="type-page">Your booking is confirmed</h1>}
         {view === 'cancelled' && (
           <>
@@ -122,13 +118,10 @@ function PaymentResult({ paymentId, fromCheckout }) {
       </div>
 
       {view === 'pending' && pollStopped && (
-        <div className="space-y-2">
-          <p className="text-sm">
-            This is taking longer than usual. You can leave this page: a payment that went through
-            is never lost, it will be confirmed or refunded.
-          </p>
-          <Button variant="outline" onClick={checkAgain}>
-            Check again
+        <div className="flex flex-wrap gap-3">
+          <Button onClick={checkAgain}>Check again</Button>
+          <Button variant="outline" asChild>
+            <Link to="/bookings">My bookings</Link>
           </Button>
         </div>
       )}

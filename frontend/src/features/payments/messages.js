@@ -21,10 +21,9 @@ export const CHECKOUT_LOAD_FAILED_TEXT =
 
 /** While neither booked nor refunded, by payment status. */
 export const pendingText = {
-  PENDING: 'Waiting for the bank to confirm your payment. This usually takes a few seconds.',
+  PENDING: 'We are waiting for the bank to confirm your payment.',
   SUCCEEDED: 'Payment received. Your seats are being booked.',
-  REQUIRES_RECONCILIATION:
-    'We are checking this payment with the bank. If money was taken, it will be confirmed or refunded.',
+  REQUIRES_RECONCILIATION: 'We are checking this payment with the bank. This can take a while.',
 };
 
 /** Why the money goes back, by refund reason. */
