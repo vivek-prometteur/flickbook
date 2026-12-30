@@ -1,4 +1,5 @@
 import { useQuery } from '@tanstack/react-query';
+import { CircleCheck } from 'lucide-react';
 import { Link, useLocation, useParams } from 'react-router';
 import { Button } from '@/components/ui/button';
 import { LoadError, Loading } from '@/components/common/QueryState';
@@ -27,10 +28,12 @@ function BookingDetails({ bookingId }) {
   if (booking.isError) return <LoadError query={booking} />;
   const { reference, show, seats, ...amounts } = booking.data;
   return (
-    <div className="space-y-6">
+    <div className="flex flex-col gap-8 lg:flex-row lg:items-start lg:gap-12">
       {booking.data.status === 'CONFIRMED' && <Ticket booking={booking.data} />}
-      <BookingSummary reference={reference} show={show} seats={seats} amounts={amounts} />
-      <CancelBooking booking={booking.data} />
+      <div className="min-w-0 space-y-6">
+        <BookingSummary reference={reference} show={show} seats={seats} amounts={amounts} />
+        <CancelBooking booking={booking.data} />
+      </div>
     </div>
   );
 }
@@ -95,7 +98,15 @@ function PaymentResult({ paymentId, fromCheckout }) {
     <section className="space-y-6">
       <div role="status" className="space-y-2">
         {view === 'pending' && <PendingPayment status={payment.status} stopped={pollStopped} />}
-        {view === 'confirmed' && <h1 className="type-page">Your booking is confirmed</h1>}
+        {view === 'confirmed' && (
+          <h1 className="type-page flex items-start gap-3">
+            <CircleCheck
+              aria-hidden="true"
+              className="mt-1 size-6 shrink-0 text-success md:size-7"
+            />
+            Your booking is confirmed
+          </h1>
+        )}
         {view === 'cancelled' && (
           <>
             <h1 className="type-page">Your booking is cancelled</h1>
@@ -134,9 +145,9 @@ function PaymentResult({ paymentId, fromCheckout }) {
       )}
 
       {payment.bookingId && (
-        <Link to="/bookings" className="text-sm underline">
-          My bookings
-        </Link>
+        <Button variant="outline" asChild>
+          <Link to="/bookings">My bookings</Link>
+        </Button>
       )}
       {(view === 'refund' || view === 'failed') && reservation.data && (
         <Link to={`/shows/${reservation.data.showId}`} className="text-sm underline">

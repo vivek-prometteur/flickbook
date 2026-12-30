@@ -1,3 +1,4 @@
+import { seatCategoryName } from '@/lib/catalogue';
 import { formatPaise, localDate, localTime } from '@/features/shows/format';
 
 /**
@@ -17,7 +18,9 @@ export function BookingSummary({ reference, show, seats, amounts }) {
     show && ['Theatre', `${show.theatre.name} · ${show.screen.name} · ${show.theatre.address}`],
     seats.length > 0 && [
       'Seats',
-      seats.map((seat) => `${seat.rowLabel}${seat.seatNumber} (${seat.category})`).join(', '),
+      seats
+        .map((seat) => `${seat.rowLabel}${seat.seatNumber} (${seatCategoryName(seat.category)})`)
+        .join(', '),
     ],
     ['Tickets', formatPaise(amounts.subtotalPaise)],
     ['Convenience fee', formatPaise(amounts.feePaise)],
