@@ -54,8 +54,8 @@ function Panel({ children }) {
   );
 }
 
-/** Each seat with its price; only where there is room for a list. */
-function SeatList({ seats }) {
+/** Each seat with its price, and the fee; only where there is room for a list. */
+function PriceList({ seats, feePaise }) {
   return (
     <ul className="hidden space-y-1 border-y py-3 text-sm lg:block">
       {seats.map((seat) => (
@@ -67,7 +67,29 @@ function SeatList({ seats }) {
           <span className="tabular-nums">{formatPaise(seat.pricePaise)}</span>
         </li>
       ))}
+      {feePaise > 0 && (
+        <li className="flex justify-between gap-4 text-muted-foreground">
+          <span>Convenience fee</span>
+          <span className="tabular-nums">{formatPaise(feePaise)}</span>
+        </li>
+      )}
     </ul>
+  );
+}
+
+/** What will be paid, fee included. The server computes the charge itself (D9). */
+function Total({ ticketsPaise, feePaise }) {
+  return (
+    <p>
+      <span className="text-lg font-semibold tabular-nums">
+        {formatPaise(ticketsPaise + feePaise)}
+      </span>
+      {feePaise > 0 && (
+        <span className="block text-xs text-muted-foreground">
+          incl. {formatPaise(feePaise)} convenience fee
+        </span>
+      )}
+    </p>
   );
 }
 
@@ -76,9 +98,10 @@ function SeatList({ seats }) {
  * its countdown and a release button, or what happened to a hold that ended.
  * Paying starts here (S7-04); its result has its own page
  * (S8-09).
- * @param {{ seats: object[], booking: ReturnType<typeof import('../hooks/useShowReservation').useShowReservation> }} props
+ * @param {{ seats: object[], booking: ReturnType<typeof import('../hooks/useShowReservation').useShowReservation>,
+ *   feePaisePerTicket: number }} props
  */
-export function ReservationPanel({ seats, booking }) {
+export function ReservationPanel({ seats, booking, feePaisePerTicket }) {
   const { status, user } = useAuth();
   const location = useLocation();
   const { reservation, reservationQuery, reserve, releaseMutation } = booking;
@@ -125,15 +148,16 @@ export function ReservationPanel({ seats, booking }) {
   }
 
   if (booking.isActive) {
+    const heldFeePaise = reservation.seats.length * feePaisePerTicket;
     return (
       <Panel>
         <div className="flex items-start justify-between gap-4 lg:flex-col lg:gap-2">
-          <p className="font-medium">
-            Held for you: {reservation.seats.map(seatName).join(', ')} ·{' '}
-            <span className="whitespace-nowrap tabular-nums">
-              {formatPaise(reservation.totalPaise)}
-            </span>
-          </p>
+          <div>
+            <p className="text-sm text-muted-foreground">
+              Held for you: {reservation.seats.map(seatName).join(', ')}
+            </p>
+            <Total ticketsPaise={reservation.totalPaise} feePaise={heldFeePaise} />
+          </div>
           <p className="shrink-0 text-sm">
             <span className="text-muted-foreground">Time left</span>{' '}
             <span className="text-base font-semibold tabular-nums">
@@ -144,7 +168,7 @@ export function ReservationPanel({ seats, booking }) {
         <p role="status" className="sr-only">
           {timeLeftText(booking.msLeft)}
         </p>
-        <SeatList seats={reservation.seats} />
+        <PriceList seats={reservation.seats} feePaise={heldFeePaise} />
         <div className="flex items-start justify-between gap-3 lg:flex-col lg:items-stretch">
           <PaymentSection payment={payment} canPay />
           {/* Releasing while a payment is under way would only lead to a refund. */}
@@ -187,23 +211,24 @@ export function ReservationPanel({ seats, booking }) {
   const picked = seats.filter(
     (seat) => seat.status === 'AVAILABLE' && booking.selectedSeatIds.has(seat.seatId),
   );
-  const total = picked.reduce((sum, seat) => sum + (seat.pricePaise ?? 0), 0);
+  const ticketsPaise = picked.reduce((sum, seat) => sum + (seat.pricePaise ?? 0), 0);
+  const feePaise = picked.length * feePaisePerTicket;
   return (
     <Panel>
       <div className="flex items-center justify-between gap-4 lg:flex-col lg:items-stretch">
-        <p role="status" className="min-w-0">
+        <div role="status" className="min-w-0">
           {picked.length === 0 ? (
-            <span className="text-sm text-muted-foreground">Tap available seats to pick them.</span>
+            <p className="text-sm text-muted-foreground">Tap available seats to pick them.</p>
           ) : (
             <>
-              <span className="block text-sm text-muted-foreground">
+              <p className="text-sm text-muted-foreground">
                 Selected: {picked.map(seatName).join(', ')}
-              </span>
-              <span className="text-lg font-semibold tabular-nums">{formatPaise(total)}</span>
+              </p>
+              <Total ticketsPaise={ticketsPaise} feePaise={feePaise} />
             </>
           )}
-        </p>
-        {picked.length > 0 && <SeatList seats={picked} />}
+        </div>
+        {picked.length > 0 && <PriceList seats={picked} feePaise={feePaise} />}
         <div className="flex shrink-0 gap-2 lg:flex-col">
           {picked.length > 0 && (
             <Button

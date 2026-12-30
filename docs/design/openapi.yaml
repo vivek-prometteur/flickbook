@@ -3079,12 +3079,19 @@ components:
       allOf:
         - $ref: '#/components/schemas/ShowTime'
         - type: object
-          required: [status, bookable, timezone, movie, theatre]
+          required: [status, bookable, convenienceFeePaisePerTicket, timezone, movie, theatre]
           properties:
             status: { $ref: '#/components/schemas/ShowStatus' }
             bookable:
               type: boolean
               description: SCHEDULED and before the booking cutoff, at request time.
+            convenienceFeePaisePerTicket:
+              type: integer
+              minimum: 0
+              description: |
+                Added to the seat price of every ticket at payment. For showing the full price
+                early; the amount charged is the one of the created payment.
+              example: 3000
             timezone: { type: string, example: Asia/Kolkata }
             movie: { $ref: '#/components/schemas/Movie' }
             theatre:

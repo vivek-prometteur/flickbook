@@ -77,7 +77,13 @@ export function ShowPage() {
               mySeatIds={mySeatIds}
               onToggleSeat={canPick ? booking.toggleSeat : undefined}
             />
-            {hasPanel && <ReservationPanel seats={seatMap.data.seats} booking={booking} />}
+            {hasPanel && (
+              <ReservationPanel
+                seats={seatMap.data.seats}
+                booking={booking}
+                feePaisePerTicket={show.data.convenienceFeePaisePerTicket}
+              />
+            )}
           </div>
         )}
       </section>

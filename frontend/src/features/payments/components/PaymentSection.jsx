@@ -20,9 +20,6 @@ export function PaymentSection({ payment, canPay, label = 'Pay now' }) {
             ? 'Payment window open'
             : label}
       </Button>
-      <p className="text-xs text-muted-foreground">
-        A convenience fee per ticket is added at payment.
-      </p>
       {payment.dismissed && (
         <p className="text-sm">
           Payment not completed. Your seats are still held until the timer ends.

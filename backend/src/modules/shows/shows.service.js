@@ -539,6 +539,8 @@ export async function listShowsForMovie({ movieId, cityId, date }, { now = DateT
 /**
  * Customer view of one show (S4-08), any status, with `bookable` computed now. A show whose
  * movie is archived is reported as not found, like the movie itself (12.1.4).
+ * `convenienceFeePaisePerTicket` (D9) lets the client show the full price before payment; what is
+ * charged is computed again when the payment is created.
  * @param {string} showId
  * @param {{ now?: DateTime }} [options] Injected clock.
  */
@@ -552,6 +554,7 @@ export async function getPublicShow(showId, { now = DateTime.now() } = {}) {
     status: row.status,
     bookable: isBookable(row, now),
     ...times,
+    convenienceFeePaisePerTicket: env.CONVENIENCE_FEE_PAISE_PER_TICKET,
     timezone: row.timezone,
     movie,
     theatre: {
