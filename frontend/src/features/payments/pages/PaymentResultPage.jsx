@@ -5,9 +5,8 @@ import { Button } from '@/components/ui/button';
 import { LoadError, Loading } from '@/components/common/QueryState';
 import { errorMessage } from '@/lib/formErrors';
 import { getBooking } from '@/features/bookings/api/bookingsApi';
+import { BookingDetails } from '@/features/bookings/components/BookingDetails';
 import { BookingSummary } from '@/features/bookings/components/BookingSummary';
-import { CancelBooking } from '@/features/bookings/components/CancelBooking';
-import { Ticket } from '@/features/bookings/components/Ticket';
 import { getReservation } from '@/features/reservations/api/reservationsApi';
 import { Countdown } from '@/features/reservations/components/Countdown';
 import { useCountdown } from '@/features/reservations/hooks/useCountdown';
@@ -19,24 +18,15 @@ import { usePayment } from '../hooks/usePayment';
 import { usePaymentResult } from '../hooks/usePaymentResult';
 import { FailedSeats, paymentMessages } from '../messages';
 
-/** The booking as sold with its ticket, and the way to cancel it. */
-function BookingDetails({ bookingId }) {
+/** The booking of a payment. */
+function PaidBooking({ bookingId }) {
   const booking = useQuery({
     queryKey: ['bookings', bookingId],
     queryFn: () => getBooking(bookingId),
   });
   if (booking.isPending) return <Loading>Loading your booking…</Loading>;
   if (booking.isError) return <LoadError query={booking} />;
-  const { reference, show, seats, ...amounts } = booking.data;
-  return (
-    <div className="flex flex-col gap-8 lg:flex-row lg:items-start lg:gap-12">
-      {booking.data.status === 'CONFIRMED' && <Ticket booking={booking.data} />}
-      <div className="min-w-0 space-y-6">
-        <BookingSummary reference={reference} show={show} seats={seats} amounts={amounts} />
-        <CancelBooking booking={booking.data} />
-      </div>
-    </div>
-  );
+  return <BookingDetails booking={booking.data} />;
 }
 
 /** While there is no booking: what the payment is for, from the hold. Extra, so errors are quiet. */
@@ -143,7 +133,7 @@ function PaymentResult({ paymentId, fromCheckout }) {
       )}
 
       {payment.bookingId ? (
-        <BookingDetails bookingId={payment.bookingId} />
+        <PaidBooking bookingId={payment.bookingId} />
       ) : (
         hold && <HoldSummary payment={payment} reservation={hold} />
       )}

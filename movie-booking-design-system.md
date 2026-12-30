@@ -17,7 +17,7 @@ If this file conflicts with `CLAUDE.md` or the project specification, those win.
 | UI-2 | Seat selection and hold | 7 | Done |
 | UI-3 | Payment and confirmation | 5 | Done |
 | UI-4 | Home, movie details and showtimes | 6 | Done |
-| UI-5 | My bookings, ticket and refunds | 5 | Not started |
+| UI-5 | My bookings, ticket and refunds | 5 | Done |
 | UI-6 | Sign in, register and account | 3 | Not started |
 | UI-7 | Staff scan page | 2 | Not started |
 | UI-8 | Admin | 6 | Not started |
@@ -276,11 +276,11 @@ Do not show "Sold out" or "Filling fast" unless the API returns it.
 
 | Done | ID | Item | Main files | Accept when |
 |---|---|---|---|---|
-| [ ] | UI-5-01 | Booking list as cards | `BookingsPage.jsx`, `BookingBadges.jsx` | Film, date, seats and status readable at a glance |
-| [ ] | UI-5-02 | Ticket design | `Ticket.jsx` | QR is black on a **white** box with its margin, and scans from a phone; the used state is obvious |
-| [ ] | UI-5-03 | Booking details and price breakdown | `BookingDetailPage.jsx`, `BookingSummary.jsx` | Amounts line up; total stands out |
-| [ ] | UI-5-04 | Cancel booking in a dialog | `CancelBooking.jsx` | Refund amount and kept fee shown before confirming |
-| [ ] | UI-5-05 | Refund timeline | `RefundTimeline.jsx`, `BookingRefund.jsx` | Current step clear; delayed does not look failed |
+| [x] | UI-5-01 | Booking list as cards | `BookingsPage.jsx`, `BookingBadges.jsx` | Film, date, seats and status readable at a glance |
+| [x] | UI-5-02 | Ticket design | `Ticket.jsx` | QR is black on a **white** box with its margin, and scans from a phone; the used state is obvious |
+| [x] | UI-5-03 | Booking details and price breakdown | `BookingDetailPage.jsx`, `BookingSummary.jsx` | Amounts line up; total stands out |
+| [x] | UI-5-04 | Cancel booking in a dialog | `CancelBooking.jsx` | Refund amount and kept fee shown before confirming |
+| [x] | UI-5-05 | Refund timeline | `RefundTimeline.jsx`, `BookingRefund.jsx` | Current step clear; delayed does not look failed |
 
 ## UI-6: Sign in, register and account
 

@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
+import { ConfirmDialog } from '@/components/common/ConfirmDialog';
 import { Button } from '@/components/ui/button';
 import { getErrorCode } from '@/lib/axios';
 import { errorMessage } from '@/lib/formErrors';
@@ -15,8 +16,9 @@ const messages = {
 };
 
 /**
- * Cancels a whole booking after a second click (S9-02). Whether and until when it is possible is
- * the server's decision (`cancellableUntil`). Minimal UI until the full redesign.
+ * Cancels a whole booking after asking in a dialog, which shows what is refunded and what is not
+ * (S9-02, UI-5-04). Whether and until when it is possible is the server's decision
+ * (`cancellableUntil`).
  */
 export function CancelBooking({ booking }) {
   const queryClient = useQueryClient();
@@ -38,48 +40,56 @@ export function CancelBooking({ booking }) {
     },
   });
 
-  const error = cancel.isError && (
-    <p role="alert" className="text-sm text-destructive">
-      {errorMessage(cancel.error, messages)}
-    </p>
-  );
+  const error = cancel.isError ? errorMessage(cancel.error, messages) : null;
   if (booking.status !== 'CONFIRMED') return null;
   if (!booking.cancellableUntil) {
-    return error || <p className="text-sm">This booking can no longer be cancelled.</p>;
+    return (
+      <p role={error ? 'alert' : undefined} className="text-sm text-muted-foreground">
+        {error ?? messages.BOOKING_CANCELLATION_CLOSED}
+      </p>
+    );
   }
+  const seats = booking.seats.length;
   return (
-    <div className="space-y-2">
-      <p className="text-sm">
+    <div className="space-y-3">
+      <p className="text-sm text-muted-foreground">
         You can cancel until {formatInstant(booking.cancellableUntil, booking.show.timezone)}.
       </p>
-      {asking ? (
-        <>
-          <p className="text-sm">
-            Cancel all {booking.seats.length} seat(s)? {formatPaise(booking.subtotalPaise)} will be
-            refunded. The convenience fee ({formatPaise(booking.feePaise)}) is not refunded.
-          </p>
-          <div className="flex gap-2">
-            <Button
-              variant="destructive"
-              disabled={cancel.isPending}
-              // One key per attempt; React Query's own retries reuse it.
-              onClick={() =>
-                cancel.mutate({ bookingId: booking.id, idempotencyKey: crypto.randomUUID() })
-              }
-            >
-              {cancel.isPending ? 'Cancelling…' : 'Yes, cancel booking'}
-            </Button>
-            <Button variant="outline" disabled={cancel.isPending} onClick={() => setAsking(false)}>
-              Keep booking
-            </Button>
+      <ConfirmDialog
+        open={asking}
+        onOpenChange={(open) => {
+          if (open) cancel.reset(); // an error of the last try is not about this one
+          setAsking(open);
+        }}
+        trigger={<Button variant="outline">Cancel booking</Button>}
+        title="Cancel this booking?"
+        confirmLabel="Yes, cancel booking"
+        pendingLabel="Cancelling…"
+        cancelLabel="Keep booking"
+        pending={cancel.isPending}
+        error={error}
+        // One key per attempt; React Query's own retries reuse it.
+        onConfirm={() =>
+          cancel.mutate({ bookingId: booking.id, idempotencyKey: crypto.randomUUID() })
+        }
+      >
+        <p>
+          {seats === 1 ? 'Your seat goes' : `All ${seats} seats go`} back on sale and the ticket
+          stops working. This cannot be undone.
+        </p>
+        <dl className="space-y-1 tabular-nums">
+          <div className="flex justify-between gap-4 text-base font-semibold text-foreground">
+            <dt>You get back</dt>
+            <dd>{formatPaise(booking.subtotalPaise)}</dd>
           </div>
-        </>
-      ) : (
-        <Button variant="outline" onClick={() => setAsking(true)}>
-          Cancel booking
-        </Button>
-      )}
-      {error}
+          {booking.feePaise > 0 && (
+            <div className="flex justify-between gap-4">
+              <dt>Convenience fee, not refunded</dt>
+              <dd>{formatPaise(booking.feePaise)}</dd>
+            </div>
+          )}
+        </dl>
+      </ConfirmDialog>
     </div>
   );
 }

@@ -1,15 +1,17 @@
 import { useQuery } from '@tanstack/react-query';
+import { TicketCheck } from 'lucide-react';
 import { QRCodeSVG } from 'qrcode.react';
+import { Notice } from '@/components/common/Notice';
 import { LoadError, Loading } from '@/components/common/QueryState';
 import { cn } from '@/lib/utils';
-import { formatInstant } from '@/features/shows/format';
+import { formatInstant, localDate, localTime } from '@/features/shows/format';
 import { getTicket } from '../api/bookingsApi';
 
 /**
- * The ticket of a confirmed booking (S11-02): one QR code for all its seats, under what staff ask
- * for first, the seats and the reference (UI-3-04). The code holds only
- * a token, nothing about the customer. The token is also shown as text, for a scanner that
- * cannot read the screen.
+ * The ticket of a confirmed booking (S11-02, UI-5-02): the show, what staff ask for first (the
+ * seats and the reference), and one QR code for all seats. The code holds only a token, nothing
+ * about the customer; it is black on white with a white margin in every theme, or scanners fail.
+ * The token is also shown as text, for a scanner that cannot read the screen.
  */
 export function Ticket({ booking }) {
   const query = useQuery({
@@ -22,45 +24,75 @@ export function Ticket({ booking }) {
 
   const { status, token, scannedAt } = query.data;
   if (status === 'VOID') return null;
+  const used = status === 'USED';
+  const { show, seats, reference } = booking;
   return (
     <section
       aria-label="Ticket"
-      className="w-full max-w-sm space-y-4 rounded-lg border bg-card p-5"
+      className="w-full max-w-sm shrink-0 rounded-lg border bg-card break-words"
     >
-      <dl className="flex justify-between gap-4">
-        <div className="min-w-0">
-          <dt className="text-xs font-medium text-muted-foreground">Seats</dt>
-          <dd className="text-lg font-semibold tabular-nums">
-            {booking.seats.map((seat) => `${seat.rowLabel}${seat.seatNumber}`).join(', ')}
-          </dd>
+      <div className="space-y-4 p-5">
+        <div>
+          <p className="text-lg font-semibold">{show.movie.title}</p>
+          <p className="font-medium tabular-nums">
+            {localDate(show.localStart)}, {localTime(show.localStart)}
+          </p>
+          <p className="text-sm text-muted-foreground">
+            {show.theatre.name} · {show.screen.name}
+          </p>
         </div>
-        <div className="shrink-0 text-right">
-          <dt className="text-xs font-medium text-muted-foreground">Reference</dt>
-          <dd className="font-mono text-lg font-semibold">{booking.reference}</dd>
+        <dl className="flex justify-between gap-4">
+          <div className="min-w-0">
+            <dt className="text-xs font-medium text-muted-foreground">Seats</dt>
+            <dd className="text-lg font-semibold tabular-nums">
+              {seats.map((seat) => `${seat.rowLabel}${seat.seatNumber}`).join(', ')}
+            </dd>
+          </div>
+          <div className="shrink-0 text-right">
+            <dt className="text-xs font-medium text-muted-foreground">Reference</dt>
+            <dd className="font-mono text-lg font-semibold">{reference}</dd>
+          </div>
+        </dl>
+      </div>
+      <div className="space-y-4 border-t border-dashed border-input p-5">
+        {used ? (
+          <Notice Icon={TicketCheck} className="font-medium">
+            Already used on {formatInstant(scannedAt, show.timezone)}. It cannot be used again.
+          </Notice>
+        ) : (
+          <p className="text-sm">
+            Show this code at the entrance. It lets in{' '}
+            {seats.length === 1 ? 'one person' : `${seats.length} people`}, once.
+          </p>
+        )}
+        <div className="relative mx-auto w-fit max-w-full">
+          <QRCodeSVG
+            value={token}
+            size={224}
+            marginSize={4}
+            bgColor="#ffffff"
+            fgColor="#000000"
+            title="Ticket QR code"
+            className={cn('h-auto max-w-full rounded-md', used && 'opacity-20')}
+          />
+          {used && (
+            <span
+              aria-hidden="true"
+              className="absolute inset-0 m-auto h-fit w-fit -rotate-12 rounded-md border-2 border-foreground bg-card px-4 py-1 text-2xl font-bold"
+            >
+              USED
+            </span>
+          )}
         </div>
-      </dl>
-      {status === 'USED' ? (
-        <p className="text-sm">
-          This ticket was used on {formatInstant(scannedAt, booking.show.timezone)}. It cannot be
-          used again.
-        </p>
-      ) : (
-        <p className="text-sm">
-          Show this code at the entrance. It lets in{' '}
-          {booking.seats.length === 1 ? 'one person' : `${booking.seats.length} people`}, once.
-        </p>
-      )}
-      <QRCodeSVG
-        value={token}
-        size={224}
-        marginSize={4}
-        title="Ticket QR code"
-        className={cn('mx-auto max-w-full rounded-md', status === 'USED' && 'opacity-30')}
-      />
-      <details className="text-sm">
-        <summary>The code does not scan?</summary>
-        <p className="font-mono text-xs break-all">{token}</p>
-      </details>
+        {!used && (
+          <details className="text-sm">
+            <summary className="w-fit cursor-pointer pointer-coarse:py-3">
+              The code does not scan?
+            </summary>
+            <p className="font-mono text-xs break-all">{token}</p>
+          </details>
+        )}
+      </div>
     </section>
   );
 }
