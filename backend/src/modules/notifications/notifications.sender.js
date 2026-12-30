@@ -7,8 +7,9 @@
 // again when the lease ends.
 import { env } from '../../config/env.js';
 import { logger } from '../../config/logger.js';
+import { raiseAlert } from '../../shared/alerts/alerts.js';
+import { MailError, SEND_TIMEOUT_MS, sendMail } from '../../shared/mail/mailer.js';
 import * as usersService from '../users/users.service.js';
-import { MailError, SEND_TIMEOUT_MS, sendMail } from './mailer.js';
 import * as notificationsRepository from './notifications.repository.js';
 import { renderNotification } from './notifications.templates.js';
 
@@ -18,7 +19,7 @@ const MAX_BACKOFF_MS = 3600000;
 // A run stops claiming after this long; the next run continues. Keeps worker shutdown quick.
 const RUN_BUDGET_MS = 5000;
 
-/** Value of the `alert` field: what log-based alerting matches on (delivery: S12-05). */
+/** Alert name (S12-05). */
 export const NOTIFICATION_FAILED_ALERT = 'NOTIFICATION_FAILED';
 
 /** Wait after failed attempt `attempts` (1, 2, …): base, doubled each time, capped. */
@@ -48,7 +49,7 @@ async function recordFailure(notification, error) {
   if (!recorded) return;
   const { id: notificationId, type, attempts } = notification;
   const fields = { err: error, notificationId, type, attempts };
-  if (final) logger.error({ alert: NOTIFICATION_FAILED_ALERT, ...fields }, 'Email given up');
+  if (final) raiseAlert(logger, NOTIFICATION_FAILED_ALERT, fields, 'Email given up');
   else logger.warn(fields, 'Email not sent; will retry');
 }
 

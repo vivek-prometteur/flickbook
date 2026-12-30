@@ -77,3 +77,28 @@ export function scheduleRetry(claimed, { error, delayMs }) {
     { error: error.slice(0, 200), delaySeconds: delayMs / 1000 },
   );
 }
+
+/**
+ * Deletes up to `limit` notifications finished more than `retentionDays` ago, oldest first
+ * (S12-08). Never a PENDING one, however old. Uses notifications_finished_idx.
+ * @param {{ limit: number, retentionDays: number }} params
+ * @returns {Promise<number>} rows deleted
+ */
+export async function deleteFinished({ limit, retentionDays }) {
+  const [row] = await sequelize.query(
+    `WITH finished AS MATERIALIZED (
+       SELECT id FROM notifications
+       WHERE status <> 'PENDING' AND updated_at <= now() - make_interval(days => :retentionDays)
+       ORDER BY updated_at
+       LIMIT :limit
+       FOR UPDATE SKIP LOCKED
+     ), deleted AS (
+       DELETE FROM notifications USING finished
+       WHERE notifications.id = finished.id
+       RETURNING 1
+     )
+     SELECT count(*)::int AS count FROM deleted`,
+    { replacements: { limit, retentionDays }, type: QueryTypes.SELECT },
+  );
+  return row.count;
+}

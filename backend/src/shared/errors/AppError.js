@@ -80,7 +80,7 @@ export const ErrorCodes = Object.freeze({
   IDEMPOTENCY_KEY_INVALID: 'IDEMPOTENCY_KEY_INVALID',
   IDEMPOTENCY_KEY_REUSED: 'IDEMPOTENCY_KEY_REUSED',
   IDEMPOTENCY_REQUEST_IN_PROGRESS: 'IDEMPOTENCY_REQUEST_IN_PROGRESS',
-  // Lock contention (S5-06)
+  // Lock contention (S5-06), too many requests at once or no database connection (S12-06)
   RESOURCE_BUSY: 'RESOURCE_BUSY',
   // Sockets (S10-01)
   TOO_MANY_SHOWS_WATCHED: 'TOO_MANY_SHOWS_WATCHED',

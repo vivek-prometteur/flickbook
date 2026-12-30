@@ -41,6 +41,11 @@ export function AdminHomePage() {
             Failed background jobs
           </Link>
         </li>
+        <li>
+          <Link to="/admin/monitoring" className="underline">
+            System status
+          </Link>
+        </li>
       </ul>
     </section>
   );

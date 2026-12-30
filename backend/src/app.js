@@ -3,6 +3,9 @@ import helmet from 'helmet';
 import cors from 'cors';
 import cookieParser from 'cookie-parser';
 import { pinoHttp } from 'pino-http';
+import { env } from './config/env.js';
+import { measureRequests } from './shared/metrics/httpMetrics.js';
+import { limitConcurrency } from './middleware/limitConcurrency.js';
 import { requestContext } from './middleware/requestContext.js';
 import { errorHandler, notFoundHandler } from './middleware/errorHandler.js';
 import { healthRoutes } from './modules/health/health.routes.js';
@@ -29,6 +32,7 @@ import {
 } from './modules/admin/admin.routes.js';
 import { paymentsRoutes, paymentWebhookRoutes } from './modules/payments/payments.routes.js';
 import { adminJobsRoutes } from './modules/jobs/jobs.routes.js';
+import { adminMonitoringRoutes } from './modules/monitoring/monitoring.routes.js';
 
 /**
  * Builds the Express app. Dependencies are passed in so tests can supply their own.
@@ -36,8 +40,14 @@ import { adminJobsRoutes } from './modules/jobs/jobs.routes.js';
  * @param {import('pino').Logger} deps.logger
  * @param {string[]} deps.corsOrigins Allowed browser origins (e.g. https://app.<domain>).
  * @param {Record<string, () => Promise<void>>} deps.readinessChecks
+ * @param {number} [deps.maxConcurrentRequests]
  */
-export function createApp({ logger, corsOrigins, readinessChecks }) {
+export function createApp({
+  logger,
+  corsOrigins,
+  readinessChecks,
+  maxConcurrentRequests = env.API_MAX_CONCURRENT_REQUESTS,
+}) {
   const app = express();
 
   app.disable('x-powered-by');
@@ -69,8 +79,11 @@ export function createApp({ logger, corsOrigins, readinessChecks }) {
       exposedHeaders: ['X-Request-Id', 'X-Server-Time', 'Idempotent-Replayed'],
     }),
   );
+  app.use('/api/v1', measureRequests);
   // Razorpay webhook first: it reads the raw body itself (signature over the exact bytes, S7-06).
   app.use('/api/v1/webhooks', paymentWebhookRoutes());
+  // After the webhook: a payment report is stored quickly and must not be refused under load.
+  app.use('/api/v1', limitConcurrency(maxConcurrentRequests));
   app.use(express.json({ limit: '100kb' }));
   app.use(cookieParser());
 
@@ -99,6 +112,7 @@ export function createApp({ logger, corsOrigins, readinessChecks }) {
   app.use('/api/v1/admin/reconciliation', adminReconciliationRoutes());
   app.use('/api/v1/admin/audit-logs', adminAuditLogsRoutes());
   app.use('/api/v1/admin/jobs', adminJobsRoutes());
+  app.use('/api/v1/admin/monitoring', adminMonitoringRoutes());
 
   app.use(notFoundHandler);
   app.use(errorHandler);

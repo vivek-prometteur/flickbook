@@ -53,6 +53,10 @@ export const JobNames = Object.freeze({
   RECONCILE_REFUNDS: 'reconcile-refunds',
   // NOTIFICATIONS: no data, from the Job Scheduler SchedulerIds.NOTIFICATION_SENDING (S10-04).
   SEND_NOTIFICATIONS: 'send-notifications',
+  // MAINTENANCE: no data, from the Job Schedulers SchedulerIds.IDEMPOTENCY_PURGE and
+  // SchedulerIds.NOTIFICATION_PURGE (S12-08).
+  PURGE_IDEMPOTENCY_KEYS: 'purge-idempotency-keys',
+  PURGE_NOTIFICATIONS: 'purge-notifications',
 });
 
 // Job Scheduler ids (BullMQ upserts by id, so registering again on every worker start keeps one).
@@ -66,6 +70,8 @@ export const SchedulerIds = Object.freeze({
   REFUND_PROCESSING: 'refund-processing',
   REFUND_RECONCILIATION: 'refund-reconciliation',
   NOTIFICATION_SENDING: 'notification-sending',
+  IDEMPOTENCY_PURGE: 'idempotency-purge',
+  NOTIFICATION_PURGE: 'notification-purge',
 });
 
 /** One processing job per stored webhook (S7-06); a second add with the same id is ignored. */

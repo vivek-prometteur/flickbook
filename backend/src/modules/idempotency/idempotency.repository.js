@@ -88,3 +88,30 @@ export async function release(id) {
     replacements: { id },
   });
 }
+
+/**
+ * Deletes up to `limit` expired keys, oldest first (S12-08). A row being re-claimed right now is
+ * skipped. Uses idempotency_keys_expires_idx.
+ * @param {number} limit
+ * @returns {Promise<number>} rows deleted
+ */
+export async function deleteExpired(limit) {
+  const [row] = await sequelize.query(
+    `
+    WITH expired AS MATERIALIZED (
+      SELECT id FROM idempotency_keys
+      WHERE expires_at <= now()
+      ORDER BY expires_at
+      LIMIT :limit
+      FOR UPDATE SKIP LOCKED
+    ), deleted AS (
+      DELETE FROM idempotency_keys USING expired
+      WHERE idempotency_keys.id = expired.id
+      RETURNING 1
+    )
+    SELECT count(*)::int AS count FROM deleted
+    `,
+    { replacements: { limit }, type: QueryTypes.SELECT },
+  );
+  return row.count;
+}

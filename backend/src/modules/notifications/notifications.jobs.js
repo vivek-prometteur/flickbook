@@ -1,6 +1,7 @@
 import { env } from '../../config/env.js';
 import { getQueue, JobNames, QueueNames, SchedulerIds } from '../../shared/queue/queues.js';
 import { sendDueNotifications } from './notifications.sender.js';
+import { purgeOldNotifications } from './notifications.service.js';
 
 /**
  * Handler of queue `notifications` (S10-04). A run is not retried by BullMQ: attempts and waits
@@ -24,6 +25,28 @@ export async function registerNotificationSending() {
       name: JobNames.SEND_NOTIFICATIONS,
       data: {},
       opts: { attempts: 1, removeOnComplete: { count: 20 }, removeOnFail: { count: 100 } },
+    },
+  );
+}
+
+/** Handlers of queue `maintenance` owned by notifications, by job name (S12-08). */
+export const notificationMaintenanceHandlers = Object.freeze({
+  [JobNames.PURGE_NOTIFICATIONS]: async (_job, { logger }) => {
+    const result = await purgeOldNotifications();
+    if (result.deleted > 0) logger.info(result, 'Old notifications deleted');
+    return result;
+  },
+});
+
+/** Creates or updates the cleanup Job Scheduler (upsert by id; called on every worker start). */
+export async function registerNotificationPurge() {
+  await getQueue(QueueNames.MAINTENANCE).upsertJobScheduler(
+    SchedulerIds.NOTIFICATION_PURGE,
+    { every: env.CLEANUP_EVERY_MS },
+    {
+      name: JobNames.PURGE_NOTIFICATIONS,
+      data: {},
+      opts: { attempts: 1, removeOnComplete: { count: 100 } },
     },
   );
 }

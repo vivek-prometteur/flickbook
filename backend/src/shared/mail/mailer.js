@@ -1,6 +1,6 @@
 import { createTransport } from 'nodemailer';
 import { env } from '../../config/env.js';
-import { withTimeout } from '../../shared/utils/withTimeout.js';
+import { withTimeout } from '../utils/withTimeout.js';
 
 // Mailpit from docker-compose. Production must set SMTP_URL (config/env.js).
 const LOCAL_SMTP_URL = 'smtp://localhost:1025';

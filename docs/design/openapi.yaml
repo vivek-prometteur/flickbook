@@ -11,6 +11,9 @@ info:
     - Success responses wrap the payload: `{ "data": ... }`.
     - Errors use one envelope: `{ "error": { "code", "message", "details?", "requestId" } }`.
       Clients branch on `code`, never on `message`.
+    - Any /api/v1 endpoint can answer 503 `RESOURCE_BUSY` with `Retry-After` when the server is
+      overloaded or cannot reach its database. Requests that are safe to repeat (reads, and
+      writes with the same `Idempotency-Key`) can be sent again.
     - Every response carries `X-Request-Id`. A client may send its own (8–64 chars of
       `A-Z a-z 0-9 . _ -`); otherwise the server generates a UUID.
     - Every response carries `X-Server-Time`: the server's clock in epoch milliseconds when it
@@ -2644,6 +2647,32 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/ErrorResponse' }
 
+  /api/v1/admin/monitoring:
+    get:
+      tags: [Admin]
+      summary: The state of the system in numbers (ADMIN only)
+      description: |
+        `http` and `pool` are those of the API process that answers; `database` and `queues` are
+        about the whole system. Either of the last two is null when it cannot be read within 5 s.
+        The same numbers raise the alerts sent to `ALERT_EMAIL_TO`.
+      operationId: getMonitoringOverview
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: The numbers, read now
+          headers:
+            X-Request-Id: { $ref: '#/components/headers/XRequestId' }
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data: { $ref: '#/components/schemas/MonitoringOverview' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+
 components:
   securitySchemes:
     bearerAuth:
@@ -4057,6 +4086,106 @@ components:
         - IDEMPOTENCY_REQUEST_IN_PROGRESS # 409
         - RESOURCE_BUSY # 503
         - QUEUE_UNAVAILABLE # 503
+
+    RequestStats:
+      type: object
+      description: |
+        Percentiles are the upper end of a range (25, 50, 100, 250, 500, 1000, 2500, 5000, 10000);
+        10000 also stands for anything slower. Null without requests.
+      required: [requests, serverErrors, p50Ms, p95Ms, p99Ms]
+      properties:
+        requests: { type: integer }
+        serverErrors: { type: integer, description: Answers with status 5xx }
+        p50Ms: { type: [integer, 'null'] }
+        p95Ms: { type: [integer, 'null'] }
+        p99Ms: { type: [integer, 'null'] }
+
+    Backlog:
+      type: object
+      required: [pending, overdueSeconds]
+      properties:
+        pending: { type: integer }
+        overdueSeconds: { type: integer, description: How late the most overdue one is }
+
+    MonitoringOverview:
+      type: object
+      required: [http, pool, database, queues]
+      properties:
+        http:
+          allOf:
+            - $ref: '#/components/schemas/RequestStats'
+            - type: object
+              required: [minutes, conflicts, routes]
+              properties:
+                minutes: { type: integer, description: 'Length of the period, 15' }
+                conflicts:
+                  type: object
+                  description: 409 answers by error code
+                  additionalProperties: { type: integer }
+                routes:
+                  type: array
+                  description: By endpoint, busiest first
+                  items:
+                    allOf:
+                      - $ref: '#/components/schemas/RequestStats'
+                      - type: object
+                        required: [route]
+                        properties:
+                          route: { type: string, examples: ['GET /api/v1/shows/:id/seats'] }
+        pool:
+          type: object
+          description: Database connections
+          required: [max, size, using, waiting]
+          properties:
+            max: { type: integer }
+            size: { type: integer }
+            using: { type: integer }
+            waiting: { type: integer, description: Callers without a connection }
+        database:
+          type: [object, 'null']
+          required:
+            - paymentsLastDay
+            - paymentsLastHour
+            - needPerson
+            - openRefunds
+            - unfinishedWebhooks
+            - outbox
+            - notifications
+          properties:
+            paymentsLastDay:
+              type: object
+              description: Payments started in that time, by status
+              additionalProperties: { type: integer }
+            paymentsLastHour:
+              type: object
+              additionalProperties: { type: integer }
+            needPerson:
+              type: object
+              description: Older than an hour and not settled by the automatic jobs
+              required: [payments, refunds]
+              properties:
+                payments: { type: integer }
+                refunds: { type: integer }
+            openRefunds:
+              type: object
+              description: Refunds not completed yet, by status
+              additionalProperties: { type: integer }
+            unfinishedWebhooks: { type: integer }
+            outbox: { $ref: '#/components/schemas/Backlog' }
+            notifications: { $ref: '#/components/schemas/Backlog' }
+        queues:
+          type: [array, 'null']
+          items:
+            type: object
+            required: [name, waiting, active, delayed, failed, schedulers, overdueSeconds]
+            properties:
+              name: { type: string }
+              waiting: { type: integer }
+              active: { type: integer }
+              delayed: { type: integer }
+              failed: { type: integer }
+              schedulers: { type: integer, description: Periodic jobs registered on it }
+              overdueSeconds: { type: integer, description: How late the most overdue job is }
 
     FailedJob:
       type: object

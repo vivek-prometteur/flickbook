@@ -14,6 +14,7 @@ import {
   decidePaymentTransition,
 } from './payment.model.js';
 import { outcomeOfGatewayPayment } from './gatewayOutcome.js';
+import { raiseAlert } from '../../shared/alerts/alerts.js';
 import { alertPaymentMismatch, PaymentAlert } from './payments.alerts.js';
 import { scheduleBookingConfirmation } from './bookingConfirmation.js';
 import * as paymentsRepository from './payments.repository.js';
@@ -466,12 +467,10 @@ export async function applyGatewayPayment(
   ) {
     // Two captures on one order: money moved twice. We refund one payment per order (S8-04), so
     // a person must refund this one.
-    logger.error(
-      {
-        alert: PaymentAlert.DOUBLE_CAPTURE,
-        paymentId: current.id,
-        gatewayPaymentId: gatewayPayment.paymentId,
-      },
+    raiseAlert(
+      logger,
+      PaymentAlert.DOUBLE_CAPTURE,
+      { paymentId: current.id, gatewayPaymentId: gatewayPayment.paymentId },
       'Second captured Razorpay payment on one order',
     );
   }

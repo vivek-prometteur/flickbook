@@ -1,6 +1,8 @@
 // Outbox subscribers that decide who gets which email (S10-04 to S10-06; spec §3.8). They only
 // store PENDING notifications; notifications.sender.js sends them. An event can arrive more than
 // once: the dedupe key says what the email is about, so the second time nothing is added.
+import { env } from '../../config/env.js';
+import { purgeInBatches } from '../../shared/utils/purgeInBatches.js';
 import * as bookingsService from '../bookings/bookings.service.js';
 import * as paymentsService from '../payments/payments.service.js';
 import * as refundsService from '../refunds/refunds.service.js';
@@ -67,3 +69,19 @@ const onRefund =
 
 export const onRefundInitiated = onRefund(NotificationType.REFUND_INITIATED, 'refund-initiated');
 export const onRefundCompleted = onRefund(NotificationType.REFUND_COMPLETED, 'refund-completed');
+
+/**
+ * Cleanup job (S12-08): deletes emails finished more than NOTIFICATION_RETENTION_DAYS ago. The
+ * dedupe key goes with the row, so the retention must stay far longer than the outbox keeps
+ * retrying an event (under 2 hours), or a late repeat would send the email again; hence the
+ * minimum in config/env.js.
+ * @returns {Promise<{ deleted: number, batches: number }>}
+ */
+export function purgeOldNotifications() {
+  return purgeInBatches((limit) =>
+    notificationsRepository.deleteFinished({
+      limit,
+      retentionDays: env.NOTIFICATION_RETENTION_DAYS,
+    }),
+  );
+}

@@ -1,3 +1,5 @@
+import { ConnectionError } from 'sequelize';
+import { raiseAlert } from '../shared/alerts/alerts.js';
 import { AppError, ErrorCodes } from '../shared/errors/AppError.js';
 
 /** Turns unknown errors into a client-safe AppError. Stack traces never leave the server. */
@@ -22,6 +24,17 @@ export function toAppError(error) {
     });
   }
 
+  // No connection to PostgreSQL: the pool is exhausted or the server is unreachable (S12-06).
+  if (error instanceof ConnectionError) {
+    return new AppError({
+      code: ErrorCodes.RESOURCE_BUSY,
+      status: 503,
+      message: 'The service is busy; please try again in a moment',
+      cause: error,
+      retryAfterSeconds: 1,
+    });
+  }
+
   return new AppError({
     code: ErrorCodes.INTERNAL_ERROR,
     status: 500,
@@ -42,9 +55,15 @@ export function errorHandler(error, req, res, next) {
   const appError = toAppError(error);
 
   // 4xx responses are already logged by pino-http; only unexpected failures need the stack.
-  if (appError.status >= 500) {
-    (req.log ?? console).error({ err: appError.cause ?? appError }, 'Request failed');
+  const log = req.log ?? console;
+  const err = appError.cause ?? appError;
+  if (appError.status === 500) {
+    // Nobody expected this one: a bug (spec 12.7.14).
+    raiseAlert(log, 'UNEXPECTED_ERROR', { err, requestId: req.id }, 'Request failed');
+  } else if (appError.status > 500) {
+    log.error({ err }, 'Request failed');
   }
+  if (appError.status === 409) res.locals.conflictCode = appError.code; // httpMetrics.js
 
   if (appError.retryAfterSeconds !== undefined) {
     res.set('Retry-After', String(appError.retryAfterSeconds));

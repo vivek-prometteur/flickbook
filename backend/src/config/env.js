@@ -18,8 +18,18 @@ export const envSchema = z.object({
   LOG_LEVEL: z.enum(['fatal', 'error', 'warn', 'info', 'debug', 'trace', 'silent']).default('info'),
 
   DATABASE_URL: z.url(),
+  // Connections of one process. All API and worker processes together must stay below the
+  // server's max_connections, with some left for migrations and people.
   DB_POOL_MAX: z.coerce.number().int().positive().default(10),
+  // Limits that give connections back (S12-06): longest wait for a free (or new) connection, then
+  // 503 RESOURCE_BUSY; longest single statement; longest a transaction may sit idle before
+  // PostgreSQL ends it and frees its locks.
+  DB_POOL_ACQUIRE_TIMEOUT_MS: z.coerce.number().int().min(100).max(60000).default(5000),
   DB_STATEMENT_TIMEOUT_MS: z.coerce.number().int().positive().default(15000),
+  DB_IDLE_IN_TRANSACTION_TIMEOUT_MS: z.coerce.number().int().min(1000).max(600000).default(15000),
+  // API requests one process handles at the same time; more get 503 RESOURCE_BUSY at once.
+  // Health checks and the Razorpay webhook do not count.
+  API_MAX_CONCURRENT_REQUESTS: z.coerce.number().int().min(1).max(10000).default(100),
 
   // Separate instances (R19): the cache may evict keys, the queue must not.
   REDIS_CACHE_URL: z.url(),
@@ -144,6 +154,23 @@ export const envSchema = z.object({
   NOTIFICATION_MAX_ATTEMPTS: z.coerce.number().int().min(1).max(50).default(10),
   NOTIFICATION_BACKOFF_MS: z.coerce.number().int().min(100).max(3600000).default(30000),
 
+  // Alerts for the people who run this (S12-05): one address, best a group's; required in
+  // production. Without it alerts are only logged. Each process sends at most one alert email per
+  // ALERT_EMAIL_EVERY_MS; what happens in between is in the next one.
+  ALERT_EMAIL_TO: z
+    .string()
+    .trim()
+    .optional()
+    .transform((value) => value || undefined)
+    .pipe(z.email().optional()),
+  ALERT_EMAIL_EVERY_MS: z.coerce.number().int().min(10000).max(86400000).default(600000),
+
+  // Cleanup (S12-08): how often expired idempotency keys and old notifications are deleted, and
+  // how long a finished (sent, failed or skipped) notification is kept. The minimum of 7 days
+  // keeps its dedupe key far longer than an outbox event is retried.
+  CLEANUP_EVERY_MS: z.coerce.number().int().min(60000).max(86400000).default(3600000),
+  NOTIFICATION_RETENTION_DAYS: z.coerce.number().int().min(7).max(3650).default(90),
+
   // Payments (S7). Razorpay TEST keys only: a live key is refused (real-money payments are out
   // of scope before a security/compliance review, CLAUDE.md §2). Optional outside production:
   // without them POST /payments/orders answers 503 and writes nothing.
@@ -247,6 +274,13 @@ const configSchema = envSchema.superRefine((config, ctx) => {
       code: 'custom',
       path: ['SMTP_URL'],
       message: 'A mail server is required in production',
+    });
+  }
+  if (config.NODE_ENV === 'production' && !config.ALERT_EMAIL_TO) {
+    ctx.addIssue({
+      code: 'custom',
+      path: ['ALERT_EMAIL_TO'],
+      message: 'An address for alerts is required in production',
     });
   }
   if (config.NODE_ENV === 'production' && !config.RAZORPAY_WEBHOOK_SECRET) {

@@ -30,6 +30,7 @@ import { AdminPaymentPage } from '@/features/admin/support/AdminPaymentPage';
 import { AdminPaymentsPage } from '@/features/admin/support/AdminPaymentsPage';
 import { AdminReconciliationPage } from '@/features/admin/support/AdminReconciliationPage';
 import { AdminFailedJobsPage } from '@/features/admin/jobs/AdminFailedJobsPage';
+import { AdminMonitoringPage } from '@/features/admin/monitoring/AdminMonitoringPage';
 import { Roles } from '@/features/auth/roles';
 
 // Route table, exported separately so tests can mount it in a memory router.
@@ -84,6 +85,7 @@ export const routes = [
           { path: 'admin/reconciliation', element: <AdminReconciliationPage /> },
           { path: 'admin/audit-log', element: <AdminAuditLogPage /> },
           { path: 'admin/jobs/failed', element: <AdminFailedJobsPage /> },
+          { path: 'admin/monitoring', element: <AdminMonitoringPage /> },
         ],
       },
       { path: '*', element: <NotFoundPage /> },

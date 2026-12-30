@@ -1,4 +1,5 @@
 import { UnrecoverableError, Worker } from 'bullmq';
+import { raiseAlert } from '../alerts/alerts.js';
 import { QUEUE_PREFIX, queueConnection } from './queues.js';
 
 /**
@@ -45,10 +46,15 @@ export function startWorkers({ logger, handlers, concurrency }) {
     worker.on('failed', (job, error) => {
       const attempts = job?.opts?.attempts ?? 1;
       const final = !job || job.attemptsMade >= attempts || error instanceof UnrecoverableError;
-      queueLogger[final ? 'error' : 'warn'](
-        { err: error, jobId: job?.id, jobName: job?.name, attemptsMade: job?.attemptsMade },
-        final ? 'Job failed permanently' : 'Job failed; will retry',
-      );
+      const fields = {
+        err: error,
+        queue: queueName,
+        jobId: job?.id,
+        jobName: job?.name,
+        attemptsMade: job?.attemptsMade,
+      };
+      if (final) raiseAlert(queueLogger, 'JOB_FAILED', fields, 'Job failed permanently');
+      else queueLogger.warn(fields, 'Job failed; will retry');
     });
     worker.on('error', (error) => queueLogger.warn({ err: error }, 'Worker error'));
     worker.on('stalled', (jobId) => queueLogger.warn({ jobId }, 'Job stalled; it will run again'));

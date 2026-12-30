@@ -2,12 +2,13 @@
 // CLAUDE.md §4.9). The worker (S9-03), refund webhooks and reconciliation all go through here, so
 // duplicate, late and out-of-order reports end the same way whoever brings them.
 import { logger } from '../../config/logger.js';
+import { raiseAlert } from '../../shared/alerts/alerts.js';
 import { TransitionDecision } from '../../shared/utils/stateTransitions.js';
 import * as outboxService from '../outbox/outbox.service.js';
 import { RefundEventSource, RefundStatus, decideRefundTransition } from './refund.model.js';
 import * as refundsRepository from './refunds.repository.js';
 
-/** Value of the `alert` field: what log-based alerting matches on (delivery: S12-05). */
+/** Alert name (S12-05). */
 export const REFUND_ALERT = 'REFUND_NEEDS_ATTENTION';
 
 /** Same payment (the caller matched it), amount and currency. */
@@ -136,7 +137,7 @@ export async function applyRefundOutcome(current, outcome, origin, transaction) 
 export function announceRefundChange(change) {
   if (!change || change.from === change.to) return;
   if (change.to === RefundStatus.REQUIRES_RECONCILIATION) {
-    logger.error({ alert: REFUND_ALERT, ...change }, 'Refund needs a person: it was not completed');
+    raiseAlert(logger, REFUND_ALERT, change, 'Refund needs a person: it was not completed');
   } else if (change.to === RefundStatus.SUCCEEDED) {
     logger.info(change, 'Refund completed');
   }

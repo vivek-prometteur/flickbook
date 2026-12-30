@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto';
 import { env } from '../../config/env.js';
 import { AppError, ErrorCodes } from '../../shared/errors/AppError.js';
+import { purgeInBatches } from '../../shared/utils/purgeInBatches.js';
 import * as idempotencyRepository from './idempotency.repository.js';
 
 // Idempotency (S5-05, R3; spec §9.4). Rules:
@@ -88,4 +89,13 @@ export function complete(id, status, body) {
 /** Frees an owned key after a failure that should not be replayed. @param {string} id */
 export function release(id) {
   return idempotencyRepository.release(id);
+}
+
+/**
+ * Cleanup job (S12-08): deletes keys past their retention. They already count as free, so no
+ * request can tell the difference.
+ * @returns {Promise<{ deleted: number, batches: number }>}
+ */
+export function purgeExpiredKeys() {
+  return purgeInBatches(idempotencyRepository.deleteExpired);
 }

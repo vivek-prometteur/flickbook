@@ -13,6 +13,7 @@
 // order must carry their own version (S10-02).
 import { env } from '../../config/env.js';
 import { logger } from '../../config/logger.js';
+import { raiseAlert } from '../../shared/alerts/alerts.js';
 import { withTimeout } from '../../shared/utils/withTimeout.js';
 import { OutboxEventType } from './outbox.service.js';
 import * as outboxRepository from './outbox.repository.js';
@@ -63,7 +64,7 @@ async function recordFailure(event, error) {
     eventType: event.eventType,
     attempts: event.attempts,
   };
-  if (final) logger.error({ alert: OUTBOX_FAILED_ALERT, ...fields }, 'Outbox event given up');
+  if (final) raiseAlert(logger, OUTBOX_FAILED_ALERT, fields, 'Outbox event given up');
   else logger.warn(fields, 'Outbox event dispatch failed; will retry');
 }
 

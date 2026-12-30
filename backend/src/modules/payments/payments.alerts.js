@@ -1,6 +1,7 @@
 import { logger } from '../../config/logger.js';
+import { raiseAlert } from '../../shared/alerts/alerts.js';
 
-/** Value of the `alert` field: what log-based alerting matches on (delivery: S12-05). */
+/** Alert names (S12-05). */
 export const PaymentAlert = Object.freeze({
   MISMATCH: 'PAYMENT_MISMATCH',
   // Two captures on one Razorpay order: the second must be refunded by hand.
@@ -19,8 +20,10 @@ export const PaymentAlert = Object.freeze({
  *   status: ours after the report (a SUCCEEDED payment stays SUCCEEDED).
  */
 export function alertPaymentMismatch(mismatch) {
-  logger.error(
-    { alert: PaymentAlert.MISMATCH, ...mismatch },
+  raiseAlert(
+    logger,
+    PaymentAlert.MISMATCH,
+    mismatch,
     'Razorpay does not match our payment (order, amount or currency)',
   );
 }
