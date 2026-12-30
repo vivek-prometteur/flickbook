@@ -52,7 +52,7 @@ export async function signIn(page, { email, password }) {
 export async function openShow(page) {
   await page.goto('/');
   await page.getByLabel('City').selectOption({ label: 'Pune, Maharashtra' });
-  await page.getByRole('link', { name: /Orbit Nine/ }).click();
+  await page.getByRole('link', { name: /Avengers: Doomsday/ }).click();
   await page.getByRole('group', { name: 'Date' }).getByRole('button').last().click();
   await page.getByRole('link', { name: /Audi/ }).nth(test.info().parallelIndex).click();
   await expect(page.getByRole('group', { name: /Seat map/ })).toBeVisible();

@@ -108,7 +108,7 @@ async function assignToPuneTheatre(request, email) {
     token,
     data: {
       role: 'THEATRE_STAFF',
-      theatreId: theatres.find((theatre) => theatre.name === 'Riverside Screens').id,
+      theatreId: theatres.find((theatre) => theatre.name === 'Cinépolis Westend').id,
       reason: 'End-to-end test',
     },
   });

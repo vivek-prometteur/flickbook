@@ -34,7 +34,7 @@ test('a customer registers, books seats, sees the ticket, cancels and is refunde
   await expect(page.getByRole('heading', { name: 'My bookings' })).toBeVisible();
   await expect(page.getByText('Confirmed', { exact: true })).toBeVisible();
   await expectNoSidewaysScroll(page);
-  await page.getByRole('main').getByRole('link', { name: 'Orbit Nine' }).click();
+  await page.getByRole('main').getByRole('link', { name: 'Avengers: Doomsday' }).click();
   await expect(page.getByRole('img', { name: 'Ticket QR code' })).toBeVisible();
 
   await page.getByRole('button', { name: 'Cancel booking' }).click();
