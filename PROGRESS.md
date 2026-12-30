@@ -11,6 +11,8 @@ npm install
 npm run migrate
 npm run dev                          # API :4000, worker, web :5173
 npm test                             # backend unit + integration, frontend
+npx playwright install chromium      # once, then:
+npm run test:e2e -w frontend         # end-to-end, own database and ports; needs only docker compose
 ```
 
 ## Sprint 0 — Sign-off ✅ (2026-12-14)
@@ -148,3 +150,21 @@ Built in one pass on the owner's go-ahead (2026-12-29). New packages, all from t
 - [x] S10-07 Tests: `realtime.test.js` (6), `notifications.test.js` (8), frontend `useLiveSeatMap.test.jsx` (5). Two sessions see a hold live; 24 parallel holds numbered without gaps; killed socket recovers; Redis refusing an event; mail server down → retries, then `FAILED`, booking unchanged.
 
 Scenarios covered: 12.2.6, 12.5.7, 12.6.5, 12.7.11, 12.7.17.
+
+## Sprint 11 — Tickets, History, Admin Tools (branch `feat/s6-expiry-workers` until the owner cuts `feat/s11-tickets`)
+
+Built in one pass on the owner's go-ahead (2026-12-29). New packages, both from the approved stack: `qrcode.react` (draws the QR code), `@playwright/test` (frontend dev dependency).
+
+- [x] S11-01 `tickets` (migration `20261230100000`): one per booking, `VALID` / `USED` / `VOID`, written in the confirmation transaction; existing bookings got one. **Token** = HMAC-SHA256(`TICKET_TOKEN_SECRET`, random ticket id); only its SHA-256 is stored. Not a stored random value, because the customer must be able to open the same QR code at any time. New env `TICKET_TOKEN_SECRET`: required in production, elsewhere derived from `JWT_ACCESS_SECRET`. The QR code holds the token only.
+- [x] S11-02 `GET /bookings/{id}/ticket` (owner only, else 404; `no-store`). Every cancellation (customer, admin, show) makes a `VALID` ticket `VOID`.
+- [x] S11-03 `POST /tickets/scan` (THEATRE_STAFF; R4, D12), `modules/tickets/ticketScan.js`. Role and theatre are read from the database (`users.theatre_id`), so a demotion works at once. One conditional update: of simultaneous scans one wins, and of a scan and a cancellation one wins. A customer cannot cancel after the scan (409 `TICKET_ALREADY_USED`). `PATCH /admin/users/{id}/role` takes `theatreId` with THEATRE_STAFF. UI `/scan`: text field for a handheld scanner. **Open:** no earliest scan time is defined, so the page shows the show's date to check; staff are assigned by API only.
+- [x] S11-04 `GET /bookings` (paginated) and pages `/bookings`, `/bookings/:id` with payment and refund badges, ticket, refund timeline and cancel.
+- [x] S11-05 Module `admin` (read-only queries) and pages for bookings, payments, reconciliation queue and audit log, next to the failed jobs of S6. Search matches exactly, one indexed lookup each.
+- [x] S11-06 Overrides (migration `20261230200000`), each with a reason and an audit row in the same transaction. **Manual refund** = cancel the booking and refund everything paid or the tickets only; never a free amount (D11). **Correction** = close a `REQUIRES_RECONCILIATION` payment, or send a refund again that Razorpay never accepted; a payment is never marked paid by hand. **Reschedule** is S4-07.
+- [x] S11-07 `DELETE /auth/me` (D14; migration `20261230300000`): password again, name, email and password removed, all sessions ended, audited; bookings, payments and refunds stay. Allowed with upcoming bookings; the page warns that their tickets can no longer be opened. CUSTOMER only. Webhook payloads are now stored without the payer's personal data; the migration removed it from old rows (its down cannot bring it back).
+- [x] S11-08 Seat map: one Tab stop, arrow keys, Home/End, Space; every seat has a spoken name and state; text contrast at least 4.5:1. Countdown announced once a minute. Skip link, header and wide tables usable on a phone, shared loading / error-with-retry / empty states on the customer pages and the new admin pages (older admin pages wait for the redesign).
+- [x] S11-09 Playwright, `frontend/e2e/`: the customer flow (desktop and phone), the admin flow, and scan twice, admin refund, account deletion. `e2e/stack.js` starts the real API, worker and built frontend on their own ports with a fresh database `flickbook_e2e` (dropped and made again every run). Only Razorpay is fake. Not in CI: test steps there are paused.
+
+No permanent backend or component tests were added for S11-01 to S11-08 (general test pause).
+
+Scenarios covered: 12.5.4–12.5.6, 12.5.8, 12.5.11, 12.7.15, 12.7.16, 12.8.6, 12.8.9.

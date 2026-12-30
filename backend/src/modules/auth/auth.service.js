@@ -1,3 +1,4 @@
+import { sequelize } from '../../config/database.js';
 import { AppError, ErrorCodes } from '../../shared/errors/AppError.js';
 import * as usersService from '../users/users.service.js';
 import { hashPassword, verifyAgainstDummy, verifyPassword } from './password.js';
@@ -68,19 +69,50 @@ export async function logout(refreshToken) {
   await refreshTokensService.revokeSession(refreshToken);
 }
 
+/** The token is valid but the account is gone; treated like a missing token. */
+function accountGone() {
+  return new AppError({
+    code: ErrorCodes.UNAUTHENTICATED,
+    status: 401,
+    message: 'Authentication required',
+  });
+}
+
+/**
+ * Deletes the caller's own account after checking the password (S11-07; D14): personal data
+ * replaced and every session ended, in one transaction. Bookings, payments and refunds stay and go
+ * on as before; the email can be used for a new account. An access token already issued works
+ * until it expires (max 15 min, D13).
+ * @param {{ userId: string, password: string, requestId?: string }} params
+ */
+export async function deleteAccount({ userId, password, requestId }) {
+  const user = await usersService.findById(userId);
+  if (!user) throw accountGone();
+  // Before the transaction: hashing is slow and must not hold a row lock.
+  if (!(await verifyPassword(user.passwordHash, password))) {
+    throw new AppError({
+      code: ErrorCodes.INVALID_CREDENTIALS,
+      status: 403,
+      message: 'Wrong password',
+    });
+  }
+  const deleted = await sequelize.transaction(async (transaction) => {
+    const done = await usersService.anonymizeUser(
+      { userId, passwordHash: user.passwordHash, requestId },
+      transaction,
+    );
+    if (done) await refreshTokensService.revokeAllSessions(userId, transaction);
+    return done;
+  });
+  if (!deleted) throw accountGone();
+}
+
 /**
  * Loads the signed-in user fresh from the database, so a role change shows immediately.
  * @param {string} userId From the verified access token.
  */
 export async function getCurrentUser(userId) {
   const user = await usersService.findById(userId);
-  if (!user) {
-    // Token is valid but the account is gone; treat like a missing token.
-    throw new AppError({
-      code: ErrorCodes.UNAUTHENTICATED,
-      status: 401,
-      message: 'Authentication required',
-    });
-  }
+  if (!user) throw accountGone();
   return { user: usersService.toPublicUser(user) };
 }

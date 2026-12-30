@@ -1,8 +1,10 @@
+import { DateTime } from 'luxon';
 import { AppError, ErrorCodes } from '../../shared/errors/AppError.js';
 import { insertWithFreshReference } from '../../shared/utils/referenceCode.js';
 import * as outboxService from '../outbox/outbox.service.js';
 import * as reservationsService from '../reservations/reservations.service.js';
 import * as showsService from '../shows/shows.service.js';
+import * as ticketsService from '../tickets/tickets.service.js';
 import * as bookingsRepository from './bookings.repository.js';
 import { cancellableUntil } from './cancellationPolicy.js';
 
@@ -35,8 +37,7 @@ export const ConfirmOutcome = Object.freeze({
  * payment and its refund (S8-04).
  *
  * On success, all or nothing with the caller's changes: booking (reference D18, redrawn if taken,
- * S8-03) + seat snapshots, seats BOOKED,
- * reservation CONFIRMED, outbox events.
+ * S8-03) + seat snapshots, seats BOOKED, reservation CONFIRMED, ticket (S11-01), outbox events.
  * @param {{ reservation: { id: string, userId: string, showId: string, status: string },
  *   payment: { subtotalPaise: number, feePaise: number, taxPaise: number, amountPaise: number,
  *   currency: string } }} params reservation from lockReservationForConfirmation
@@ -101,6 +102,7 @@ export async function confirmBooking({ reservation, payment }, transaction) {
     transaction,
   );
   await reservationsService.confirmReservation(reservation, transaction);
+  await ticketsService.issueTicket(booking.id, transaction);
 
   await outboxService.addEvent(
     {
@@ -142,7 +144,7 @@ export async function getBookingOwner(bookingId) {
 }
 
 /**
- * For a notification (S10-05): a booking with its show and seats, whoever owns it. Never call it
+ * For a notification (S10-05), a scan (S11-03) or an admin (S11-05): a booking with its show and seats, whoever owns it. Never call it
  * for a customer's request; that is getBooking.
  * @param {string} bookingId
  */
@@ -163,6 +165,44 @@ export async function describeBooking(bookingId) {
  */
 export function findConfirmedBookingsOfShow({ showId, createdBefore }) {
   return bookingsRepository.findConfirmedBookingsOfShow({ showId, createdBefore });
+}
+
+/**
+ * The caller's bookings, newest first (S11-04), each with what a list shows: the show, the number
+ * of seats sold, its payment and, once cancelled, its refund.
+ * @param {{ userId: string, page: number, pageSize: number }} params
+ */
+export async function listBookings({ userId, page, pageSize }) {
+  const { rows, count } = await bookingsRepository.findBookingsOfUser(userId, {
+    limit: pageSize,
+    offset: (page - 1) * pageSize,
+  });
+  return {
+    bookings: rows.map(({ createdAt, startTime, timezone, show, ...booking }) => ({
+      ...booking,
+      createdAt: createdAt.toISOString(),
+      show: {
+        ...show,
+        startTime: startTime.toISOString(),
+        localStart: DateTime.fromJSDate(startTime, { zone: timezone }).toFormat(
+          "yyyy-MM-dd'T'HH:mm",
+        ),
+        timezone,
+      },
+    })),
+    pagination: { page, pageSize, totalItems: count, totalPages: Math.ceil(count / pageSize) },
+  };
+}
+
+/**
+ * The ticket of the caller's own booking (S11-02), upcoming or long past. Another customer's
+ * booking or an unknown id → 404 BOOKING_NOT_FOUND.
+ * @param {{ userId: string, bookingId: string }} params
+ */
+export async function getBookingTicket({ userId, bookingId }) {
+  const booking = await bookingsRepository.findBookingOfUser(bookingId, userId);
+  if (!booking) throw bookingNotFound();
+  return ticketsService.getTicket(booking.id);
 }
 
 /**

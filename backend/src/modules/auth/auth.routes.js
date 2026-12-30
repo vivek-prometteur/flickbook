@@ -3,8 +3,10 @@ import { env } from '../../config/env.js';
 import { authenticate } from '../../middleware/authenticate.js';
 import { createRateLimiter } from '../../middleware/rateLimit.js';
 import { requireAllowedOrigin } from '../../middleware/requireAllowedOrigin.js';
+import { authorize } from '../../middleware/authorize.js';
 import { validate } from '../../middleware/validate.js';
-import { loginBodySchema, registerBodySchema } from './auth.schemas.js';
+import { Roles } from '../users/users.service.js';
+import { deleteAccountBodySchema, loginBodySchema, registerBodySchema } from './auth.schemas.js';
 import { requireCsrfToken } from './csrf.js';
 import * as authController from './auth.controller.js';
 
@@ -52,5 +54,16 @@ export function authRoutes({ allowedOrigins }) {
   );
   router.post('/logout', originCheck, requireCsrfToken, authController.logout);
   router.get('/me', authenticate, authController.me);
+  // S11-07. Customers only: an admin or staff account is given another role first, so that nobody
+  // removes the last admin. Failed passwords are limited like failed logins, per user.
+  router.delete(
+    '/me',
+    originCheck,
+    authenticate,
+    authorize(Roles.CUSTOMER),
+    limiter('auth:delete:user', env.AUTH_LOGIN_ACCOUNT_LIMIT, 'user', true),
+    validate({ body: deleteAccountBodySchema }),
+    authController.deleteMe,
+  );
   return router;
 }

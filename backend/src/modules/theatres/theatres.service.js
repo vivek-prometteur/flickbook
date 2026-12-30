@@ -5,7 +5,7 @@
 //   cityId fails the insert and becomes 404 CITY_NOT_FOUND.
 // - Name is unique per city (any case), enforced by a unique index.
 // - Delete is refused by the database while anything references the theatre (screens from
-//   S3-03, ON DELETE RESTRICT); a delete is audited because the row is gone afterwards.
+//   S3-03, staff from S11-01, ON DELETE RESTRICT); a delete is audited because the row is gone afterwards.
 // - The timezone cannot change while the theatre has a non-cancelled show that has not ended
 //   (S4-08, owner-approved 2026-12-18): enforced by the theatres_timezone_guard trigger
 //   (SQLSTATE FB001) → 409 THEATRE_HAS_SHOWS.
@@ -66,7 +66,7 @@ const theatreInUse = (cause) =>
   new AppError({
     code: ErrorCodes.THEATRE_HAS_DEPENDENTS,
     status: 409,
-    message: 'Delete the screens of this theatre first',
+    message: 'Delete the screens of this theatre and move its staff first',
     cause,
   });
 

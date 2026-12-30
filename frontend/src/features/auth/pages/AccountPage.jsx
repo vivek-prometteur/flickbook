@@ -1,6 +1,9 @@
+import { Link } from 'react-router';
+import { DeleteAccount } from '../components/DeleteAccount';
 import { useAuth } from '../hooks/useAuth';
+import { Roles } from '../roles';
 
-// Signed-in only. Booking history joins it in S11-04.
+// Signed-in only.
 export function AccountPage() {
   const { user } = useAuth();
   return (
@@ -12,6 +15,16 @@ export function AccountPage() {
         <dt className="text-muted-foreground">Email</dt>
         <dd>{user.email}</dd>
       </dl>
+      {user.role === Roles.CUSTOMER && (
+        <>
+          <p>
+            <Link to="/bookings" className="underline">
+              My bookings
+            </Link>
+          </p>
+          <DeleteAccount />
+        </>
+      )}
     </section>
   );
 }

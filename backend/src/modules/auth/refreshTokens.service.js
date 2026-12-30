@@ -113,6 +113,21 @@ export async function rotate(token, { requestId } = {}) {
 }
 
 /**
+ * Ends every session of an account that is being deleted (S11-07), in that transaction. A refresh
+ * running at the same moment may still get a token; it is refused at its next use, because the
+ * user is no longer found.
+ * @param {string} userId
+ * @param {import('sequelize').Transaction} transaction
+ */
+export async function revokeAllSessions(userId, transaction) {
+  await refreshTokensRepository.revokeAllOfUser(
+    userId,
+    RevokedReasons.ACCOUNT_DELETED,
+    transaction,
+  );
+}
+
+/**
  * Ends the session (family) that a refresh token belongs to. Any token of the family works,
  * including an old rotated or expired one. An unknown or missing token is a no-op, so logout
  * never fails for the client.

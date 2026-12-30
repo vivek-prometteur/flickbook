@@ -19,6 +19,14 @@ import {
 } from './modules/shows/shows.routes.js';
 import { reservationsRoutes } from './modules/reservations/reservations.routes.js';
 import { bookingsRoutes } from './modules/bookings/bookings.routes.js';
+import { ticketsRoutes } from './modules/tickets/tickets.routes.js';
+import {
+  adminAuditLogsRoutes,
+  adminBookingsRoutes,
+  adminPaymentsRoutes,
+  adminReconciliationRoutes,
+  adminRefundsRoutes,
+} from './modules/admin/admin.routes.js';
 import { paymentsRoutes, paymentWebhookRoutes } from './modules/payments/payments.routes.js';
 import { adminJobsRoutes } from './modules/jobs/jobs.routes.js';
 
@@ -84,6 +92,12 @@ export function createApp({ logger, corsOrigins, readinessChecks }) {
   app.use('/api/v1/reservations', reservationsRoutes());
   app.use('/api/v1/payments', paymentsRoutes());
   app.use('/api/v1/bookings', bookingsRoutes());
+  app.use('/api/v1/tickets', ticketsRoutes());
+  app.use('/api/v1/admin/bookings', adminBookingsRoutes());
+  app.use('/api/v1/admin/payments', adminPaymentsRoutes());
+  app.use('/api/v1/admin/refunds', adminRefundsRoutes());
+  app.use('/api/v1/admin/reconciliation', adminReconciliationRoutes());
+  app.use('/api/v1/admin/audit-logs', adminAuditLogsRoutes());
   app.use('/api/v1/admin/jobs', adminJobsRoutes());
 
   app.use(notFoundHandler);

@@ -54,13 +54,55 @@ export async function findBookingOfUser(bookingId, userId) {
 }
 
 /**
+ * One page of a user's bookings, newest first, and how many there are (S11-04). Read-only joins of
+ * the show, its place and movie, the payment and its refund. Uses bookings_user_created_idx.
+ * @param {string} userId
+ * @param {{ limit: number, offset: number }} page
+ * @returns {Promise<{ rows: object[], count: number }>}
+ */
+export async function findBookingsOfUser(userId, { limit, offset }) {
+  const [rows, [{ count }]] = await Promise.all([
+    sequelize.query(
+      `SELECT b.id, b.reference, b.status, b.total_paise AS "totalPaise", b.currency,
+              b.created_at AS "createdAt", s.start_time AS "startTime", t.timezone,
+              json_build_object('id', s.id, 'status', s.status,
+                                'movie', json_build_object('id', m.id, 'title', m.title),
+                                'theatre', json_build_object('id', t.id, 'name', t.name),
+                                'screen', json_build_object('id', sc.id, 'name', sc.name)) AS show,
+              (SELECT count(*)::int FROM booking_seats bs WHERE bs.booking_id = b.id) AS "seatCount",
+              json_build_object('id', p.id, 'status', p.status) AS payment,
+              CASE WHEN r.id IS NULL THEN NULL
+                   ELSE json_build_object('status', r.status, 'reason', r.reason,
+                                          'amountPaise', r.amount_paise) END AS refund
+       FROM bookings b
+       JOIN shows s ON s.id = b.show_id
+       JOIN movies m ON m.id = s.movie_id
+       JOIN screens sc ON sc.id = s.screen_id
+       JOIN theatres t ON t.id = sc.theatre_id
+       JOIN payments p ON p.booking_id = b.id
+       LEFT JOIN refunds r ON r.payment_id = p.id
+       WHERE b.user_id = :userId
+       ORDER BY b.created_at DESC, b.id
+       LIMIT :limit OFFSET :offset`,
+      { replacements: { userId, limit, offset }, type: QueryTypes.SELECT },
+    ),
+    sequelize.query(`SELECT count(*)::int AS count FROM bookings WHERE user_id = :userId`, {
+      replacements: { userId },
+      type: QueryTypes.SELECT,
+    }),
+  ]);
+  return { rows, count };
+}
+
+/**
  * One booking, whoever owns it (S10-04); not for a customer's request.
  * @param {string} bookingId
  */
 export async function findBooking(bookingId) {
   const [row] = await sequelize.query(
     `SELECT id, reference, user_id AS "userId", show_id AS "showId", status,
-            total_paise AS "totalPaise"
+            subtotal_paise AS "subtotalPaise", fee_paise AS "feePaise", tax_paise AS "taxPaise",
+            total_paise AS "totalPaise", currency, created_at AS "createdAt"
      FROM bookings WHERE id = :bookingId`,
     { replacements: { bookingId }, type: QueryTypes.SELECT },
   );
@@ -111,6 +153,21 @@ export async function lockBookingOfUser(bookingId, userId, transaction) {
             subtotal_paise AS "subtotalPaise"
      FROM bookings WHERE id = :bookingId AND user_id = :userId FOR UPDATE`,
     { replacements: { bookingId, userId }, type: QueryTypes.SELECT, transaction },
+  );
+  return row;
+}
+
+/**
+ * Locks a booking FOR UPDATE, whoever owns it (S11-06, admin).
+ * @param {string} bookingId
+ * @param {import('sequelize').Transaction} transaction
+ */
+export async function lockBooking(bookingId, transaction) {
+  const [row] = await sequelize.query(
+    `SELECT id, reservation_id AS "reservationId", show_id AS "showId", status,
+            subtotal_paise AS "subtotalPaise"
+     FROM bookings WHERE id = :bookingId FOR UPDATE`,
+    { replacements: { bookingId }, type: QueryTypes.SELECT, transaction },
   );
   return row;
 }

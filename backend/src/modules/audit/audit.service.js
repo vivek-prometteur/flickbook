@@ -11,6 +11,7 @@ import * as auditRepository from './audit.repository.js';
 /** Action names: `<area>.<event>`, lowercase (CHECK audit_logs_action_format_chk). */
 export const AuditActions = Object.freeze({
   USER_ROLE_CHANGED: 'user.role_changed',
+  USER_DELETED: 'user.deleted',
   REFRESH_TOKEN_REUSE_DETECTED: 'auth.refresh_token_reuse_detected',
   MOVIE_ARCHIVED: 'movie.archived',
   MOVIE_UNARCHIVED: 'movie.unarchived',
@@ -20,6 +21,9 @@ export const AuditActions = Object.freeze({
   SCREEN_LAYOUT_CHANGED: 'screen.layout_changed',
   SHOW_RESCHEDULED: 'show.rescheduled',
   SHOW_CANCELLED: 'show.cancelled',
+  BOOKING_CANCELLED_BY_ADMIN: 'booking.cancelled_by_admin',
+  PAYMENT_CLOSED_BY_ADMIN: 'payment.closed_by_admin',
+  REFUND_RETRIED_BY_ADMIN: 'refund.retried_by_admin',
 });
 
 /** Entity types used in audit rows. */
@@ -30,6 +34,9 @@ export const AuditEntities = Object.freeze({
   THEATRE: 'theatre',
   SCREEN: 'screen',
   SHOW: 'show',
+  BOOKING: 'booking',
+  PAYMENT: 'payment',
+  REFUND: 'refund',
 });
 
 /** Actor for automatic actions (workers, security responses). */
@@ -41,6 +48,22 @@ export const SYSTEM_ACTOR = Object.freeze({ type: 'SYSTEM' });
  */
 export function userActor(userId) {
   return { type: 'USER', userId };
+}
+
+/**
+ * For the admin screen (S11-05).
+ * @param {{ action?: string, entityType?: string, entityId?: string, actorUserId?: string,
+ *   page: number, pageSize: number }} query
+ */
+export async function listEntries({ page, pageSize, ...filters }) {
+  const { rows, count } = await auditRepository.findPage(filters, {
+    limit: pageSize,
+    offset: (page - 1) * pageSize,
+  });
+  return {
+    entries: rows,
+    pagination: { page, pageSize, totalItems: count, totalPages: Math.ceil(count / pageSize) },
+  };
 }
 
 /**

@@ -12,6 +12,11 @@ export async function login(values) {
   return data.data;
 }
 
+/** Deletes the signed-in customer's account (S11-07); the server ends every session. */
+export async function deleteAccount(password) {
+  await api.delete('/auth/me', { data: { password } });
+}
+
 /** Revokes the refresh-token family behind the cookie. Always 204 on the server. */
 export async function logout() {
   await api.post('/auth/logout', null, { headers: csrfHeaders() });

@@ -52,6 +52,7 @@ function getClient() {
     client = new Razorpay({ key_id: env.RAZORPAY_KEY_ID, key_secret: env.RAZORPAY_KEY_SECRET });
     // The SDK's axios instance has no timeout by default; a hung call would hold the request.
     client.api.rq.defaults.timeout = env.RAZORPAY_TIMEOUT_MS;
+    if (env.RAZORPAY_API_BASE_URL) client.api.rq.defaults.baseURL = env.RAZORPAY_API_BASE_URL;
   }
   return client;
 }

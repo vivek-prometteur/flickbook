@@ -11,7 +11,7 @@ function AuthNav() {
 
   if (status === 'anonymous') {
     return (
-      <nav className="flex items-center gap-2">
+      <nav aria-label="Main" className="flex flex-wrap items-center justify-end gap-1">
         <Button asChild variant="ghost" size="sm">
           <Link to="/login">Sign in</Link>
         </Button>
@@ -29,14 +29,26 @@ function AuthNav() {
   };
 
   return (
-    <nav className="flex items-center gap-2">
+    <nav aria-label="Main" className="flex min-w-0 flex-wrap items-center justify-end gap-1">
       {user.role === Roles.ADMIN && (
         <Button asChild variant="ghost" size="sm">
           <Link to="/admin">Admin</Link>
         </Button>
       )}
+      {user.role === Roles.THEATRE_STAFF && (
+        <Button asChild variant="ghost" size="sm">
+          <Link to="/scan">Scan tickets</Link>
+        </Button>
+      )}
+      {user.role === Roles.CUSTOMER && (
+        <Button asChild variant="ghost" size="sm">
+          <Link to="/bookings">My bookings</Link>
+        </Button>
+      )}
       <Button asChild variant="ghost" size="sm">
-        <Link to="/account">{user.fullName}</Link>
+        <Link to="/account" aria-label={`My account (${user.fullName})`}>
+          <span className="max-w-32 truncate">{user.fullName}</span>
+        </Link>
       </Button>
       <Button variant="outline" size="sm" onClick={onLogout}>
         Sign out
@@ -48,15 +60,25 @@ function AuthNav() {
 export function AppLayout() {
   return (
     <div className="flex min-h-screen flex-col">
+      <a
+        href="#main"
+        className="sr-only focus:not-sr-only focus:absolute focus:z-10 focus:bg-white focus:p-3 focus:underline"
+      >
+        Skip to content
+      </a>
       <header className="border-b">
-        <div className="mx-auto flex h-14 max-w-6xl items-center justify-between px-4">
+        <div className="mx-auto flex min-h-14 max-w-6xl flex-wrap items-center justify-between gap-x-4 px-4 py-2">
           <Link to="/" className="text-lg font-semibold tracking-tight">
             FlickBook
           </Link>
           <AuthNav />
         </div>
       </header>
-      <main className="mx-auto w-full max-w-6xl flex-1 px-4 py-8">
+      <main
+        id="main"
+        tabIndex={-1}
+        className="mx-auto w-full max-w-6xl flex-1 px-4 py-8 outline-none"
+      >
         <Outlet />
       </main>
       <footer className="border-t py-4 text-center text-sm text-muted-foreground">

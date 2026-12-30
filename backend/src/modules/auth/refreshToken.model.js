@@ -7,6 +7,7 @@ export const RevokedReasons = Object.freeze({
   LOGOUT: 'LOGOUT',
   REUSE_DETECTED: 'REUSE_DETECTED',
   ADMIN: 'ADMIN',
+  ACCOUNT_DELETED: 'ACCOUNT_DELETED',
 });
 
 /** Schema mapping for refresh_tokens (migration 20261214100000). */

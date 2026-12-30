@@ -34,6 +34,15 @@ export const envSchema = z.object({
   REFRESH_TOKEN_TTL_SECONDS: z.coerce.number().int().positive().default(604800),
   // CSRF (R18): key for the signed double-submit token, HMAC(CSRF_SECRET, refresh token).
   CSRF_SECRET: z.string().min(32, 'CSRF_SECRET must be at least 32 characters'),
+  // Tickets (S11-01): key the QR tokens are made with. Optional outside production, where it is
+  // then derived from JWT_ACCESS_SECRET. Changing it replaces every QR code: an old one stops
+  // working once its customer opens the ticket again.
+  TICKET_TOKEN_SECRET: z
+    .string()
+    .trim()
+    .optional()
+    .transform((value) => value || undefined)
+    .pipe(z.string().min(32, 'TICKET_TOKEN_SECRET must be at least 32 characters').optional()),
   // Domain for the readable fb_csrf cookie, e.g. "flickbook.in" so app.<domain> can read a
   // cookie set by api.<domain>. Empty = host-only (fine for localhost, where ports share cookies).
   COOKIE_DOMAIN: z
@@ -180,6 +189,13 @@ export const envSchema = z.object({
   // for a person, stays unchanged before Razorpay is asked (doubles per check, at most 6 hours).
   REFUND_RECONCILE_EVERY_MS: z.coerce.number().int().min(10000).max(3600000).default(60000),
   REFUND_RECONCILE_AFTER_MS: z.coerce.number().int().min(60000).max(86400000).default(300000),
+  // Tests only: another server that plays Razorpay (the Playwright stack, S11-09).
+  RAZORPAY_API_BASE_URL: z
+    .string()
+    .trim()
+    .optional()
+    .transform((value) => value || undefined)
+    .pipe(z.url().optional()),
   // Longest wait for one Razorpay API call; after it the outcome is unknown (never FAILED).
   RAZORPAY_TIMEOUT_MS: z.coerce.number().int().min(1000).max(30000).default(10000),
   // D9: flat convenience fee per ticket, in paise (₹30, owner-approved 2026-12-23). GST deferred.
@@ -210,6 +226,20 @@ const configSchema = envSchema.superRefine((config, ctx) => {
       code: 'custom',
       path: ['RAZORPAY_KEY_ID'],
       message: 'Razorpay keys are required in production',
+    });
+  }
+  if (config.NODE_ENV === 'production' && config.RAZORPAY_API_BASE_URL) {
+    ctx.addIssue({
+      code: 'custom',
+      path: ['RAZORPAY_API_BASE_URL'],
+      message: 'Only for tests; must not be set in production',
+    });
+  }
+  if (config.NODE_ENV === 'production' && !config.TICKET_TOKEN_SECRET) {
+    ctx.addIssue({
+      code: 'custom',
+      path: ['TICKET_TOKEN_SECRET'],
+      message: 'The ticket token secret is required in production',
     });
   }
   if (config.NODE_ENV === 'production' && !config.SMTP_URL) {

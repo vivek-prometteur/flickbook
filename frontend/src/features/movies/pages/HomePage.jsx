@@ -3,7 +3,7 @@ import { useSearchParams } from 'react-router';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { selectClassName } from '@/components/common/SelectField';
-import { errorMessage } from '@/lib/formErrors';
+import { LoadError, Loading } from '@/components/common/QueryState';
 import { LANGUAGES } from '@/lib/catalogue';
 import { listMovies } from '../api/catalogueApi';
 import { CityPicker } from '../components/CityPicker';
@@ -125,12 +125,8 @@ export function HomePage() {
         </select>
       </div>
 
-      {query.isPending && <p>Loading movies…</p>}
-      {query.isError && (
-        <p role="alert" className="text-destructive">
-          {errorMessage(query.error)}
-        </p>
-      )}
+      {query.isPending && <Loading>Loading movies…</Loading>}
+      {query.isError && <LoadError query={query} />}
       {query.data && query.data.movies.length === 0 && (
         <p className="text-muted-foreground">No movies match these filters.</p>
       )}

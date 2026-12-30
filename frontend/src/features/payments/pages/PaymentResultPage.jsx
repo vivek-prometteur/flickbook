@@ -1,42 +1,33 @@
 import { useQuery } from '@tanstack/react-query';
 import { Link, useLocation, useParams } from 'react-router';
 import { Button } from '@/components/ui/button';
+import { LoadError, Loading } from '@/components/common/QueryState';
 import { errorMessage } from '@/lib/formErrors';
-import { getBooking, getBookingRefunds } from '@/features/bookings/api/bookingsApi';
+import { getBooking } from '@/features/bookings/api/bookingsApi';
+import { BookingRefund, RefundInfo } from '@/features/bookings/components/BookingRefund';
 import { BookingSummary } from '@/features/bookings/components/BookingSummary';
 import { CancelBooking } from '@/features/bookings/components/CancelBooking';
-import { RefundTimeline } from '@/features/bookings/components/RefundTimeline';
+import { Ticket } from '@/features/bookings/components/Ticket';
 import { getReservation } from '@/features/reservations/api/reservationsApi';
 import { formatCountdown, useCountdown } from '@/features/reservations/hooks/useCountdown';
 import { getShow } from '@/features/shows/api/showsApi';
-import { formatPaise } from '@/features/shows/format';
 import { PaymentSection } from '../components/PaymentSection';
 import { usePayment } from '../hooks/usePayment';
 import { usePaymentResult } from '../hooks/usePaymentResult';
-import { paymentMessages, pendingText, refundReasonText, refundStatusText } from '../messages';
+import { paymentMessages, pendingText } from '../messages';
 
-/** The booking as sold, with the way to cancel it. */
+/** The booking as sold with its ticket, and the way to cancel it. */
 function BookingDetails({ bookingId }) {
   const booking = useQuery({
     queryKey: ['bookings', bookingId],
     queryFn: () => getBooking(bookingId),
   });
-  if (booking.isPending) return <p>Loading your booking…</p>;
-  if (booking.isError) {
-    return (
-      <div className="space-y-2">
-        <p role="alert" className="text-sm text-destructive">
-          The booking details could not be loaded. {errorMessage(booking.error)}
-        </p>
-        <Button variant="outline" onClick={() => booking.refetch()}>
-          Try again
-        </Button>
-      </div>
-    );
-  }
+  if (booking.isPending) return <Loading>Loading your booking…</Loading>;
+  if (booking.isError) return <LoadError query={booking} />;
   const { reference, show, seats, ...amounts } = booking.data;
   return (
     <div className="space-y-6">
+      {booking.data.status === 'CONFIRMED' && <Ticket booking={booking.data} />}
       <BookingSummary reference={reference} show={show} seats={seats} amounts={amounts} />
       <CancelBooking booking={booking.data} />
     </div>
@@ -77,41 +68,6 @@ function RetryPayment({ reservation }) {
   );
 }
 
-/** Why the money goes back, how far it is and how much. */
-function RefundInfo({ refund }) {
-  return (
-    <>
-      <p>{refundReasonText[refund.reason] ?? refundReasonText.BOOKING_FAILED}</p>
-      <p className="font-medium">
-        {refundStatusText[refund.status] ?? refundStatusText.PENDING}{' '}
-        {formatPaise(refund.amountPaise)}
-      </p>
-    </>
-  );
-}
-
-const REFUND_POLL_MS = 15 * 1000;
-
-/**
- * A cancelled booking's refund with its timeline (S9-06), refreshed until the money is back. The
- * payment's own copy is shown until the timeline is loaded, and when it cannot be.
- */
-function BookingRefund({ payment }) {
-  const refunds = useQuery({
-    queryKey: ['bookings', payment.bookingId, 'refunds'],
-    queryFn: () => getBookingRefunds(payment.bookingId),
-    refetchInterval: ({ state }) =>
-      state.data?.[0]?.status === 'SUCCEEDED' ? false : REFUND_POLL_MS,
-  });
-  const refund = refunds.data?.[0];
-  return (
-    <>
-      <RefundInfo refund={refund ?? payment.refund} />
-      {refund && <RefundTimeline timeline={refund.timeline} />}
-    </>
-  );
-}
-
 function PaymentResult({ paymentId, fromCheckout }) {
   const { payment, view, error, pollStopped, checkAgain } = usePaymentResult(paymentId, {
     fromCheckout,
@@ -130,7 +86,7 @@ function PaymentResult({ paymentId, fromCheckout }) {
       </p>
     );
   }
-  if (!payment) return <p>Loading…</p>;
+  if (!payment) return <Loading />;
 
   const { refund } = payment;
   return (
@@ -148,7 +104,7 @@ function PaymentResult({ paymentId, fromCheckout }) {
         {view === 'cancelled' && (
           <>
             <h1 className="text-2xl font-bold tracking-tight">Your booking is cancelled</h1>
-            <BookingRefund payment={payment} />
+            <BookingRefund bookingId={payment.bookingId} fallback={refund} />
           </>
         )}
         {view === 'refund' && (
@@ -185,6 +141,11 @@ function PaymentResult({ paymentId, fromCheckout }) {
         reservation.data && <HoldSummary payment={payment} reservation={reservation.data} />
       )}
 
+      {payment.bookingId && (
+        <Link to="/bookings" className="text-sm underline">
+          My bookings
+        </Link>
+      )}
       {(view === 'refund' || view === 'failed') && reservation.data && (
         <Link to={`/shows/${reservation.data.showId}`} className="text-sm underline">
           Back to the show

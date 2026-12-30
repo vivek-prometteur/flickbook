@@ -1,6 +1,6 @@
 import { useQuery } from '@tanstack/react-query';
 import { Link, useSearchParams } from 'react-router';
-import { errorMessage } from '@/lib/formErrors';
+import { LoadError, Loading } from '@/components/common/QueryState';
 import { listShowsForMovie } from '../api/showsApi';
 import { formatPaise, localDate, localTime, shortDate } from '../format';
 
@@ -63,12 +63,8 @@ export function Showtimes({ movieId }) {
         </div>
       )}
 
-      {query.isPending && <p>Loading…</p>}
-      {query.isError && (
-        <p role="alert" className="text-destructive">
-          {errorMessage(query.error)}
-        </p>
-      )}
+      {query.isPending && <Loading />}
+      {query.isError && <LoadError query={query} />}
       {query.isSuccess && query.data.dates.length === 0 && (
         <p className="text-sm text-muted-foreground">No upcoming shows in this city.</p>
       )}

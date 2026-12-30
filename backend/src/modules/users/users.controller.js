@@ -5,6 +5,7 @@ export async function changeRole(req, res) {
     actorUserId: req.auth.userId,
     userId: req.valid.params.userId,
     role: req.valid.body.role,
+    theatreId: req.valid.body.theatreId,
     reason: req.valid.body.reason,
     requestId: req.id,
   });

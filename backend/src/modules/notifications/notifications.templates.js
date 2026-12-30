@@ -27,6 +27,7 @@ const REFUND_REASONS = Object.freeze({
   BOOKING_FAILED: 'We could not complete your booking.',
   BOOKING_CANCELLED: 'You cancelled your booking. The convenience fee is not refunded.',
   SHOW_CANCELLED: 'The show was cancelled.',
+  ADMIN_REFUND: 'We cancelled your booking and are refunding it.',
 });
 
 async function bookingConfirmed({ bookingId }) {

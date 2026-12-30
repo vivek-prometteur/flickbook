@@ -20,6 +20,15 @@ import { AdminTheatresPage } from '@/features/admin/locations/AdminTheatresPage'
 import { AdminScreensPage } from '@/features/admin/screens/AdminScreensPage';
 import { ScreenCreatePage } from '@/features/admin/screens/ScreenCreatePage';
 import { ScreenDetailPage } from '@/features/admin/screens/ScreenDetailPage';
+import { BookingsPage } from '@/features/bookings/pages/BookingsPage';
+import { BookingDetailPage } from '@/features/bookings/pages/BookingDetailPage';
+import { ScanPage } from '@/features/tickets/pages/ScanPage';
+import { AdminAuditLogPage } from '@/features/admin/support/AdminAuditLogPage';
+import { AdminBookingPage } from '@/features/admin/support/AdminBookingPage';
+import { AdminBookingsPage } from '@/features/admin/support/AdminBookingsPage';
+import { AdminPaymentPage } from '@/features/admin/support/AdminPaymentPage';
+import { AdminPaymentsPage } from '@/features/admin/support/AdminPaymentsPage';
+import { AdminReconciliationPage } from '@/features/admin/support/AdminReconciliationPage';
 import { AdminFailedJobsPage } from '@/features/admin/jobs/AdminFailedJobsPage';
 import { Roles } from '@/features/auth/roles';
 
@@ -46,7 +55,15 @@ export const routes = [
       },
       {
         element: <RequireAuth roles={[Roles.CUSTOMER]} />,
-        children: [{ path: 'payments/:paymentId', element: <PaymentResultPage /> }],
+        children: [
+          { path: 'payments/:paymentId', element: <PaymentResultPage /> },
+          { path: 'bookings', element: <BookingsPage /> },
+          { path: 'bookings/:bookingId', element: <BookingDetailPage /> },
+        ],
+      },
+      {
+        element: <RequireAuth roles={[Roles.THEATRE_STAFF]} />,
+        children: [{ path: 'scan', element: <ScanPage /> }],
       },
       {
         element: <RequireAuth roles={[Roles.ADMIN]} />,
@@ -60,6 +77,12 @@ export const routes = [
           { path: 'admin/theatres/:theatreId/screens', element: <AdminScreensPage /> },
           { path: 'admin/theatres/:theatreId/screens/new', element: <ScreenCreatePage /> },
           { path: 'admin/screens/:screenId', element: <ScreenDetailPage /> },
+          { path: 'admin/bookings', element: <AdminBookingsPage /> },
+          { path: 'admin/bookings/:bookingId', element: <AdminBookingPage /> },
+          { path: 'admin/payments', element: <AdminPaymentsPage /> },
+          { path: 'admin/payments/:paymentId', element: <AdminPaymentPage /> },
+          { path: 'admin/reconciliation', element: <AdminReconciliationPage /> },
+          { path: 'admin/audit-log', element: <AdminAuditLogPage /> },
           { path: 'admin/jobs/failed', element: <AdminFailedJobsPage /> },
         ],
       },

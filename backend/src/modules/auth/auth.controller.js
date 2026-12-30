@@ -37,6 +37,17 @@ export async function logout(req, res) {
   res.status(204).end();
 }
 
+export async function deleteMe(req, res) {
+  await authService.deleteAccount({
+    userId: req.auth.userId,
+    password: req.valid.body.password,
+    requestId: req.id,
+  });
+  clearSessionCookies(res);
+  res.set('Cache-Control', 'no-store');
+  res.status(204).end();
+}
+
 export async function me(req, res) {
   const result = await authService.getCurrentUser(req.auth.userId);
   res.set('Cache-Control', 'no-store');

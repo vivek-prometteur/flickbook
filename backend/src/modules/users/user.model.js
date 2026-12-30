@@ -9,7 +9,8 @@ export const Roles = Object.freeze({
 });
 
 /**
- * Schema mapping for the users table (migration 20261214100000). Constraints live in the
+ * Schema mapping for the users table (migrations 20261214100000, 20261230100000,
+ * 20261230300000). Constraints live in the
  * database; this model only maps columns.
  */
 export class User extends Model {}
@@ -21,6 +22,8 @@ User.init(
     passwordHash: { type: DataTypes.TEXT, allowNull: false },
     fullName: { type: DataTypes.STRING(100), allowNull: false },
     role: { type: DataTypes.STRING(20), allowNull: false, defaultValue: Roles.CUSTOMER },
+    theatreId: { type: DataTypes.UUID, allowNull: true }, // THEATRE_STAFF only (D12)
+    deletedAt: { type: DataTypes.DATE, allowNull: true }, // personal data removed (D14)
   },
   { sequelize, tableName: 'users', modelName: 'User' },
 );

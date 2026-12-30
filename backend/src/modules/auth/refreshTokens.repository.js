@@ -36,6 +36,19 @@ export function revoke(id, { reason, replacedById = null }, transaction) {
 }
 
 /**
+ * Revokes every still-active token of a user, in all sessions.
+ * @param {string} userId
+ * @param {string} reason
+ * @param {import('sequelize').Transaction} transaction
+ */
+export async function revokeAllOfUser(userId, reason, transaction) {
+  await RefreshToken.update(
+    { revokedAt: new Date(), revokedReason: reason },
+    { where: { userId, revokedAt: { [Op.is]: null } }, transaction },
+  );
+}
+
+/**
  * Revokes every still-active token in a family. Returns the number of rows revoked.
  * @param {string} familyId
  * @param {string} reason

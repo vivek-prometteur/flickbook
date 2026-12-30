@@ -60,6 +60,7 @@ export const RefundReason = Object.freeze({
   BOOKING_FAILED: 'BOOKING_FAILED', // our own data did not add up; should never happen
   BOOKING_CANCELLED: 'BOOKING_CANCELLED', // the customer cancelled (subtotal only, D8)
   SHOW_CANCELLED: 'SHOW_CANCELLED', // an admin cancelled the show of a booking (fee included, D10)
+  ADMIN_REFUND: 'ADMIN_REFUND', // an admin cancelled the booking and refunded it (S11-06)
 });
 
 /**

@@ -11,6 +11,9 @@ export const registerBodySchema = z.object({
   fullName: z.string().trim().min(1).max(100),
 });
 
+/** Deleting the account asks for the password again. */
+export const deleteAccountBodySchema = z.object({ password: z.string().min(1).max(128) });
+
 export const loginBodySchema = z.object({
   email,
   // No length rules on login beyond a sane cap: a policy change must not lock out old users.

@@ -43,6 +43,7 @@ function cancelBookingOfCancelledShow(bookingId) {
             payment,
             amountPaise: payment.amountPaise,
             reason: refundsService.RefundReason.SHOW_CANCELLED,
+            evenIfScanned: true,
           },
           transaction,
         );

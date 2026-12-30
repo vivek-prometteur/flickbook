@@ -9,6 +9,7 @@ import { cancelBooking } from '../api/bookingsApi';
 
 const messages = {
   BOOKING_CANCELLATION_CLOSED: 'This booking can no longer be cancelled.',
+  TICKET_ALREADY_USED: 'The ticket was already used, so this booking cannot be cancelled.',
   BOOKING_NOT_FOUND: 'This booking could not be found.',
   RESOURCE_BUSY: 'The system is busy. Please try again in a moment.',
 };
@@ -26,6 +27,8 @@ export function CancelBooking({ booking }) {
     onSuccess: ({ booking: cancelled }) => {
       queryClient.setQueryData(['bookings', booking.id], cancelled);
       queryClient.invalidateQueries({ queryKey: ['shows', 'seats'] });
+      // The lists, the ticket and the refund of this booking changed with it.
+      queryClient.invalidateQueries({ queryKey: ['bookings'] });
       // The payment now carries the refund; the page shows it from there.
       return queryClient.invalidateQueries({ queryKey: ['payments'] });
     },

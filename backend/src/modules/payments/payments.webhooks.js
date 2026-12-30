@@ -1,7 +1,7 @@
 // Razorpay webhooks (S7-06; spec §9, 12.4.4–12.4.5; CLAUDE.md §4.7; R8).
 //
 // Receive (API, must answer fast): signature over the raw body → parse → store once per event
-// id in webhook_events → enqueue its processing job after the row is committed → 2xx.
+// id in webhook_events, without the payer's personal data → enqueue its processing job after the row is committed → 2xx.
 // Process (worker): one short transaction applies the payment entity in the payload to our
 // payment through the same rules as verify (applyGatewayPayment), or the refund entity to our
 // refund through the same rules as the refund worker (S9-04, applyRefundReport). PostgreSQL
@@ -74,6 +74,49 @@ const refundEntitySchema = z.object({
   amount: z.number().int().min(0),
   currency: z.string().length(3),
 });
+
+/**
+ * What is stored of an entity in a webhook (S11-07, D14). Razorpay also sends the payer's email,
+ * phone, card and UPI details; we use none of them, and what is not stored needs no deleting.
+ */
+const STORED_ENTITY_FIELDS = [
+  'id',
+  'entity',
+  'amount',
+  'currency',
+  'status',
+  'order_id',
+  'payment_id',
+  'receipt',
+  'method',
+  'captured',
+  'amount_refunded',
+  'refund_status',
+  'amount_paid',
+  'amount_due',
+  'attempts',
+  'fee',
+  'tax',
+  'error_code',
+  'error_reason',
+  'error_source',
+  'error_step',
+  'speed_requested',
+  'speed_processed',
+  'created_at',
+];
+
+/** @param {object} webhook the parsed body @returns {object} the part of it that is stored */
+function withoutPersonalData({ event, contains, created_at, payload }) {
+  const parts = Object.entries(payload ?? {}).map(([kind, part]) => {
+    const known = STORED_ENTITY_FIELDS.filter((field) => part?.entity?.[field] !== undefined);
+    return [
+      kind,
+      { entity: Object.fromEntries(known.map((field) => [field, part.entity[field]])) },
+    ];
+  });
+  return { event, contains, created_at, payload: Object.fromEntries(parts) };
+}
 
 /** x-razorpay-event-id when usable, else a hash of the exact body (R8). */
 function eventIdOf(rawBody, header) {
@@ -172,7 +215,7 @@ export async function receiveWebhook({ rawBody, signature, eventIdHeader }) {
   const stored = await paymentsRepository.insertWebhookEvent({
     ...eventIdOf(body, eventIdHeader),
     eventType: envelope.data.event,
-    payload,
+    payload: withoutPersonalData(payload),
   });
   const unfinished =
     stored.status === WebhookEventStatus.RECEIVED || stored.status === WebhookEventStatus.FAILED;

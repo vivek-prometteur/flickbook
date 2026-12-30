@@ -26,9 +26,10 @@ export function backoffMs(attempts) {
   return Math.min(env.NOTIFICATION_BACKOFF_MS * 2 ** (attempts - 1), MAX_BACKOFF_MS);
 }
 
-/** @returns {Promise<boolean>} false: skipped, it is no longer true */
+/** @returns {Promise<boolean>} false: skipped, it is no longer true or the account was deleted */
 async function deliver(notification) {
   const user = await usersService.findById(notification.userId);
+  if (!user) return false; // D14: no address any more
   const email = await renderNotification(notification, user);
   if (!email) return false;
   await sendMail({ id: notification.id, to: user.email, ...email });

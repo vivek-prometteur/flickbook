@@ -17,6 +17,16 @@ const ENDED_TEXT = {
   CONFIRMED: 'These seats are booked.',
 };
 
+/**
+ * The countdown for screen readers: read out once a minute and in the last 30 seconds, not every
+ * second.
+ */
+function timeLeftText(msLeft) {
+  if (msLeft <= 30000) return 'Less than 30 seconds left to pay for your seats.';
+  const minutes = Math.ceil(msLeft / 60000);
+  return `About ${minutes} minute${minutes === 1 ? '' : 's'} left to pay for your seats.`;
+}
+
 function ErrorLine({ error }) {
   if (!error) return null;
   return (
@@ -77,10 +87,13 @@ export function ReservationPanel({ seats, booking }) {
           Held for you: {reservation.seats.map(seatName).join(', ')} ·{' '}
           {formatPaise(reservation.totalPaise)}
         </p>
-        <p className="text-sm" aria-live="polite">
+        <p className="text-sm">
           Time left:{' '}
           <span className="font-mono font-semibold">{formatCountdown(booking.msLeft)}</span>{' '}
           <span className="text-muted-foreground">(reference {reservation.reference})</span>
+        </p>
+        <p role="status" className="sr-only">
+          {timeLeftText(booking.msLeft)}
         </p>
         <PaymentSection payment={payment} canPay />
         {/* Releasing while a payment is under way would only lead to a refund. */}

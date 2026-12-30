@@ -7,6 +7,7 @@ export const QUEUES = [
   'payment-webhooks',
   'outbox',
   'refunds',
+  'notifications',
 ];
 
 /** One page of jobs that failed for good, newest first. */

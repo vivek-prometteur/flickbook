@@ -9,7 +9,8 @@ export const ADMIN_MESSAGES = {
   CITY_HAS_THEATRES: 'Delete the theatres in this city first.',
   THEATRE_ALREADY_EXISTS: 'A theatre with this name already exists in this city.',
   THEATRE_NOT_FOUND: 'That theatre no longer exists.',
-  THEATRE_HAS_DEPENDENTS: 'Delete the screens of this theatre first.',
+  THEATRE_HAS_DEPENDENTS:
+    'Delete the screens of this theatre and move its staff to another one first.',
   SCREEN_ALREADY_EXISTS: 'A screen with this name already exists in this theatre.',
   SCREEN_HAS_DEPENDENTS: 'This screen has shows and cannot be deleted.',
   SCREEN_NOT_FOUND: 'That screen no longer exists.',
@@ -23,6 +24,14 @@ export const ADMIN_MESSAGES = {
     'Someone else changed this show. Cancel, then try again on the fresh list.',
   SHOW_NOT_EDITABLE: 'Booking for this show has closed, so it can no longer be rescheduled.',
   SHOW_NOT_CANCELLABLE: 'This show has already started or ended, so it cannot be cancelled.',
+  BOOKING_NOT_FOUND: 'That booking does not exist.',
+  BOOKING_NOT_CONFIRMED:
+    'This booking is already cancelled, or its show is (then it is refunded by itself).',
+  PAYMENT_NOT_FOUND: 'That payment does not exist.',
+  PAYMENT_STATE_CONFLICT: 'This payment no longer waits for a person. Reload the page.',
+  REFUND_NOT_FOUND: 'That refund does not exist.',
+  REFUND_NOT_RETRYABLE:
+    'This refund cannot be sent again. If Razorpay accepted it before, refund it by hand on the Razorpay Dashboard; it is noticed here by itself.',
   RESOURCE_BUSY: 'The system is busy. Please try again in a moment.',
   LAYOUT_HAS_ACTIVE_SEATS:
     'An upcoming show has seats held or booked, so the layout cannot change now.',

@@ -67,9 +67,20 @@ export function AuthProvider({ children }) {
     queryClient.clear();
   }, [queryClient]);
 
+  /** Throws when it was refused, e.g. a wrong password: the user then stays signed in. */
+  const deleteAccount = useCallback(
+    async (password) => {
+      await authApi.deleteAccount(password);
+      setAccessToken(null);
+      setState(ANONYMOUS);
+      queryClient.clear();
+    },
+    [queryClient],
+  );
+
   const value = useMemo(
-    () => ({ ...state, login, register, logout }),
-    [state, login, register, logout],
+    () => ({ ...state, login, register, logout, deleteAccount }),
+    [state, login, register, logout, deleteAccount],
   );
 
   return <AuthContext value={value}>{children}</AuthContext>;

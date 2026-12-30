@@ -17,6 +17,26 @@ export function AdminHomePage() {
           </Link>
         </li>
         <li>
+          <Link to="/admin/bookings" className="underline">
+            Bookings
+          </Link>
+        </li>
+        <li>
+          <Link to="/admin/payments" className="underline">
+            Payments
+          </Link>
+        </li>
+        <li>
+          <Link to="/admin/reconciliation" className="underline">
+            Reconciliation queue
+          </Link>
+        </li>
+        <li>
+          <Link to="/admin/audit-log" className="underline">
+            Audit log
+          </Link>
+        </li>
+        <li>
           <Link to="/admin/jobs/failed" className="underline">
             Failed background jobs
           </Link>

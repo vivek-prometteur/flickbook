@@ -203,6 +203,9 @@ export async function cleanupSeeded() {
          OR aggregate_id IN (SELECT show_id FROM bookings WHERE user_id IN (:users))`,
       { replacements: params },
     );
+    await sequelize.query(`DELETE FROM tickets WHERE booking_id IN (${bookings})`, {
+      replacements: params,
+    });
     await sequelize.query(`DELETE FROM booking_seats WHERE booking_id IN (${bookings})`, {
       replacements: params,
     });

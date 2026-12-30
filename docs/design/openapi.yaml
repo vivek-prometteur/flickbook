@@ -32,6 +32,7 @@ tags:
   - name: Shows
   - name: Payments
   - name: Bookings
+  - name: Tickets
 
 paths:
   /health/live:
@@ -268,6 +269,40 @@ paths:
                     properties:
                       user: { $ref: '#/components/schemas/User' }
         '401': { $ref: '#/components/responses/Unauthenticated' }
+    delete:
+      tags: [Auth]
+      summary: Delete your account (CUSTOMER only, audited)
+      description: |
+        The password is asked again. Name, email and password are removed for good and every
+        session ends; bookings, payments and refunds stay, without personal data (D14). Upcoming
+        bookings stay valid but their tickets can no longer be opened, and refunds under way are
+        still paid. The email can be used for a new account. An access token already issued works
+        until it expires (15 minutes at most). Needs an allowed `Origin` header.
+      operationId: deleteMe
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [password]
+              properties:
+                password: { type: string, minLength: 1, maxLength: 128 }
+      responses:
+        '204':
+          description: Deleted; the session cookies are cleared
+          headers:
+            X-Request-Id: { $ref: '#/components/headers/XRequestId' }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403':
+          description: INVALID_CREDENTIALS (wrong password), FORBIDDEN (not a customer) or CSRF_FAILED (Origin)
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+        '429': { $ref: '#/components/responses/RateLimited' }
 
   /api/v1/admin/users/{userId}/role:
     patch:
@@ -277,6 +312,8 @@ paths:
         Sets the user's role and writes a `user.role_changed` row to audit_logs in the same
         transaction (before/after role, reason, request ID). Setting the current role again
         changes nothing and writes no audit row. An admin cannot change their own role.
+        `THEATRE_STAFF` needs `theatreId`, the theatre whose tickets they scan (D12); sending the
+        same role with another theatre moves them. With any other role it is refused.
         Existing sessions stay valid; the new role reaches the user's access token at their next
         refresh (within 15 minutes, D13), and /auth/me shows it at once.
       operationId: changeUserRole
@@ -296,6 +333,7 @@ paths:
               required: [role, reason]
               properties:
                 role: { type: string, enum: [CUSTOMER, ADMIN, THEATRE_STAFF] }
+                theatreId: { type: string, format: uuid }
                 reason:
                   type: string
                   minLength: 3
@@ -321,7 +359,11 @@ paths:
         '400': { $ref: '#/components/responses/ValidationError' }
         '401': { $ref: '#/components/responses/Unauthenticated' }
         '403': { $ref: '#/components/responses/Forbidden' }
-        '404': { $ref: '#/components/responses/NotFound' }
+        '404':
+          description: NOT_FOUND (user) or THEATRE_NOT_FOUND
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
         '409':
           description: CANNOT_CHANGE_OWN_ROLE
           content:
@@ -1028,8 +1070,8 @@ paths:
       tags: [Admin, Theatres]
       summary: Delete a theatre with no screens (ADMIN only, audited)
       description: |
-        Refused with 409 THEATRE_HAS_DEPENDENTS while anything references the theatre (screens,
-        enforced by the database). A successful delete writes a `theatre.deleted` audit row with
+        Refused with 409 THEATRE_HAS_DEPENDENTS while anything references the theatre (screens or
+        staff, enforced by the database). A successful delete writes a `theatre.deleted` audit row with
         the removed values.
       operationId: deleteTheatre
       security:
@@ -1944,6 +1986,32 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/ErrorResponse' }
 
+  /api/v1/bookings:
+    get:
+      tags: [Bookings]
+      summary: List your bookings, newest first (CUSTOMER only)
+      operationId: listBookings
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: page
+          in: query
+          schema: { type: integer, minimum: 1, maximum: 1000, default: 1 }
+        - name: pageSize
+          in: query
+          schema: { type: integer, minimum: 1, maximum: 50, default: 20 }
+      responses:
+        '200':
+          description: One page of bookings
+          headers:
+            X-Request-Id: { $ref: '#/components/headers/XRequestId' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/BookingListResponse' }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+
   /api/v1/bookings/{bookingId}:
     get:
       tags: [Bookings]
@@ -1968,6 +2036,41 @@ paths:
           content:
             application/json:
               schema: { $ref: '#/components/schemas/BookingResponse' }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404':
+          description: BOOKING_NOT_FOUND (unknown, or not yours)
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+
+  /api/v1/bookings/{bookingId}/ticket:
+    get:
+      tags: [Bookings]
+      summary: Get the ticket of one of your bookings (CUSTOMER only)
+      description: |
+        One ticket admits all seats of the booking, once. `token` is what the QR code holds: it
+        says nothing about the customer and stays the same however often it is read. It is null
+        once the booking is cancelled (`VOID`). Another customer's booking returns 404
+        `BOOKING_NOT_FOUND`, exactly like an unknown id.
+      operationId: getBookingTicket
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: bookingId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        '200':
+          description: The ticket
+          headers:
+            X-Request-Id: { $ref: '#/components/headers/XRequestId' }
+            Cache-Control: { schema: { type: string, const: no-store } }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/TicketResponse' }
         '400': { $ref: '#/components/responses/ValidationError' }
         '401': { $ref: '#/components/responses/Unauthenticated' }
         '403': { $ref: '#/components/responses/Forbidden' }
@@ -2023,7 +2126,8 @@ paths:
         again and a refund of the tickets (`subtotalPaise`) is recorded as `PENDING`; the
         convenience fee is not refunded (D8). The money is sent later, outside this request.
         Too late, or the show is no longer `SCHEDULED` → 409 `BOOKING_CANCELLATION_CLOSED`;
-        nothing changes. A booking that is already cancelled → 200 with its current state.
+        nothing changes. The ticket was already scanned → 409 `TICKET_ALREADY_USED`. A booking
+        that is already cancelled → 200 with its current state.
         Idempotent (R3): send a new `Idempotency-Key` (UUID) for each cancellation and the same
         key when retrying it. The key belongs to one booking: reused for another one → 422. No
         request body.
@@ -2058,7 +2162,7 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/ErrorResponse' }
         '409':
-          description: BOOKING_CANCELLATION_CLOSED or IDEMPOTENCY_REQUEST_IN_PROGRESS
+          description: BOOKING_CANCELLATION_CLOSED, TICKET_ALREADY_USED or IDEMPOTENCY_REQUEST_IN_PROGRESS
           content:
             application/json:
               schema: { $ref: '#/components/schemas/ErrorResponse' }
@@ -2074,6 +2178,412 @@ paths:
           content:
             application/json:
               schema: { $ref: '#/components/schemas/ErrorResponse' }
+
+  /api/v1/tickets/scan:
+    post:
+      tags: [Tickets]
+      summary: Admit the holder of a ticket, once (THEATRE_STAFF only)
+      description: |
+        Marks the ticket used and answers whom to let in. Only for shows of the theatre the staff
+        member is assigned to (D12). There is no earliest time: check the date in the answer. A
+        refused scan changes nothing.
+      operationId: scanTicket
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [token]
+              properties:
+                token: { type: string, minLength: 1, maxLength: 1000 }
+      responses:
+        '200':
+          description: Admitted
+          headers:
+            X-Request-Id: { $ref: '#/components/headers/XRequestId' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AdmissionResponse' }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403':
+          description: FORBIDDEN, TICKET_OTHER_THEATRE, or STAFF_THEATRE_MISSING (not assigned to a theatre)
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+        '404':
+          description: TICKET_NOT_FOUND (forged, damaged or not a ticket)
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+        '409':
+          description: TICKET_ALREADY_USED (`details.scannedAt` says when), TICKET_CANCELLED or TICKET_SHOW_OVER
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+        '503':
+          description: RESOURCE_BUSY (lock contention; retry after Retry-After seconds)
+          headers:
+            Retry-After: { schema: { type: integer } }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+
+  /api/v1/admin/bookings:
+    get:
+      tags: [Admin, Bookings]
+      summary: Search bookings, newest first (ADMIN only)
+      operationId: searchBookings
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: search
+          in: query
+          description: Exact match on an email, booking reference, one of our ids, or a Razorpay order, payment or refund id.
+          schema: { type: string, maxLength: 254 }
+        - name: status
+          in: query
+          schema: { type: string, enum: [CONFIRMED, CANCELLED] }
+        - name: page
+          in: query
+          schema: { type: integer, minimum: 1, maximum: 1000, default: 1 }
+        - name: pageSize
+          in: query
+          schema: { type: integer, minimum: 1, maximum: 50, default: 20 }
+      responses:
+        '200':
+          description: One page of bookings
+          headers:
+            X-Request-Id: { $ref: '#/components/headers/XRequestId' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AdminBookingListResponse' }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+
+  /api/v1/admin/bookings/{bookingId}:
+    get:
+      tags: [Admin, Bookings]
+      summary: Get any booking with its customer, payment and history (ADMIN only)
+      operationId: getAdminBooking
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: bookingId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        '200':
+          description: The booking
+          headers:
+            X-Request-Id: { $ref: '#/components/headers/XRequestId' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AdminBookingResponse' }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404':
+          description: BOOKING_NOT_FOUND
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+
+  /api/v1/admin/bookings/{bookingId}/cancel:
+    post:
+      tags: [Admin, Bookings]
+      summary: Cancel a booking and refund it (ADMIN only, audited)
+      description: |
+        The manual refund. A booking is never edited: it is cancelled as a whole, its seats go back
+        on sale and a refund (`ADMIN_REFUND`) is recorded in the same transaction as the audit
+        row `booking.cancelled_by_admin`. No cutoff applies, and a ticket that was already used
+        stays `USED`. Needs an `Idempotency-Key`, like the customer's own cancellation.
+      operationId: cancelBookingAsAdmin
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+        - name: bookingId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [reason, refundFee]
+              properties:
+                reason: { $ref: '#/components/schemas/OverrideReason' }
+                refundFee:
+                  type: boolean
+                  description: |
+                    true: everything paid goes back; false: the tickets without the convenience fee.
+      responses:
+        '200':
+          description: Cancelled (or the replay of an earlier identical request)
+          headers:
+            X-Request-Id: { $ref: '#/components/headers/XRequestId' }
+            Idempotent-Replayed: { $ref: '#/components/headers/IdempotentReplayed' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AdminBookingResponse' }
+        '400':
+          description: VALIDATION_ERROR, or IDEMPOTENCY_KEY_INVALID (header missing or malformed)
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404':
+          description: BOOKING_NOT_FOUND
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+        '409':
+          description: BOOKING_NOT_CONFIRMED (already cancelled, or its show is) or IDEMPOTENCY_REQUEST_IN_PROGRESS
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+        '422':
+          description: IDEMPOTENCY_KEY_REUSED
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+        '503':
+          description: RESOURCE_BUSY (lock contention; retry after Retry-After seconds)
+          headers:
+            Retry-After: { schema: { type: integer } }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+
+  /api/v1/admin/payments:
+    get:
+      tags: [Admin, Payments]
+      summary: Search payments, newest first (ADMIN only)
+      description: Also those that never became a booking.
+      operationId: searchPayments
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: search
+          in: query
+          description: Exact match on an email, booking reference, one of our ids, or a Razorpay order, payment or refund id.
+          schema: { type: string, maxLength: 254 }
+        - name: status
+          in: query
+          schema: { $ref: '#/components/schemas/PaymentStatus' }
+        - name: page
+          in: query
+          schema: { type: integer, minimum: 1, maximum: 1000, default: 1 }
+        - name: pageSize
+          in: query
+          schema: { type: integer, minimum: 1, maximum: 50, default: 20 }
+      responses:
+        '200':
+          description: One page of payments
+          headers:
+            X-Request-Id: { $ref: '#/components/headers/XRequestId' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AdminPaymentListResponse' }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+
+  /api/v1/admin/payments/{paymentId}:
+    get:
+      tags: [Admin, Payments]
+      summary: Get any payment with everything recorded about it (ADMIN only)
+      operationId: getAdminPayment
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: paymentId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        '200':
+          description: The payment
+          headers:
+            X-Request-Id: { $ref: '#/components/headers/XRequestId' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AdminPaymentResponse' }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404':
+          description: PAYMENT_NOT_FOUND
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+
+  /api/v1/admin/payments/{paymentId}/close:
+    post:
+      tags: [Admin, Payments]
+      summary: Close a payment that waits for a person (ADMIN only, audited)
+      description: |
+        For a `REQUIRES_RECONCILIATION` payment that the admin settled with Razorpay; it becomes
+        `CANCELLED`. Sends no money and creates no booking: a payment is never marked paid by
+        hand. Writes the audit row `payment.closed_by_admin`.
+      operationId: closePayment
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: paymentId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/OverrideRequest' }
+      responses:
+        '200':
+          description: Closed
+          headers:
+            X-Request-Id: { $ref: '#/components/headers/XRequestId' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AdminPaymentResponse' }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404':
+          description: PAYMENT_NOT_FOUND
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+        '409':
+          description: PAYMENT_STATE_CONFLICT (any other status)
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+        '503':
+          description: RESOURCE_BUSY (lock contention; retry after Retry-After seconds)
+          headers:
+            Retry-After: { schema: { type: integer } }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+
+  /api/v1/admin/refunds/{refundId}/retry:
+    post:
+      tags: [Admin, Payments]
+      summary: Send a stuck refund again (ADMIN only, audited)
+      description: |
+        For a `FAILED` or `REQUIRES_RECONCILIATION` refund that Razorpay never accepted. The
+        worker sends it within seconds, under the same receipt, so it cannot be paid twice. Writes
+        the audit row `refund.retried_by_admin`.
+      operationId: retryRefund
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: refundId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/OverrideRequest' }
+      responses:
+        '204':
+          description: Will be sent again
+          headers:
+            X-Request-Id: { $ref: '#/components/headers/XRequestId' }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404':
+          description: REFUND_NOT_FOUND
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+        '409':
+          description: REFUND_NOT_RETRYABLE (finished, under way, or accepted by Razorpay before)
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+        '503':
+          description: RESOURCE_BUSY (lock contention; retry after Retry-After seconds)
+          headers:
+            Retry-After: { schema: { type: integer } }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+
+  /api/v1/admin/reconciliation:
+    get:
+      tags: [Admin, Payments]
+      summary: Payments and refunds that need a person, oldest first (ADMIN only)
+      description: |
+        Payments in `REQUIRES_RECONCILIATION`, or captured for longer than
+        `PAYMENT_RECONCILE_AFTER_MS` without a booking or refund; refunds that are `FAILED`
+        (still retried) or `REQUIRES_RECONCILIATION`. At most 100 of each; the totals say when
+        there are more.
+      operationId: getReconciliationQueue
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: The queue
+          headers:
+            X-Request-Id: { $ref: '#/components/headers/XRequestId' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ReconciliationResponse' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+
+  /api/v1/admin/audit-logs:
+    get:
+      tags: [Admin]
+      summary: Read the audit log, newest first (ADMIN only)
+      operationId: listAuditLogs
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: action
+          in: query
+          schema: { $ref: '#/components/schemas/AuditAction' }
+        - name: entityType
+          in: query
+          schema: { $ref: '#/components/schemas/AuditEntityType' }
+        - name: entityId
+          in: query
+          schema: { type: string, maxLength: 64 }
+        - name: actorUserId
+          in: query
+          schema: { type: string, format: uuid }
+        - name: page
+          in: query
+          schema: { type: integer, minimum: 1, maximum: 1000, default: 1 }
+        - name: pageSize
+          in: query
+          schema: { type: integer, minimum: 1, maximum: 50, default: 20 }
+      responses:
+        '200':
+          description: One page of entries
+          headers:
+            X-Request-Id: { $ref: '#/components/headers/XRequestId' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AuditLogResponse' }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
 
   /api/v1/admin/jobs/failed:
     get:
@@ -2095,7 +2605,8 @@ paths:
           schema:
             {
               type: string,
-              enum: [reservation-expiry, maintenance, payment-webhooks, outbox, refunds],
+              enum:
+                [reservation-expiry, maintenance, payment-webhooks, outbox, refunds, notifications],
             }
         - name: limit
           in: query
@@ -2232,12 +2743,16 @@ components:
 
     User:
       type: object
-      required: [id, email, fullName, role, createdAt]
+      required: [id, email, fullName, role, theatreId, createdAt]
       properties:
         id: { type: string, format: uuid }
         email: { type: string, format: email }
         fullName: { type: string }
         role: { type: string, enum: [CUSTOMER, ADMIN, THEATRE_STAFF] }
+        theatreId:
+          type: [string, 'null']
+          format: uuid
+          description: The theatre a THEATRE_STAFF user scans for; null for everyone else.
         createdAt: { type: string, format: date-time }
 
     Movie:
@@ -2779,6 +3294,7 @@ components:
             - BOOKING_FAILED
             - BOOKING_CANCELLED
             - SHOW_CANCELLED
+            - ADMIN_REFUND
         amountPaise: { type: integer, minimum: 1 }
 
     BookingRefundsResponse:
@@ -2811,6 +3327,398 @@ components:
                               enum: [REQUESTED, PROCESSING, DELAYED, COMPLETED]
                             at: { type: string, format: date-time }
 
+    BookingListResponse:
+      type: object
+      required: [data]
+      properties:
+        data:
+          type: object
+          required: [bookings, pagination]
+          properties:
+            bookings:
+              type: array
+              items: { $ref: '#/components/schemas/BookingListItem' }
+            pagination: { $ref: '#/components/schemas/Pagination' }
+
+    BookingListItem:
+      type: object
+      required:
+        [id, reference, status, totalPaise, currency, createdAt, seatCount, show, payment, refund]
+      properties:
+        id: { type: string, format: uuid }
+        reference: { type: string, example: FB-7K3QZ9MX }
+        status: { type: string, enum: [CONFIRMED, CANCELLED] }
+        totalPaise: { type: integer, minimum: 1 }
+        currency: { type: string, enum: [INR] }
+        createdAt: { type: string, format: date-time }
+        seatCount: { type: integer, minimum: 1 }
+        show:
+          type: object
+          required: [id, status, movie, theatre, screen, startTime, localStart, timezone]
+          properties:
+            id: { type: string, format: uuid }
+            status: { $ref: '#/components/schemas/ShowStatus' }
+            movie: { $ref: '#/components/schemas/TitleRef' }
+            theatre: { $ref: '#/components/schemas/NameRef' }
+            screen: { $ref: '#/components/schemas/NameRef' }
+            startTime: { type: string, format: date-time }
+            localStart: { type: string, example: '2026-12-20T18:05' }
+            timezone: { type: string, example: Asia/Kolkata }
+        payment:
+          type: object
+          required: [id, status]
+          properties:
+            id: { type: string, format: uuid }
+            status: { $ref: '#/components/schemas/PaymentStatus' }
+        refund:
+          oneOf:
+            - $ref: '#/components/schemas/PaymentRefund'
+            - type: 'null'
+
+    TitleRef:
+      type: object
+      required: [id, title]
+      properties:
+        id: { type: string, format: uuid }
+        title: { type: string }
+
+    NameRef:
+      type: object
+      required: [id, name]
+      properties:
+        id: { type: string, format: uuid }
+        name: { type: string }
+
+    TicketResponse:
+      type: object
+      required: [data]
+      properties:
+        data:
+          type: object
+          required: [ticket]
+          properties:
+            ticket:
+              type: object
+              required: [status, token, scannedAt]
+              properties:
+                status: { $ref: '#/components/schemas/TicketStatus' }
+                token:
+                  type: [string, 'null']
+                  description: Content of the QR code; null when VOID.
+                scannedAt: { type: [string, 'null'], format: date-time }
+
+    TicketStatus:
+      type: string
+      enum: [VALID, USED, VOID]
+
+    AdmissionResponse:
+      type: object
+      required: [data]
+      properties:
+        data:
+          type: object
+          required: [admission]
+          properties:
+            admission:
+              type: object
+              description: The show and seats have the same fields as in Booking.
+              required: [reference, scannedAt, show, seats]
+              properties:
+                reference: { type: string, example: FB-7K3QZ9MX }
+                scannedAt: { type: string, format: date-time }
+                show: { type: object }
+                seats: { type: array, items: { type: object } }
+
+    OverrideReason:
+      type: string
+      minLength: 3
+      maxLength: 500
+      description: Stored in the audit log. Do not include personal data.
+
+    OverrideRequest:
+      type: object
+      required: [reason]
+      properties:
+        reason: { $ref: '#/components/schemas/OverrideReason' }
+
+    AdminCustomer:
+      type: object
+      description: After an account deletion, the anonymized values.
+      required: [id, email, fullName]
+      properties:
+        id: { type: string, format: uuid }
+        email: { type: string }
+        fullName: { type: string }
+
+    AdminRefundSummary:
+      allOf:
+        - $ref: '#/components/schemas/PaymentRefund'
+        - type: object
+          required: [id]
+          properties:
+            id: { type: string, format: uuid }
+
+    AdminBookingListResponse:
+      type: object
+      required: [data]
+      properties:
+        data:
+          type: object
+          required: [bookings, pagination]
+          properties:
+            bookings:
+              type: array
+              items: { $ref: '#/components/schemas/AdminBookingListItem' }
+            pagination: { $ref: '#/components/schemas/Pagination' }
+
+    AdminBookingListItem:
+      type: object
+      required:
+        [id, reference, status, totalPaise, currency, createdAt, user, show, paymentId, refund]
+      properties:
+        id: { type: string, format: uuid }
+        reference: { type: string, example: FB-7K3QZ9MX }
+        status: { type: string, enum: [CONFIRMED, CANCELLED] }
+        totalPaise: { type: integer, minimum: 1 }
+        currency: { type: string, enum: [INR] }
+        createdAt: { type: string, format: date-time }
+        user: { $ref: '#/components/schemas/AdminCustomer' }
+        show:
+          type: object
+          required: [id, status, startTime, movieTitle]
+          properties:
+            id: { type: string, format: uuid }
+            status: { $ref: '#/components/schemas/ShowStatus' }
+            startTime: { type: string, format: date-time }
+            movieTitle: { type: string }
+        paymentId: { type: string, format: uuid }
+        refund:
+          oneOf:
+            - $ref: '#/components/schemas/AdminRefundSummary'
+            - type: 'null'
+
+    AdminBookingResponse:
+      type: object
+      required: [data]
+      properties:
+        data:
+          type: object
+          required: [booking]
+          properties:
+            booking: { $ref: '#/components/schemas/AdminBooking' }
+
+    AdminBooking:
+      allOf:
+        - $ref: '#/components/schemas/BookingAsSold'
+        - type: object
+          required: [user, ticket, payment]
+          properties:
+            user: { $ref: '#/components/schemas/AdminCustomer' }
+            ticket:
+              type: object
+              description: Never the token, which is the customer's.
+              required: [status, scannedAt]
+              properties:
+                status: { $ref: '#/components/schemas/TicketStatus' }
+                scannedAt: { type: [string, 'null'], format: date-time }
+            payment:
+              description: As in AdminPayment, without `user` and `booking`.
+              type: object
+
+    AdminPaymentListResponse:
+      type: object
+      required: [data]
+      properties:
+        data:
+          type: object
+          required: [payments, pagination]
+          properties:
+            payments:
+              type: array
+              items: { $ref: '#/components/schemas/AdminPayment' }
+            pagination: { $ref: '#/components/schemas/Pagination' }
+
+    AdminPayment:
+      type: object
+      required:
+        [
+          id,
+          status,
+          amountPaise,
+          currency,
+          gatewayOrderId,
+          gatewayPaymentId,
+          createdAt,
+          updatedAt,
+          user,
+          booking,
+          refund,
+        ]
+      properties:
+        id: { type: string, format: uuid }
+        status: { $ref: '#/components/schemas/PaymentStatus' }
+        amountPaise: { type: integer, minimum: 1 }
+        currency: { type: string, enum: [INR] }
+        gatewayOrderId: { type: [string, 'null'] }
+        gatewayPaymentId: { type: [string, 'null'] }
+        createdAt: { type: string, format: date-time }
+        updatedAt: { type: string, format: date-time }
+        user: { $ref: '#/components/schemas/AdminCustomer' }
+        booking:
+          oneOf:
+            - type: object
+              required: [id, reference, status]
+              properties:
+                id: { type: string, format: uuid }
+                reference: { type: string }
+                status: { type: string, enum: [CONFIRMED, CANCELLED] }
+            - type: 'null'
+        refund:
+          oneOf:
+            - $ref: '#/components/schemas/AdminRefundSummary'
+            - type: 'null'
+
+    AdminPaymentResponse:
+      type: object
+      required: [data]
+      properties:
+        data:
+          type: object
+          required: [payment]
+          properties:
+            payment:
+              allOf:
+                - $ref: '#/components/schemas/AdminPayment'
+                - type: object
+                  required: [history]
+                  properties:
+                    history:
+                      type: array
+                      description: What happened to the payment and its refund, oldest first.
+                      items:
+                        type: object
+                        required: [of, source, eventType, fromStatus, toStatus, details, at]
+                        properties:
+                          of: { type: string, enum: [PAYMENT, REFUND] }
+                          source: { type: string, example: WEBHOOK }
+                          eventType: { type: string, example: payment.captured }
+                          fromStatus: { type: [string, 'null'] }
+                          toStatus: { type: string }
+                          details: { type: [object, 'null'] }
+                          at: { type: string, format: date-time }
+
+    ReconciliationResponse:
+      type: object
+      required: [data]
+      properties:
+        data:
+          type: object
+          required: [payments, paymentsTotal, refunds, refundsTotal]
+          properties:
+            payments:
+              type: array
+              maxItems: 100
+              items: { $ref: '#/components/schemas/AdminPayment' }
+            paymentsTotal: { type: integer, minimum: 0 }
+            refunds:
+              type: array
+              maxItems: 100
+              items:
+                allOf:
+                  - $ref: '#/components/schemas/AdminRefundSummary'
+                  - type: object
+                    required:
+                      [
+                        currency,
+                        attempts,
+                        gatewayRefundId,
+                        paymentId,
+                        gatewayPaymentId,
+                        bookingReference,
+                        createdAt,
+                        updatedAt,
+                      ]
+                    properties:
+                      currency: { type: string, enum: [INR] }
+                      attempts: { type: integer, minimum: 0 }
+                      gatewayRefundId:
+                        type: [string, 'null']
+                        description: Set once Razorpay accepted it; it can then not be retried.
+                      paymentId: { type: string, format: uuid }
+                      gatewayPaymentId: { type: [string, 'null'] }
+                      bookingReference: { type: [string, 'null'] }
+                      createdAt: { type: string, format: date-time }
+                      updatedAt: { type: string, format: date-time }
+            refundsTotal: { type: integer, minimum: 0 }
+
+    AuditAction:
+      type: string
+      enum:
+        - user.role_changed
+        - user.deleted
+        - auth.refresh_token_reuse_detected
+        - movie.archived
+        - movie.unarchived
+        - city.deleted
+        - theatre.deleted
+        - screen.deleted
+        - screen.layout_changed
+        - show.rescheduled
+        - show.cancelled
+        - booking.cancelled_by_admin
+        - payment.closed_by_admin
+        - refund.retried_by_admin
+
+    AuditEntityType:
+      type: string
+      enum: [user, movie, city, theatre, screen, show, booking, payment, refund]
+
+    AuditLogResponse:
+      type: object
+      required: [data]
+      properties:
+        data:
+          type: object
+          required: [entries, pagination]
+          properties:
+            entries:
+              type: array
+              items: { $ref: '#/components/schemas/AuditEntry' }
+            pagination: { $ref: '#/components/schemas/Pagination' }
+
+    AuditEntry:
+      type: object
+      required:
+        [
+          id,
+          actorType,
+          actorUserId,
+          actorEmail,
+          action,
+          entityType,
+          entityId,
+          before,
+          after,
+          reason,
+          metadata,
+          requestId,
+          createdAt,
+        ]
+      properties:
+        id: { type: string }
+        actorType: { type: string, enum: [USER, SYSTEM] }
+        actorUserId: { type: [string, 'null'], format: uuid }
+        actorEmail: { type: [string, 'null'], description: As it is now, not stored in the log. }
+        action: { $ref: '#/components/schemas/AuditAction' }
+        entityType: { $ref: '#/components/schemas/AuditEntityType' }
+        entityId: { type: [string, 'null'] }
+        before: { type: [object, 'null'] }
+        after: { type: [object, 'null'] }
+        reason: { type: [string, 'null'] }
+        metadata: { type: [object, 'null'] }
+        requestId: { type: [string, 'null'] }
+        createdAt: { type: string, format: date-time }
+
     CancelBookingResponse:
       type: object
       required: [data]
@@ -2833,6 +3741,17 @@ components:
             booking: { $ref: '#/components/schemas/Booking' }
 
     Booking:
+      allOf:
+        - $ref: '#/components/schemas/BookingAsSold'
+        - type: object
+          required: [cancellableUntil]
+          properties:
+            cancellableUntil:
+              type: [string, 'null']
+              format: date-time
+              description: The customer can cancel before this instant (D7); null = not (any more).
+
+    BookingAsSold:
       type: object
       required:
         [
@@ -2845,7 +3764,6 @@ components:
           totalPaise,
           currency,
           createdAt,
-          cancellableUntil,
           show,
           seats,
         ]
@@ -2859,10 +3777,6 @@ components:
         totalPaise: { type: integer, minimum: 1, description: The amount paid. }
         currency: { type: string, enum: [INR] }
         createdAt: { type: string, format: date-time }
-        cancellableUntil:
-          type: [string, 'null']
-          format: date-time
-          description: The customer can cancel before this instant (D7); null = not (any more).
         show:
           type: object
           required: [id, status, startTime, localStart, localEnd, timezone, movie, theatre, screen]
@@ -3054,9 +3968,13 @@ components:
               type: string
               description: Human-readable and safe to show; never contains internals.
             details:
-              description: Optional structured details, e.g. field errors for VALIDATION_ERROR.
-              type: array
-              items: { $ref: '#/components/schemas/FieldError' }
+              description: |
+                Optional. An array of field errors for VALIDATION_ERROR; an object for the codes
+                whose endpoint says so.
+              oneOf:
+                - type: array
+                  items: { $ref: '#/components/schemas/FieldError' }
+                - type: object
             requestId: { type: string }
 
     FieldError:
@@ -3077,7 +3995,7 @@ components:
         - NOT_FOUND # 404
         - PAYLOAD_TOO_LARGE # 413
         - INTERNAL_ERROR # 500
-        - INVALID_CREDENTIALS # 401
+        - INVALID_CREDENTIALS # 401 at login, 403 when deleting an account
         - EMAIL_ALREADY_REGISTERED # 409
         - INVALID_REFRESH_TOKEN # 401
         - UNAUTHENTICATED # 401
@@ -3125,6 +4043,15 @@ components:
         - WEBHOOK_SIGNATURE_INVALID # 400
         - BOOKING_NOT_FOUND # 404
         - BOOKING_CANCELLATION_CLOSED # 409
+        - BOOKING_NOT_CONFIRMED # 409
+        - TICKET_NOT_FOUND # 404
+        - TICKET_ALREADY_USED # 409
+        - TICKET_CANCELLED # 409
+        - TICKET_SHOW_OVER # 409
+        - TICKET_OTHER_THEATRE # 403
+        - STAFF_THEATRE_MISSING # 403
+        - REFUND_NOT_FOUND # 404
+        - REFUND_NOT_RETRYABLE # 409
         - IDEMPOTENCY_KEY_INVALID # 400
         - IDEMPOTENCY_KEY_REUSED # 422
         - IDEMPOTENCY_REQUEST_IN_PROGRESS # 409
@@ -3140,7 +4067,8 @@ components:
         queue:
           {
             type: string,
-            enum: [reservation-expiry, maintenance, payment-webhooks, outbox, refunds],
+            enum:
+              [reservation-expiry, maintenance, payment-webhooks, outbox, refunds, notifications],
           }
         name: { type: string, description: Job name; picks the handler inside the queue }
         data: { type: object, description: Job input (ids only, no personal data) }

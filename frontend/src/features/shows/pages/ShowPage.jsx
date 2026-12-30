@@ -1,8 +1,8 @@
 import { useQuery } from '@tanstack/react-query';
 import { Link, useLocation, useParams } from 'react-router';
 import { NotFoundPage } from '@/components/common/NotFoundPage';
+import { LoadError, Loading } from '@/components/common/QueryState';
 import { getErrorCode } from '@/lib/axios';
-import { errorMessage } from '@/lib/formErrors';
 import { useAuth } from '@/features/auth/hooks/useAuth';
 import { Roles } from '@/features/auth/roles';
 import { ReservationPanel } from '@/features/reservations/components/ReservationPanel';
@@ -38,14 +38,10 @@ export function ShowPage() {
   });
   useLiveSeatMap(showId, { enabled: status === 'authenticated' && show.isSuccess, seatMap });
 
-  if (show.isPending) return <p>Loading…</p>;
+  if (show.isPending) return <Loading />;
   if (show.isError) {
     if (NOT_FOUND_CODES.includes(getErrorCode(show.error))) return <NotFoundPage />;
-    return (
-      <p role="alert" className="text-destructive">
-        {errorMessage(show.error)}
-      </p>
-    );
+    return <LoadError query={show} />;
   }
 
   const { movie, theatre, screen } = show.data;
@@ -87,12 +83,8 @@ export function ShowPage() {
 
       <section className="space-y-2">
         <h2 className="text-xl font-semibold">Seats</h2>
-        {seatMap.isPending && <p>Loading seats…</p>}
-        {seatMap.isError && (
-          <p role="alert" className="text-destructive">
-            {errorMessage(seatMap.error)}
-          </p>
-        )}
+        {seatMap.isPending && <Loading>Loading seats…</Loading>}
+        {seatMap.isError && <LoadError query={seatMap} />}
         {seatMap.isSuccess && (
           <>
             <ShowSeatMap

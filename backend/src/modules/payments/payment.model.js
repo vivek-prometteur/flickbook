@@ -85,6 +85,7 @@ export const PaymentEventSource = Object.freeze({
   WEBHOOK: 'WEBHOOK',
   RECONCILIATION: 'RECONCILIATION',
   SYSTEM: 'SYSTEM',
+  ADMIN: 'ADMIN',
 });
 
 /** Processing state of a stored webhook (CHECK webhook_events_status_chk). */
@@ -158,7 +159,8 @@ PaymentEvent.init(
 
 /**
  * A gateway webhook with a valid signature (migration 20261223200000); UNIQUE (gateway,
- * event_id) deduplicates deliveries (R8). payload holds customer PII (cleared by D14, S11).
+ * event_id) deduplicates deliveries (R8). payload is stored without
+ * the payer's personal data (S11-07, D14).
  */
 export class WebhookEvent extends Model {}
 

@@ -1,8 +1,8 @@
 import { useQuery } from '@tanstack/react-query';
 import { Link, useLocation, useParams } from 'react-router';
 import { NotFoundPage } from '@/components/common/NotFoundPage';
+import { LoadError, Loading } from '@/components/common/QueryState';
 import { getErrorCode } from '@/lib/axios';
-import { errorMessage } from '@/lib/formErrors';
 import { formatReleaseDate, languageName } from '@/lib/catalogue';
 import { getMovie } from '../api/catalogueApi';
 import { MoviePoster } from '../components/MoviePoster';
@@ -26,15 +26,11 @@ export function MovieDetailPage() {
       !['NOT_FOUND', 'VALIDATION_ERROR'].includes(getErrorCode(error)) && count < 2,
   });
 
-  if (query.isPending) return <p>Loading…</p>;
+  if (query.isPending) return <Loading />;
   if (query.isError) {
     const code = getErrorCode(query.error);
     if (code === 'NOT_FOUND' || code === 'VALIDATION_ERROR') return <NotFoundPage />;
-    return (
-      <p role="alert" className="text-destructive">
-        {errorMessage(query.error)}
-      </p>
-    );
+    return <LoadError query={query} />;
   }
 
   const movie = query.data;

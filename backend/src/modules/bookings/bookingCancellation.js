@@ -10,6 +10,7 @@ import * as outboxService from '../outbox/outbox.service.js';
 import * as paymentsService from '../payments/payments.service.js';
 import * as refundsService from '../refunds/refunds.service.js';
 import * as showsService from '../shows/shows.service.js';
+import * as ticketsService from '../tickets/tickets.service.js';
 import { BookingStatus, decideBookingTransition } from './booking.model.js';
 import * as bookingsRepository from './bookings.repository.js';
 import { bookingNotFound, getBooking } from './bookings.service.js';
@@ -22,9 +23,10 @@ import { cancellableUntil } from './cancellationPolicy.js';
  * refund worker (S9-03) sends the money.
  * - Not the caller's, or unknown → 404 BOOKING_NOT_FOUND.
  * - Too late (D7), or the show is no longer SCHEDULED → 409 BOOKING_CANCELLATION_CLOSED.
+ * - The ticket was already scanned → 409 TICKET_ALREADY_USED (12.5.11).
  * - Already cancelled → nothing changes and the same answer is returned, so a retry is safe even
  *   with a new Idempotency-Key.
- * Lock order: booking → payment → show FOR SHARE → its seats in seat_id order. Confirmation takes
+ * Lock order: booking → payment → show FOR SHARE → its seats in seat_id order → ticket. Confirmation takes
  * reservation → payment → show → seats and a new hold show → seats, so no cycle is possible.
  * @param {{ userId: string, bookingId: string }} params
  * @returns {Promise<{ booking: object, refund: { status: string, reason: string,
@@ -71,6 +73,7 @@ function cancelOnce({ userId, bookingId }) {
         payment,
         amountPaise: booking.subtotalPaise,
         reason: refundsService.RefundReason.BOOKING_CANCELLED,
+        evenIfScanned: false,
       },
       transaction,
     );
@@ -80,14 +83,19 @@ function cancelOnce({ userId, bookingId }) {
 
 /**
  * Cancels a CONFIRMED booking the caller has locked, with its payment: seats released, booking and
- * seat lines CANCELLED, PENDING refund of `amountPaise`, outbox `booking:cancelled`. The policy
- * (whether, how much, why) is the caller's: the customer (S9-02) or a cancelled show (S9-05).
+ * seat lines CANCELLED, ticket VOID, PENDING refund of `amountPaise`, outbox `booking:cancelled`.
+ * The policy (whether, how much, why) is the caller's: the customer (S9-02), a cancelled show
+ * (S9-05) or an admin (S11-06). `evenIfScanned`: also when the customer was already let in; the
+ * ticket then stays USED.
  * @param {{ booking: { id: string, reservationId: string, showId: string, status: string },
- *   payment: object, amountPaise: number, reason: string }} params
+ *   payment: object, amountPaise: number, reason: string, evenIfScanned: boolean }} params
  * @param {import('sequelize').Transaction} transaction
  * @returns {Promise<string>} the refund id
  */
-export async function cancelLockedBooking({ booking, payment, amountPaise, reason }, transaction) {
+export async function cancelLockedBooking(
+  { booking, payment, amountPaise, reason, evenIfScanned },
+  transaction,
+) {
   const decision = decideBookingTransition(booking.status, BookingStatus.CANCELLED);
   if (decision !== TransitionDecision.APPLY) {
     throw new Error(`Booking ${booking.id} is ${booking.status} and cannot be cancelled`);
@@ -97,6 +105,14 @@ export async function cancelLockedBooking({ booking, payment, amountPaise, reaso
   // Cannot happen; if our own rows disagree, roll back rather than release part of a booking.
   if (seatIds.length === 0 || seatIds.length !== lines) {
     throw new Error(`Cancelling booking: ${seatIds.length} booked seats, ${lines} seat lines`);
+  }
+  const voided = await ticketsService.voidTicket(booking.id, transaction);
+  if (!voided && !evenIfScanned) {
+    throw new AppError({
+      code: ErrorCodes.TICKET_ALREADY_USED,
+      status: 409,
+      message: 'The ticket was already used, so the booking cannot be cancelled',
+    });
   }
   const refund = await refundsService.requestRefund({ payment, amountPaise, reason }, transaction);
   await outboxService.addEvent(
