@@ -1,19 +1,30 @@
+import { CircleCheck, CircleX, Clock } from 'lucide-react';
 import { cn } from '@/lib/utils';
 
 const TONES = {
-  good: 'border-green-700 bg-green-50 text-green-900',
-  waiting: 'border-amber-700 bg-amber-50 text-amber-900',
-  bad: 'border-red-700 bg-red-50 text-red-900',
-  neutral: 'border-gray-500 bg-gray-50 text-gray-900',
+  good: { Icon: CircleCheck, classes: 'border-success/40 bg-success/5 text-success' },
+  waiting: { Icon: Clock, classes: 'border-warning/40 bg-warning/5 text-warning' },
+  bad: { Icon: CircleX, classes: 'border-destructive/40 bg-destructive/5 text-destructive' },
+  neutral: { classes: 'border-border bg-muted text-foreground' },
 };
 
-/** A short state in words; the colour only repeats it. @param {{ tone?: keyof TONES }} props */
+/**
+ * A short state in words; colour and icon only repeat it. The icon also keeps "waiting" apart
+ * from the gold of the dark theme.
+ * @param {{ tone?: keyof TONES, children: import('react').ReactNode }} props
+ */
 export function StatusBadge({ tone = 'neutral', children }) {
+  const { Icon, classes } = TONES[tone];
   return (
     <span
-      className={cn('inline-block rounded border px-2 py-0.5 text-xs font-medium', TONES[tone])}
+      className={cn(
+        'inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 text-xs font-semibold whitespace-nowrap tabular-nums',
+        classes,
+      )}
     >
-      {children}
+      {Icon && <Icon aria-hidden="true" className="size-3.5 shrink-0" />}
+      {/* One element, so that flex keeps the spaces inside the text. */}
+      <span>{children}</span>
     </span>
   );
 }
